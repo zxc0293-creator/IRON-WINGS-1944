@@ -28,6 +28,29 @@ const GAME_DATA = {
       bulletSpeedPerLoop: 0.12,
       scorePerLoop: 0.5,
     },
+    // 파티클 / 폭발 상한선 (모바일 60FPS 유지)
+    maxParticles: 150,
+    maxExplosions: 30,
+  },
+
+  // 1-2. 난이도 프리셋 (NORMAL / ACE)
+  DIFFICULTIES: {
+    normal: {
+      id: "normal",
+      label: "NORMAL",
+      hpMult: 1.0,
+      bulletSpeedMult: 1.0,
+      cooldownMult: 1.0,
+      scoreMult: 1.0,
+    },
+    ace: {
+      id: "ace",
+      label: "ACE",
+      hpMult: 1.15,
+      bulletSpeedMult: 1.18,
+      cooldownMult: 0.85,
+      scoreMult: 1.5,
+    },
   },
 
   // 2. 16비트 밀리터리 도트 공용 팔레트 (문자 1개 = 픽셀 색상 1개)
@@ -559,14 +582,89 @@ const GAME_DATA = {
       attack: { type: "ring_and_aim", cooldown: 1.7, ringCount: 8, speed: 165, radius: 4, color: "#fb923c" },
       drop: { type: "medal", chance: 1.0, extraDrop: "power" },
     },
+
+    // --- Stage 2: 붉은 사막 철도 신규 적 3종 ---
+    aa_tank: {
+      id: "aa_tank",
+      name: "대공 전차",
+      layer: "ground",
+      sprite: "aa_tank",
+      hp: 76,
+      radius: 14,
+      speed: 0,
+      score: 420,
+      ai: "ground_scroll",
+      attack: { type: "aimed_spread", cooldown: 1.55, angles: [-16, 0, 16], speed: 185, radius: 3.8, color: "#fb923c" },
+      drop: { type: "medal", chance: 0.8 },
+    },
+    rail_turret: {
+      id: "rail_turret",
+      name: "선로 이동 포대",
+      layer: "ground",
+      sprite: "rail_turret",
+      hp: 115,
+      radius: 15,
+      speed: 95,
+      score: 620,
+      ai: "rail_slide",
+      aiParams: { stopY: 165, oscAmp: 55, oscFreq: 1.35, stayTime: 6.5 },
+      attack: { type: "straight_burst", cooldown: 1.45, count: 2, burstDelay: 0.16, speed: 245, radius: 3.5, color: "#ef4444" },
+      drop: { type: "medal", chance: 0.9 },
+    },
+    desert_ace: {
+      id: "desert_ace",
+      name: "사막 고속 요격기",
+      layer: "air",
+      sprite: "desert_ace",
+      hp: 46,
+      radius: 12,
+      speed: 215,
+      score: 360,
+      ai: "side_swoop",
+      aiParams: { swoopY: 165, exitSpeed: 310 },
+      attack: { type: "aimed_burst", count: 2, burstDelay: 0.18, speed: 235, radius: 3.5, color: "#f97316" },
+      drop: { type: "medal", chance: 0.35 },
+    },
+
+    // --- Stage 3: 석양의 성채 신규 적 2종 ---
+    ace_interceptor: {
+      id: "ace_interceptor",
+      name: "정예 에이스 편대",
+      layer: "air",
+      sprite: "ace_interceptor",
+      hp: 62,
+      radius: 13,
+      speed: 225,
+      score: 520,
+      ai: "ace_sweep",
+      aiParams: { sweepY: 125, sweepSpeed: 135, stayTime: 3.2 },
+      attack: { type: "aimed_needle_spread", cooldown: 1.25, angles: [-14, 0, 14], speed: 245, radius: 3.5, color: "#f43f5e" },
+      drop: { type: "medal", chance: 0.45 },
+    },
+    sky_cruiser: {
+      id: "sky_cruiser",
+      name: "공중 호위 순양기",
+      layer: "air",
+      sprite: "sky_cruiser",
+      hp: 320,
+      radius: 24,
+      speed: 64,
+      score: 1800,
+      ai: "hover_strafe",
+      aiParams: { stopY: 130, strafeSpeed: 36, stayTime: 9.0 },
+      attack: { type: "ring_and_fan", cooldown: 1.45, ringCount: 10, angles: [-28, -14, 0, 14, 28], speed: 185, radius: 4, color: "#fb923c" },
+      drop: { type: "medal", chance: 1.0, extraDrop: "power_or_bomb" },
+    },
   },
 
-  // 7. 스테이지 1 보스: 거대 쌍동 전함 (부위 파괴 -> 2페이즈 코어 변신)
+  // 7. 스테이지별 보스 3종 (부위 파괴 -> 2페이즈 코어 변신)
   BOSSES: {
     iron_dreadnought: {
       id: "iron_dreadnought",
       name: "IRON DREADNOUGHT",
       warningSub: "GIANT TWIN-HULL BATTLESHIP APPROACHING",
+      phase1Label: "PHASE 1 · TURRETS",
+      phase2Label: "PHASE 2 · CORE",
       maxHp: 3800,
       width: 240,
       height: 112,
@@ -618,17 +716,135 @@ const GAME_DATA = {
         ],
       },
     },
+
+    // Stage 2 보스: 중장갑 철도 열차포
+    armored_train: {
+      id: "armored_train",
+      name: "IRON LOCOMOTIVE",
+      warningSub: "HEAVY ARMORED RAILGUN TRAIN APPROACHING",
+      phase1Label: "PHASE 1 · RAIL CARS",
+      phase2Label: "PHASE 2 · RAILGUN CORE",
+      maxHp: 4800,
+      width: 264,
+      height: 82,
+      entryY: 112,
+      moveBoundsX: [142, 218],
+      score: 16000,
+      phase2HpRatio: 0.55,
+      parts: [
+        {
+          id: "left_car",
+          name: "좌측 포탑 객차",
+          offsetX: -86,
+          offsetY: 4,
+          hp: 1150,
+          radius: 20,
+          score: 3200,
+          drop: "medal",
+          attack: { type: "car_barrage", cooldown: 1.65, ringCount: 6, angles: [-12, 0, 12], speed: 195, radius: 4, color: "#f59e0b" },
+        },
+        {
+          id: "right_car",
+          name: "우측 포탑 객차",
+          offsetX: 86,
+          offsetY: 4,
+          hp: 1150,
+          radius: 20,
+          score: 3200,
+          drop: "medal",
+          attack: { type: "car_barrage", cooldown: 1.65, ringCount: 6, angles: [-12, 0, 12], speed: 195, radius: 4, color: "#f59e0b" },
+        },
+      ],
+      phase1: {
+        moveSpeed: 54,
+        patternInterval: 2.0,
+        patterns: [
+          { type: "twin_stream", offsetsX: [-26, 26], repeat: 4, delay: 0.13, speed: 240, radius: 3.5, color: "#fb923c" },
+          { type: "wide_fan", angles: [-42, -28, -14, 0, 14, 28, 42], repeat: 2, delay: 0.34, speed: 190, radius: 4, color: "#facc15" },
+        ],
+      },
+      phase2: {
+        moveSpeed: 74,
+        patternInterval: 1.38,
+        patterns: [
+          { type: "center_cannon", telegraph: 0.72, duration: 0.95, width: 46 },
+          { type: "side_fans", offsetsX: [-68, 68], angles: [-24, -12, 0, 12, 24], repeat: 2, delay: 0.3, speed: 195, radius: 4, color: "#f97316" },
+          { type: "aimed_barrage", angles: [-20, -10, 0, 10, 20], repeat: 4, delay: 0.18, speed: 245, radius: 3.5, color: "#ef4444" },
+        ],
+      },
+    },
+
+    // Stage 3 최종 보스: 초대형 전익기 요새
+    sky_citadel: {
+      id: "sky_citadel",
+      name: "VALKYRIE FORTRESS",
+      warningSub: "COLOSSAL FLYING WING FORTRESS DETECTED",
+      phase1Label: "PHASE 1 · JET ENGINES",
+      phase2Label: "PHASE 2 · REACTOR OVERDRIVE",
+      maxHp: 6200,
+      width: 276,
+      height: 118,
+      entryY: 116,
+      moveBoundsX: [144, 216],
+      score: 25000,
+      phase2HpRatio: 0.50,
+      parts: [
+        {
+          id: "left_engine",
+          name: "좌측 제트 엔진",
+          offsetX: -88,
+          offsetY: 14,
+          hp: 1450,
+          radius: 20,
+          score: 4000,
+          drop: "medal",
+          attack: { type: "engine_barrage", cooldown: 1.55, ringCount: 8, angles: [-14, 0, 14], speed: 200, radius: 4, color: "#f43f5e" },
+        },
+        {
+          id: "right_engine",
+          name: "우측 제트 엔진",
+          offsetX: 88,
+          offsetY: 14,
+          hp: 1450,
+          radius: 20,
+          score: 4000,
+          drop: "medal",
+          attack: { type: "engine_barrage", cooldown: 1.55, ringCount: 8, angles: [-14, 0, 14], speed: 200, radius: 4, color: "#f43f5e" },
+        },
+      ],
+      phase1: {
+        moveSpeed: 48,
+        patternInterval: 1.85,
+        patterns: [
+          { type: "spiral_burst", count: 10, spinDeg: 18, repeat: 3, delay: 0.26, speed: 185, radius: 4, color: "#fb923c" },
+          { type: "twin_stream", offsetsX: [-42, 42], repeat: 5, delay: 0.11, speed: 245, radius: 3.5, color: "#38bdf8" },
+        ],
+      },
+      phase2: {
+        moveSpeed: 68,
+        patternInterval: 1.32,
+        patterns: [
+          { type: "cross_spiral", count: 10, spinDeg: 16, repeat: 5, delay: 0.24, speed: 175, radius: 3.8, colorA: "#ef4444", colorB: "#facc15" },
+          { type: "twin_cannon", offsetsX: [-86, 86], telegraph: 0.78, duration: 0.95, width: 44 },
+          { type: "ace_barrage", angles: [-18, -6, 6, 18], repeat: 4, delay: 0.16, speed: 255, radius: 3.5, color: "#38bdf8" },
+        ],
+      },
+    },
   },
 
-  // 8. 스테이지 1: 산호초 해협 (연속 스크롤 75초 + 보스전)
+  // 8. 3개 스테이지 캠페인 (바다 -> 사막 철도 -> 석양 고공)
   STAGES: [
     {
       id: "coral_strait",
       number: 1,
       name: "STAGE 1 · 산호초 해협",
+      introTitle: "CORAL STRAIT",
+      bgm: "stage1",
+      bossBgm: "boss",
       bossTime: 72, // 72초에 경고 사이렌 -> 보스 등장
       bossId: "iron_dreadnought",
       theme: {
+        kind: "sea",
         seaBase: "#0c3554",
         seaDeep: "#082740",
         waveHighlight: "rgba(186, 230, 253, 0.14)",
@@ -673,6 +889,107 @@ const GAME_DATA = {
         { time: 60.5, enemyId: "destroyer",   count: 1, interval: 0,    formation: "center",     x: 120 },
         { time: 63.5, enemyId: "transport",   count: 1, interval: 0,    formation: "center",     x: 260 },
         { time: 66.0, enemyId: "interceptor", count: 4, interval: 0.35, formation: "line_h",     x: 180 },
+      ],
+    },
+    {
+      id: "red_canyon_rail",
+      number: 2,
+      name: "STAGE 2 · 붉은 사막 철도",
+      introTitle: "RED CANYON RAIL",
+      bgm: "stage2",
+      bossBgm: "boss",
+      bossTime: 78,
+      bossId: "armored_train",
+      theme: {
+        kind: "desert",
+        sandBase: "#9a5b32",
+        sandDeep: "#733e20",
+        canyonWall: "#5b2b16",
+        railTracksX: [118, 242],
+      },
+      // 사막 보급 창고 및 기름 탱크 장식
+      depots: [
+        { x: 52,  triggerY: 220,  kind: "oil" },
+        { x: 308, triggerY: 560,  kind: "depot" },
+        { x: 54,  triggerY: 1080, kind: "depot" },
+        { x: 306, triggerY: 1620, kind: "oil" },
+        { x: 180, triggerY: 2240, kind: "depot" },
+        { x: 56,  triggerY: 2860, kind: "oil" },
+      ],
+      timeline: [
+        // 0~18초: 사막 정찰 + 대공 전차 + 선로 포대
+        { time: 1.2,  enemyId: "fighter",     count: 5, interval: 0.24, formation: "diag_left",  x: 75,  formationDrop: "medal" },
+        { time: 4.8,  enemyId: "aa_tank",     count: 2, interval: 0.3,  formation: "flank_pair", x: 64 },
+        { time: 8.2,  enemyId: "desert_ace",  count: 3, interval: 0.35, formation: "side_left",  x: 30,  formationDrop: "medal" },
+        { time: 11.5, enemyId: "rail_turret", count: 1, interval: 0,    formation: "center",     x: 118 },
+        { time: 14.5, enemyId: "transport",   count: 1, interval: 0,    formation: "center",     x: 240 },
+
+        // 19~38초: 철도 방어선 돌파
+        { time: 18.5, enemyId: "aa_tank",     count: 3, interval: 0.25, formation: "line_h",     x: 180 },
+        { time: 21.5, enemyId: "desert_ace",  count: 4, interval: 0.32, formation: "side_right", x: 330, formationDrop: "medal" },
+        { time: 25.5, enemyId: "rail_turret", count: 2, interval: 0.4,  formation: "flank_pair", x: 118 },
+        { time: 29.5, enemyId: "bomber",      count: 1, interval: 0,    formation: "center",     x: 180 },
+        { time: 33.5, enemyId: "fighter",     count: 6, interval: 0.2,  formation: "v_shape",    x: 180, formationDrop: "medal" },
+        { time: 37.0, enemyId: "transport",   count: 1, interval: 0,    formation: "center",     x: 100 },
+
+        // 39~58초: 협곡 집중 포화
+        { time: 40.5, enemyId: "aa_tank",     count: 2, interval: 0.2,  formation: "flank_pair", x: 58 },
+        { time: 43.0, enemyId: "interceptor", count: 3, interval: 0.35, formation: "line_h",     x: 180 },
+        { time: 47.0, enemyId: "rail_turret", count: 2, interval: 0.35, formation: "flank_pair", x: 118 },
+        { time: 51.0, enemyId: "desert_ace",  count: 4, interval: 0.28, formation: "side_left",  x: 30,  formationDrop: "bomb" },
+        { time: 55.0, enemyId: "bomber",      count: 2, interval: 0.5,  formation: "flank_pair", x: 108 },
+
+        // 59~74초: 철교 진입 직전 총공세
+        { time: 60.0, enemyId: "aa_tank",     count: 3, interval: 0.22, formation: "line_h",     x: 180 },
+        { time: 63.5, enemyId: "desert_ace",  count: 4, interval: 0.28, formation: "side_right", x: 330, formationDrop: "medal" },
+        { time: 67.0, enemyId: "rail_turret", count: 2, interval: 0.3,  formation: "flank_pair", x: 118 },
+        { time: 70.5, enemyId: "transport",   count: 1, interval: 0,    formation: "center",     x: 180 },
+        { time: 72.5, enemyId: "interceptor", count: 4, interval: 0.3,  formation: "v_shape",    x: 180 },
+      ],
+    },
+    {
+      id: "sunset_citadel",
+      number: 3,
+      name: "STAGE 3 · 석양의 성채",
+      introTitle: "SUNSET CITADEL",
+      bgm: "stage3",
+      bossBgm: "final_boss",
+      bossTime: 82,
+      bossId: "sky_citadel",
+      theme: {
+        kind: "sunset",
+        skyTop: "#1f1035",
+        skyMid: "#6b1d3a",
+        skyBot: "#c2410c",
+      },
+      timeline: [
+        // 0~20초: 고공 에이스 요격전
+        { time: 1.2,  enemyId: "ace_interceptor", count: 3, interval: 0.32, formation: "diag_left",  x: 78,  formationDrop: "medal" },
+        { time: 5.2,  enemyId: "ace_interceptor", count: 3, interval: 0.32, formation: "diag_right", x: 282, formationDrop: "medal" },
+        { time: 9.0,  enemyId: "transport",       count: 1, interval: 0,    formation: "center",     x: 180 },
+        { time: 12.0, enemyId: "desert_ace",      count: 4, interval: 0.28, formation: "side_left",  x: 30,  formationDrop: "medal" },
+        { time: 16.0, enemyId: "sky_cruiser",     count: 1, interval: 0,    formation: "center",     x: 180 },
+
+        // 21~42초: 중형 편대 + 정예 에이스
+        { time: 22.5, enemyId: "fighter",         count: 6, interval: 0.18, formation: "v_shape",    x: 180, formationDrop: "medal" },
+        { time: 26.0, enemyId: "ace_interceptor", count: 4, interval: 0.3,  formation: "line_h",     x: 180 },
+        { time: 30.5, enemyId: "bomber",          count: 2, interval: 0.45, formation: "flank_pair", x: 105 },
+        { time: 35.0, enemyId: "desert_ace",      count: 4, interval: 0.26, formation: "side_right", x: 330, formationDrop: "medal" },
+        { time: 39.0, enemyId: "transport",       count: 1, interval: 0,    formation: "center",     x: 255 },
+
+        // 43~62초: 공중 순양기 협공
+        { time: 42.5, enemyId: "sky_cruiser",     count: 1, interval: 0,    formation: "center",     x: 115 },
+        { time: 46.5, enemyId: "ace_interceptor", count: 4, interval: 0.28, formation: "diag_left",  x: 70,  formationDrop: "bomb" },
+        { time: 51.5, enemyId: "sky_cruiser",     count: 1, interval: 0,    formation: "center",     x: 245 },
+        { time: 56.0, enemyId: "interceptor",     count: 4, interval: 0.3,  formation: "v_shape",    x: 180 },
+        { time: 59.5, enemyId: "desert_ace",      count: 4, interval: 0.26, formation: "side_left",  x: 30,  formationDrop: "medal" },
+
+        // 63~78초: 최종 보스 직전 결전
+        { time: 63.5, enemyId: "bomber",          count: 2, interval: 0.4,  formation: "flank_pair", x: 110 },
+        { time: 67.5, enemyId: "ace_interceptor", count: 5, interval: 0.24, formation: "v_shape",    x: 180, formationDrop: "medal" },
+        { time: 71.5, enemyId: "sky_cruiser",     count: 1, interval: 0,    formation: "center",     x: 180 },
+        { time: 75.5, enemyId: "transport",       count: 1, interval: 0,    formation: "center",     x: 120 },
+        { time: 77.5, enemyId: "ace_interceptor", count: 4, interval: 0.26, formation: "line_h",     x: 180 },
       ],
     },
   ],

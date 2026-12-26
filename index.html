@@ -104,6 +104,13 @@
           <!-- data.js의 SHIPS 데이터를 읽어 engine.js가 카드를 자동 생성 -->
           <div id="ship-list" class="ship-list"></div>
           <div id="ship-detail" class="ship-detail"></div>
+          <div class="difficulty-row">
+            <span class="diff-label">DIFFICULTY</span>
+            <div class="diff-toggle" role="group" aria-label="난이도 선택">
+              <button id="btn-diff-normal" class="diff-btn selected" type="button" data-diff="normal">NORMAL</button>
+              <button id="btn-diff-ace" class="diff-btn ace" type="button" data-diff="ace">ACE <small>×1.5</small></button>
+            </div>
+          </div>
         </div>
 
         <div class="title-footer">
@@ -136,8 +143,8 @@
       <!-- 스테이지 클리어 오버레이 -->
       <section id="screen-clear" class="overlay hidden">
         <div class="modal-card">
-          <div class="modal-kicker">MISSION ACCOMPLISHED</div>
-          <h2 class="modal-title">STAGE CLEAR</h2>
+          <div id="clear-kicker" class="modal-kicker">MISSION ACCOMPLISHED</div>
+          <h2 id="clear-title" class="modal-title">STAGE CLEAR</h2>
           <div id="clear-stats" class="modal-stats"></div>
           <div class="modal-actions">
             <button id="btn-next-loop" class="primary-btn" type="button">다음 작전 출격</button>

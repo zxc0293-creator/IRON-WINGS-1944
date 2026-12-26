@@ -1,6 +1,8 @@
 // engine.js - IRON WINGS 1944 메인 루프, 입력 처리, HUD/오버레이 UI 제어 (렌더링은 renderer.js 담당)
 (() => {
   const BEST_KEY = "iron_wings_1944_best";
+  const SHIP_BEST_KEY = "iron_wings_1944_ship_best";
+  const DIFF_KEY = "iron_wings_1944_diff";
   const CRT_KEY = "iron_wings_1944_crt";
   const CFG = GAME_DATA.CONFIG;
 
@@ -41,6 +43,8 @@
     titleBest: document.getElementById("title-best"),
     shipList: document.getElementById("ship-list"),
     shipDetail: document.getElementById("ship-detail"),
+    btnDiffNormal: document.getElementById("btn-diff-normal"),
+    btnDiffAce: document.getElementById("btn-diff-ace"),
     btnStart: document.getElementById("btn-start"),
 
     pauseStats: document.getElementById("pause-stats"),
@@ -51,6 +55,8 @@
     btnRestartPause: document.getElementById("btn-restart-pause"),
     btnToTitlePause: document.getElementById("btn-to-title-pause"),
 
+    clearKicker: document.getElementById("clear-kicker"),
+    clearTitle: document.getElementById("clear-title"),
     clearStats: document.getElementById("clear-stats"),
     btnNextLoop: document.getElementById("btn-next-loop"),
     btnToTitleClear: document.getElementById("btn-to-title-clear"),
@@ -64,8 +70,10 @@
   // 게임 앱 상태
   let mode = "TITLE"; // "TITLE" | "PLAYING" | "PAUSED" | "CLEAR" | "GAMEOVER"
   let selectedShipId = GAME_DATA.SHIPS[0].id;
+  let selectedDiffId = loadDifficultySetting();
   let state = null;
   let bestScore = loadBestScore();
+  let shipBestScores = loadShipBestScores();
   let crtEnabled = loadCrtSetting();
   let titleScrollY = 0;
   let lastTime = performance.now();
@@ -86,15 +94,50 @@
     }
   }
 
-  function saveBestScore(score) {
+  function loadShipBestScores() {
+    try {
+      const raw = localStorage.getItem(SHIP_BEST_KEY);
+      const parsed = raw ? JSON.parse(raw) : {};
+      return parsed && typeof parsed === "object" ? parsed : {};
+    } catch (_) {
+      return {};
+    }
+  }
+
+  function loadDifficultySetting() {
+    try {
+      const saved = localStorage.getItem(DIFF_KEY);
+      return saved === "ace" ? "ace" : "normal";
+    } catch (_) {
+      return "normal";
+    }
+  }
+
+  function saveBestScore(score, shipId = null) {
+    let isOverallNew = false;
     if (score > bestScore) {
       bestScore = score;
+      isOverallNew = true;
       try {
         localStorage.setItem(BEST_KEY, String(bestScore));
       } catch (_) {}
-      return true;
     }
-    return false;
+    if (shipId && score > (shipBestScores[shipId] || 0)) {
+      shipBestScores[shipId] = score;
+      try {
+        localStorage.setItem(SHIP_BEST_KEY, JSON.stringify(shipBestScores));
+      } catch (_) {}
+    }
+    return isOverallNew;
+  }
+
+  function updateDifficultyUi() {
+    if (el.btnDiffNormal) {
+      el.btnDiffNormal.classList.toggle("selected", selectedDiffId === "normal");
+    }
+    if (el.btnDiffAce) {
+      el.btnDiffAce.classList.toggle("selected", selectedDiffId === "ace");
+    }
   }
 
   function loadCrtSetting() {
@@ -137,9 +180,15 @@
       roleEl.className = "ship-role";
       roleEl.textContent = ship.role;
 
+      const hiEl = document.createElement("div");
+      hiEl.className = "ship-hi";
+      const sBest = shipBestScores[ship.id] || 0;
+      hiEl.textContent = `HI ${sBest.toLocaleString()}`;
+
       btn.appendChild(preview);
       btn.appendChild(nameEl);
       btn.appendChild(roleEl);
+      btn.appendChild(hiEl);
 
       btn.addEventListener("click", () => {
         AUDIO.unlock();
@@ -152,10 +201,11 @@
     });
 
     const cur = GAME_DATA.SHIPS.find((s) => s.id === selectedShipId) || GAME_DATA.SHIPS[0];
+    const curBest = shipBestScores[cur.id] || 0;
     el.shipDetail.innerHTML = `
       <div class="detail-head">
         <span class="detail-title">${cur.name}</span>
-        <span class="detail-tag">${cur.role}</span>
+        <span class="detail-tag">${cur.role} · HI ${curBest.toLocaleString()}</span>
       </div>
       <p class="detail-desc">${cur.desc}</p>
       <div class="detail-weapons">
@@ -182,12 +232,38 @@
 
   function buildStatsHtml(st) {
     const loopText = st.loop > 0 ? ` (${st.loop + 1}회차)` : "";
+    const diffLabel = st.difficultyDef ? st.difficultyDef.label : "NORMAL";
     const chainStr = st.maxMedalChain >= 2 ? ` · MAX x${st.maxMedalChain}` : "";
     return `
-      <div class="stat-line"><span>작전 구역</span><strong>STAGE ${st.stageDef.number}${loopText}</strong></div>
+      <div class="stat-line"><span>작전 구역</span><strong>STAGE ${st.stageDef.number}${loopText} · ${diffLabel}</strong></div>
       <div class="stat-line"><span>최종 점수</span><strong>${st.score.toLocaleString()}</strong></div>
       <div class="stat-line"><span>격추 수</span><strong>${st.kills}기</strong></div>
       <div class="stat-line"><span>금괴 수집</span><strong>${st.medalsCollected}개 (MAX ${st.maxMedals}${chainStr})</strong></div>
+    `;
+  }
+
+  function buildClearBonusHtml(st) {
+    const loopText = st.loop > 0 ? ` (${st.loop + 1}회차)` : "";
+    const diffLabel = st.difficultyDef ? st.difficultyDef.label : "NORMAL";
+    const b = st.stageBonus || {
+      clearBonus: st.stageDef.number * 5000,
+      lifeBonus: st.player.lives * 3000,
+      bombBonus: st.player.bombs * 1500,
+      medalBonus: st.stageMaxMedals * 1000,
+      chainBonus: 0,
+      totalBonus: 0,
+    };
+    const chainTag = st.stageMaxMedalChain >= 2 ? ` + CH x${st.stageMaxMedalChain}` : "";
+    return `
+      <div class="stat-line"><span>작전 구역</span><strong>STAGE ${st.stageDef.number}${loopText} · ${diffLabel}</strong></div>
+      <div class="bonus-divider"></div>
+      <div class="stat-line bonus-line"><span>CLEAR BONUS (ST.${st.stageDef.number})</span><strong>+${b.clearBonus.toLocaleString()}</strong></div>
+      <div class="stat-line bonus-line"><span>LIFE BONUS (×${st.player.lives})</span><strong>+${b.lifeBonus.toLocaleString()}</strong></div>
+      <div class="stat-line bonus-line"><span>BOMB BONUS (×${st.player.bombs})</span><strong>+${b.bombBonus.toLocaleString()}</strong></div>
+      <div class="stat-line bonus-line"><span>MEDAL BONUS (MAX ${st.stageMaxMedals}${chainTag})</span><strong>+${b.medalBonus.toLocaleString()}</strong></div>
+      <div class="bonus-divider"></div>
+      <div class="stat-line total-line"><span>STAGE BONUS</span><strong>+${b.totalBonus.toLocaleString()}</strong></div>
+      <div class="stat-line total-line"><span>TOTAL SCORE</span><strong>${st.score.toLocaleString()}</strong></div>
     `;
   }
 
@@ -225,18 +301,31 @@
       el.bossWarning.classList.add("hidden");
       el.titleBest.textContent = bestScore.toLocaleString();
       renderShipSelector();
+      updateDifficultyUi();
     } else if (mode === "PAUSED" && state) {
       if (AUDIO.pauseBgm) AUDIO.pauseBgm();
       el.pauseStats.innerHTML = buildStatsHtml(state);
       updateAudioUi();
       applyCrtSetting();
     } else if (mode === "CLEAR" && state) {
-      saveBestScore(state.score);
-      el.clearStats.innerHTML = buildStatsHtml(state);
+      saveBestScore(state.score, state.shipId);
+      const isFinalStage = state.stageIndex >= GAME_DATA.STAGES.length - 1;
+      if (el.clearKicker) {
+        el.clearKicker.textContent = isFinalStage ? "ALL STAGE CLEAR" : "MISSION ACCOMPLISHED";
+      }
+      if (el.clearTitle) {
+        el.clearTitle.textContent = isFinalStage ? "ALL CLEAR!" : `STAGE ${state.stageDef.number} CLEAR`;
+      }
+      if (el.btnNextLoop) {
+        el.btnNextLoop.textContent = isFinalStage
+          ? `${state.loop + 2}회차 에이스 루프 출격`
+          : `다음 작전 출격 (STAGE ${state.stageDef.number + 1})`;
+      }
+      el.clearStats.innerHTML = buildClearBonusHtml(state);
       el.bossBarWrap.classList.add("hidden");
       el.bossWarning.classList.add("hidden");
     } else if (mode === "GAMEOVER" && state) {
-      const isNew = saveBestScore(state.score);
+      const isNew = saveBestScore(state.score, state.shipId);
       el.newRecordBadge.classList.toggle("hidden", !isNew || state.score <= 0);
       el.overStats.innerHTML = buildStatsHtml(state);
       el.bossBarWrap.classList.add("hidden");
@@ -244,7 +333,7 @@
     }
   }
 
-  function startNewGame(loop = 0, carry = null) {
+  function startNewGame(stageIndex = 0, loop = 0, carry = null) {
     AUDIO.unlock();
     AUDIO.playUi();
     drag.active = false;
@@ -253,9 +342,9 @@
     queuedActions.charge = false;
     queuedActions.bomb = false;
 
-    state = COMBAT.createState(selectedShipId, 0, loop, carry);
+    state = COMBAT.createState(selectedShipId, stageIndex, loop, carry, selectedDiffId);
     setMode("PLAYING");
-    if (AUDIO.playBgm) AUDIO.playBgm("stage1");
+    if (AUDIO.playBgm) AUDIO.playBgm(state.stageDef.bgm || "stage1");
     syncHud();
   }
 
@@ -266,8 +355,10 @@
 
     el.hudScore.textContent = state.score.toLocaleString();
     el.hudBest.textContent = displayBest.toLocaleString();
-    el.hudStage.textContent =
+    const diffLabel = state.difficultyDef ? state.difficultyDef.label : "NORMAL";
+    const stageNumStr =
       state.loop > 0 ? `STAGE ${state.stageDef.number}-${state.loop + 1}` : `STAGE ${state.stageDef.number}`;
+    el.hudStage.textContent = `${stageNumStr} · ${diffLabel}`;
 
     // 금괴 체인 콤보 배지
     if (el.hudChain) {
@@ -313,7 +404,10 @@
     if (state.boss && state.boss.state !== "dying") {
       el.bossBarWrap.classList.remove("hidden");
       el.bossName.textContent = state.boss.def.name;
-      el.bossPhase.textContent = state.boss.phase === 1 ? "PHASE 1 · TURRETS" : "PHASE 2 · CORE";
+      el.bossPhase.textContent =
+        state.boss.phase === 1
+          ? state.boss.def.phase1Label || "PHASE 1 · TURRETS"
+          : state.boss.def.phase2Label || "PHASE 2 · CORE";
       const ratio = Math.max(0, (state.boss.hp / state.boss.maxHp) * 100);
       el.bossHpFill.style.width = `${ratio}%`;
     } else {
@@ -494,10 +588,24 @@
       if (mode === "PLAYING") queuedActions.bomb = true;
     });
 
+    // 난이도 선택 버튼
+    [el.btnDiffNormal, el.btnDiffAce].forEach((btn) => {
+      if (!btn) return;
+      btn.addEventListener("click", () => {
+        AUDIO.unlock();
+        AUDIO.playUi();
+        selectedDiffId = btn.dataset.diff === "ace" ? "ace" : "normal";
+        try {
+          localStorage.setItem(DIFF_KEY, selectedDiffId);
+        } catch (_) {}
+        updateDifficultyUi();
+      });
+    });
+
     // 화면 전환 버튼
-    el.btnStart.addEventListener("click", () => startNewGame(0, null));
+    el.btnStart.addEventListener("click", () => startNewGame(0, 0, null));
     el.btnResume.addEventListener("click", () => togglePause());
-    el.btnRestartPause.addEventListener("click", () => startNewGame(0, null));
+    el.btnRestartPause.addEventListener("click", () => startNewGame(0, 0, null));
     el.btnToTitlePause.addEventListener("click", () => {
       AUDIO.playUi();
       state = null;
@@ -505,7 +613,7 @@
     });
 
     el.btnNextLoop.addEventListener("click", () => {
-      if (!state) return startNewGame(0, null);
+      if (!state) return startNewGame(0, 0, null);
       const carry = {
         lives: state.player.lives,
         bombs: state.player.bombs,
@@ -517,7 +625,12 @@
         maxMedals: state.maxMedals,
         maxMedalChain: state.maxMedalChain,
       };
-      startNewGame(state.loop + 1, carry);
+      const hasNextStage = state.stageIndex + 1 < GAME_DATA.STAGES.length;
+      if (hasNextStage) {
+        startNewGame(state.stageIndex + 1, state.loop, carry);
+      } else {
+        startNewGame(0, state.loop + 1, carry);
+      }
     });
 
     el.btnToTitleClear.addEventListener("click", () => {
@@ -526,7 +639,7 @@
       setMode("TITLE");
     });
 
-    el.btnRetry.addEventListener("click", () => startNewGame(0, null));
+    el.btnRetry.addEventListener("click", () => startNewGame(0, 0, null));
     el.btnToTitleOver.addEventListener("click", () => {
       AUDIO.playUi();
       state = null;

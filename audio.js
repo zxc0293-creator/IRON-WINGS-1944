@@ -19,7 +19,7 @@ const AUDIO = (() => {
   const lastPlayed = {};
 
   // BGM 시퀀서 상태
-  let currentTrack = null; // "stage1" | "boss" | null
+  let currentTrack = null; // "stage1" | "stage2" | "stage3" | "boss" | "final_boss" | null
   let bgmPaused = false;
   let seqTimer = null;
   let nextStepTime = 0;
@@ -329,10 +329,65 @@ const AUDIO = (() => {
     ],
   };
 
+  // 스테이지 2 메인 BGM (132 BPM, 묵직한 행진곡풍 사막 철도 C Minor 베이스라인, 64스텝 루프)
+  const STAGE2_TRACK = {
+    bpm: 132,
+    steps: 64,
+    style: "march",
+    // 철도 레일 리듬처럼 묵직하게 밀고 나가는 행진 베이스 (C2=36, Eb2=39, F2=41, G2=43, Ab2=44, Bb2=46)
+    bass: [
+      36, 0, 36, 36, 48, 0, 36, 43, 36, 0, 36, 36, 39, 41, 43, 41,
+      44, 0, 44, 44, 56, 0, 44, 43, 46, 0, 46, 46, 43, 0, 41, 39,
+      36, 0, 36, 36, 48, 0, 36, 43, 41, 0, 41, 41, 43, 44, 46, 43,
+      44, 0, 44, 44, 46, 0, 46, 46, 43, 43, 55, 43, 43, 41, 39, 38,
+    ],
+    // 결연한 군가풍 브라스/신스 리드
+    lead: [
+      60, 0, 0, 63, 67, 0, 65, 63, 60, 0, 63, 0, 67, 0, 0, 0,
+      68, 0, 67, 0, 65, 0, 63, 0, 65, 0, 67, 0, 62, 0, 0, 0,
+      72, 0, 0, 70, 68, 0, 67, 65, 63, 0, 65, 0, 67, 0, 70, 0,
+      68, 0, 70, 0, 72, 0, 74, 0, 75, 0, 74, 72, 71, 0, 67, 0,
+    ],
+    arp: [
+      48, 55, 60, 55, 48, 55, 60, 55, 48, 55, 60, 55, 51, 55, 60, 55,
+      56, 60, 63, 60, 56, 60, 63, 60, 58, 62, 65, 62, 55, 59, 62, 59,
+      48, 55, 60, 55, 53, 56, 60, 56, 53, 56, 60, 56, 55, 58, 62, 58,
+      56, 60, 63, 60, 58, 62, 65, 62, 55, 59, 62, 67, 62, 59, 55, 59,
+    ],
+  };
+
+  // 스테이지 3 메인 BGM (154 BPM, 비장하고 빠른 석양 공중전 A Minor 테마, 64스텝 루프)
+  const STAGE3_TRACK = {
+    bpm: 154,
+    steps: 64,
+    style: "sky",
+    // 고속 공중전 질주 베이스 (A2=45, G2=43, F2=41, E2=40, D2=38, C3=48)
+    bass: [
+      45, 45, 57, 45, 45, 45, 57, 45, 43, 43, 55, 43, 43, 43, 55, 43,
+      41, 41, 53, 41, 41, 41, 53, 41, 40, 40, 52, 40, 40, 41, 43, 44,
+      45, 45, 57, 45, 48, 48, 60, 48, 50, 50, 62, 50, 48, 48, 60, 48,
+      41, 41, 53, 41, 43, 43, 55, 43, 40, 40, 52, 40, 44, 47, 52, 47,
+    ],
+    // 비장하게 비상하는 하이 리드 멜로디
+    lead: [
+      69, 0, 72, 0, 76, 0, 76, 74, 72, 0, 71, 0, 69, 0, 67, 0,
+      65, 0, 69, 0, 72, 0, 71, 69, 68, 0, 71, 0, 76, 0, 0, 0,
+      81, 0, 79, 0, 76, 0, 74, 72, 74, 0, 76, 0, 79, 0, 81, 0,
+      77, 0, 76, 0, 74, 0, 72, 0, 71, 0, 74, 0, 76, 0, 71, 0,
+    ],
+    arp: [
+      57, 60, 64, 60, 57, 60, 64, 60, 55, 59, 62, 59, 55, 59, 62, 59,
+      53, 57, 60, 57, 53, 57, 60, 57, 52, 56, 59, 56, 52, 56, 59, 64,
+      57, 60, 64, 60, 60, 64, 67, 64, 62, 65, 69, 65, 60, 64, 67, 64,
+      53, 57, 60, 57, 55, 59, 62, 59, 52, 56, 59, 64, 59, 56, 52, 56,
+    ],
+  };
+
   // 보스전 전용 BGM (148 BPM, 긴박한 E Minor / Phrygian 메탈 신스, 64스텝 루프)
   const BOSS_TRACK = {
     bpm: 148,
     steps: 64,
+    style: "boss",
     // 질주하는 저음 메탈 리프 (E2=40, F2=41, G2=43, A2=45, Bb2=46, B2=47)
     bass: [
       40, 40, 40, 52, 40, 40, 41, 40, 40, 40, 40, 52, 43, 41, 40, 39,
@@ -354,14 +409,52 @@ const AUDIO = (() => {
     ],
   };
 
+  // 최종 보스전 전용 BGM (162 BPM, 초고속 결전 F# Minor 신스 메탈, 64스텝 루프)
+  const FINAL_BOSS_TRACK = {
+    bpm: 162,
+    steps: 64,
+    style: "final_boss",
+    // F#2=42, G2=43, A2=45, B2=47, C3=48, C#3=49, D3=50
+    bass: [
+      42, 42, 54, 42, 42, 42, 54, 42, 42, 42, 54, 42, 45, 43, 42, 41,
+      42, 42, 54, 42, 45, 45, 57, 45, 47, 47, 59, 47, 49, 47, 45, 43,
+      50, 50, 62, 50, 49, 49, 61, 49, 47, 47, 59, 47, 45, 45, 57, 45,
+      43, 43, 55, 43, 42, 42, 54, 42, 49, 49, 61, 49, 49, 47, 45, 49,
+    ],
+    lead: [
+      78, 0, 78, 81, 80, 0, 78, 0, 81, 0, 83, 0, 85, 0, 81, 0,
+      86, 0, 85, 0, 83, 0, 81, 0, 80, 78, 80, 81, 83, 0, 78, 0,
+      86, 0, 86, 85, 86, 0, 88, 0, 85, 0, 85, 83, 85, 0, 81, 0,
+      83, 81, 80, 78, 81, 80, 78, 76, 85, 0, 83, 0, 81, 0, 80, 0,
+    ],
+    arp: [
+      66, 69, 73, 69, 66, 69, 73, 69, 66, 69, 73, 78, 73, 69, 66, 69,
+      69, 73, 76, 73, 71, 74, 78, 74, 73, 76, 80, 76, 73, 76, 80, 76,
+      74, 78, 81, 78, 73, 77, 80, 77, 71, 74, 78, 74, 69, 73, 76, 73,
+      67, 71, 74, 71, 66, 69, 73, 69, 73, 77, 80, 85, 80, 77, 73, 77,
+    ],
+  };
+
+  const TRACKS = {
+    stage1: STAGE1_TRACK,
+    stage2: STAGE2_TRACK,
+    stage3: STAGE3_TRACK,
+    boss: BOSS_TRACK,
+    final_boss: FINAL_BOSS_TRACK,
+  };
+
   function scheduleStep(track, stepIdx, time, stepDur) {
     const s = stepIdx % track.steps;
-    const isBoss = track === BOSS_TRACK;
+    const style = track.style || "stage1";
+    const isBoss = style === "boss" || style === "final_boss";
+    const isFinal = style === "final_boss";
+    const isMarch = style === "march";
 
     // 1) 베이스라인
     const bassNote = track.bass[s];
     if (bassNote > 0) {
-      playFmNote(midiToFreq(bassNote), time, stepDur * 0.9, 0.28, 1, isBoss ? 190 : 140, "sawtooth");
+      const bassMod = isFinal ? 230 : isBoss ? 190 : isMarch ? 165 : 140;
+      playFmNote(midiToFreq(bassNote), time, stepDur * (isMarch ? 1.05 : 0.9), isMarch ? 0.31 : 0.28, 1, bassMod, "sawtooth");
     }
 
     // 2) 리드 멜로디
@@ -369,18 +462,29 @@ const AUDIO = (() => {
     if (leadNote > 0) {
       const nextEmpty = track.lead[(s + 1) % track.steps] === 0;
       const dur = stepDur * (nextEmpty ? 1.85 : 0.92);
-      playFmNote(midiToFreq(leadNote), time, dur, 0.2, 2, isBoss ? 220 : 150, "square");
+      const leadMod = isFinal ? 270 : isBoss ? 220 : style === "sky" ? 185 : 150;
+      const leadVol = isFinal ? 0.23 : 0.2;
+      playFmNote(midiToFreq(leadNote), time, dur, leadVol, 2, leadMod, isFinal ? "sawtooth" : "square");
     }
 
     // 3) 백킹 아르페지오 (은은하게 공간감 채움)
     const arpNote = track.arp[s];
-    if (arpNote > 0 && s % 2 === 0) {
-      playFmNote(midiToFreq(arpNote), time, stepDur * 1.1, 0.085, 3, 60, "triangle");
+    if (arpNote > 0 && (isFinal || s % 2 === 0)) {
+      playFmNote(midiToFreq(arpNote), time, stepDur * 1.05, isFinal ? 0.095 : 0.085, 3, 60, "triangle");
     }
 
     // 4) 아케이드 드럼 비트
     const beatPos = s % 16;
-    if (isBoss) {
+    if (isFinal) {
+      // 최종 보스: 초고속 질주 더블 킥 & 강렬한 스네어
+      if (beatPos % 2 === 0 && beatPos !== 4 && beatPos !== 12) {
+        playKick(time, 0.45);
+      }
+      if (beatPos === 4 || beatPos === 12 || beatPos === 15) {
+        playSnare(time, beatPos === 15 ? 0.2 : 0.3);
+      }
+      playHat(time, beatPos === 14, s % 2 === 0 ? 0.09 : 0.055);
+    } else if (isBoss) {
       // 보스전: 더블 킥 & 강렬한 스네어
       if (beatPos === 0 || beatPos === 2 || beatPos === 6 || beatPos === 8 || beatPos === 10 || beatPos === 14) {
         playKick(time, 0.44);
@@ -389,6 +493,24 @@ const AUDIO = (() => {
         playSnare(time, 0.28);
       }
       if (s % 2 === 0) playHat(time, beatPos === 14, 0.085);
+    } else if (isMarch) {
+      // 스테이지 2: 묵직한 사막 철도 행진곡 드럼
+      if (beatPos === 0 || beatPos === 4 || beatPos === 8 || beatPos === 12) {
+        playKick(time, 0.44);
+      }
+      if (beatPos === 4 || beatPos === 12 || beatPos === 14 || beatPos === 15) {
+        playSnare(time, beatPos >= 14 ? 0.16 : 0.27);
+      }
+      if (s % 2 === 0) playHat(time, beatPos === 8, 0.075);
+    } else if (style === "sky") {
+      // 스테이지 3: 빠르고 비장한 공중전 비트
+      if (beatPos === 0 || beatPos === 3 || beatPos === 6 || beatPos === 8 || beatPos === 11 || beatPos === 14) {
+        playKick(time, 0.42);
+      }
+      if (beatPos === 4 || beatPos === 12) {
+        playSnare(time, 0.26);
+      }
+      if (s % 2 === 0) playHat(time, beatPos === 10 || beatPos === 14, 0.085);
     } else {
       // 스테이지 1: 경쾌한 90년대 락 비트
       if (beatPos === 0 || beatPos === 6 || beatPos === 8 || beatPos === 14) {
@@ -405,9 +527,13 @@ const AUDIO = (() => {
     if (!ctx || !currentTrack || bgmPaused) return;
     if (ctx.state === "suspended") return;
 
-    const track = currentTrack === "boss" ? BOSS_TRACK : STAGE1_TRACK;
+    const track = TRACKS[currentTrack] || STAGE1_TRACK;
     const stepDur = 60 / track.bpm / 4; // 16분음표 길이
     const lookahead = 0.12;
+
+    if (nextStepTime < ctx.currentTime - 0.2) {
+      nextStepTime = ctx.currentTime + 0.03;
+    }
 
     while (nextStepTime < ctx.currentTime + lookahead) {
       if (!muted && bgmEnabled) {

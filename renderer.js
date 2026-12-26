@@ -136,7 +136,336 @@ const RENDERER = (() => {
     c.restore();
   }
 
-  // ==================== 1. 입체 스크롤 배경 (바다 / 섬 / 2층 구름) ====================
+  // ==================== 1. 입체 스크롤 배경 (바다 / 사막 철도 / 석양 고공) ====================
+
+  function drawBackground(scrollY, stageDef, timeSec) {
+    const kind = (stageDef && stageDef.theme && stageDef.theme.kind) || "sea";
+    if (kind === "desert") {
+      drawDesertCanyon(scrollY, stageDef, timeSec);
+    } else if (kind === "sunset") {
+      drawSunsetSky(scrollY, stageDef, timeSec);
+    } else {
+      drawSeaAndIslands(scrollY, stageDef, timeSec);
+    }
+  }
+
+  function drawDesertCanyon(scrollY, stageDef, timeSec) {
+    // 1) 황토·적갈색 사막 협곡 지형 그라데이션
+    const sandGrad = ctx.createLinearGradient(0, 0, 0, CFG.height);
+    sandGrad.addColorStop(0, "#7c4221");
+    sandGrad.addColorStop(0.5, "#9a582e");
+    sandGrad.addColorStop(1, "#854824");
+    ctx.fillStyle = sandGrad;
+    ctx.fillRect(0, 0, CFG.width, CFG.height);
+
+    // 2) 사막 지형 단차/모래 언덕 텍스처
+    const ridgeStep = 96;
+    const ridgeOff = scrollY % ridgeStep;
+    for (let y = -ridgeStep; y < CFG.height + ridgeStep; y += ridgeStep) {
+      const yy = y + ridgeOff;
+      ctx.fillStyle = "rgba(67, 29, 13, 0.22)";
+      ctx.beginPath();
+      ctx.moveTo(0, yy);
+      ctx.quadraticCurveTo(90, yy + 14, 180, yy + 4);
+      ctx.quadraticCurveTo(270, yy - 10, CFG.width, yy + 8);
+      ctx.lineTo(CFG.width, yy + 24);
+      ctx.lineTo(0, yy + 24);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // 3) 좌/우 협곡 절벽 음영 및 암반 계단
+    const cliffStep = 140;
+    const cliffOff = scrollY % cliffStep;
+    for (let side = 0; side < 2; side++) {
+      const isLeft = side === 0;
+      const baseX = isLeft ? 0 : CFG.width;
+      const dir = isLeft ? 1 : -1;
+
+      // 절벽 그림자
+      ctx.fillStyle = "rgba(28, 12, 6, 0.34)";
+      ctx.beginPath();
+      ctx.moveTo(baseX, -cliffStep);
+      for (let y = -cliffStep; y <= CFG.height + cliffStep; y += 35) {
+        const yy = y + cliffOff;
+        const w = 36 + Math.sin((y - scrollY) * 0.015 + side * 2) * 10;
+        ctx.lineTo(baseX + dir * (w + 9), yy);
+      }
+      ctx.lineTo(baseX, CFG.height + cliffStep);
+      ctx.closePath();
+      ctx.fill();
+
+      // 절벽 상판
+      ctx.fillStyle = "#5c2b16";
+      ctx.beginPath();
+      ctx.moveTo(baseX, -cliffStep);
+      for (let y = -cliffStep; y <= CFG.height + cliffStep; y += 35) {
+        const yy = y + cliffOff;
+        const w = 34 + Math.sin((y - scrollY) * 0.015 + side * 2) * 10;
+        ctx.lineTo(baseX + dir * w, yy);
+      }
+      ctx.lineTo(baseX, CFG.height + cliffStep);
+      ctx.closePath();
+      ctx.fill();
+
+      // 절벽 하이라이트 테두리
+      ctx.strokeStyle = "#b46b3c";
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+    }
+
+    // 4) 세로 복선 철로 및 간헐적 철교 구조물
+    const tracks = (stageDef.theme && stageDef.theme.railTracksX) || [118, 242];
+    const tieStep = 16;
+    const tieOff = scrollY % tieStep;
+    tracks.forEach((tx) => {
+      // 자갈 노반
+      ctx.fillStyle = "rgba(42, 24, 16, 0.52)";
+      ctx.fillRect(tx - 15, 0, 30, CFG.height);
+
+      // 나무 침목
+      ctx.fillStyle = "#451a03";
+      for (let y = -tieStep; y < CFG.height + tieStep; y += tieStep) {
+        ctx.fillRect(tx - 11, y + tieOff, 22, 4);
+      }
+
+      // 강철 레일 2줄
+      ctx.fillStyle = "#94a3b8";
+      ctx.fillRect(tx - 7, 0, 2.4, CFG.height);
+      ctx.fillRect(tx + 4.6, 0, 2.4, CFG.height);
+      ctx.fillStyle = "#e2e8f0";
+      ctx.fillRect(tx - 6.4, 0, 1, CFG.height);
+      ctx.fillRect(tx + 5.2, 0, 1, CFG.height);
+    });
+
+    // 철로 위 철교 트러스 구조물 (주기적 배치)
+    const trestleCycle = 640;
+    const trestleOff = scrollY % trestleCycle;
+    for (let y = -trestleCycle; y < CFG.height + trestleCycle; y += trestleCycle) {
+      const ty = y + trestleOff;
+      if (ty < -80 || ty > CFG.height + 80) continue;
+      ctx.fillStyle = "rgba(15, 23, 42, 0.35)";
+      ctx.fillRect(96, ty + 6, 168, 56);
+      ctx.fillStyle = "#334155";
+      ctx.fillRect(96, ty, 168, 52);
+      ctx.strokeStyle = "#64748b";
+      ctx.lineWidth = 1.6;
+      ctx.strokeRect(96, ty, 168, 52);
+      // X자 트러스 빔
+      ctx.beginPath();
+      for (let bx = 96; bx < 264; bx += 28) {
+        ctx.moveTo(bx, ty);
+        ctx.lineTo(bx + 28, ty + 52);
+        ctx.moveTo(bx + 28, ty);
+        ctx.lineTo(bx, ty + 52);
+      }
+      ctx.stroke();
+    }
+
+    // 5) 기름 탱크 & 보급 창고 오브젝트
+    const loopLen = 3200;
+    const depots = stageDef.depots || [];
+    for (let i = 0; i < depots.length; i++) {
+      const dp = depots[i];
+      const rel = (scrollY - dp.triggerY) % loopLen;
+      const y = rel < -120 ? rel + loopLen : rel;
+      if (y < -60 || y > CFG.height + 60) continue;
+
+      ctx.save();
+      ctx.translate(dp.x, y);
+      if (dp.kind === "oil") {
+        // 원형 기름 탱크 2기
+        [-11, 11].forEach((oy) => {
+          ctx.fillStyle = "rgba(15, 23, 42, 0.4)";
+          ctx.beginPath();
+          ctx.arc(3, oy + 3, 10, 0, TWO_PI);
+          ctx.fill();
+          ctx.fillStyle = drawMetalGrad(ctx, -10, oy - 10, 10, oy + 10, "#cbd5e1", "#94a3b8", "#475569");
+          ctx.beginPath();
+          ctx.arc(0, oy, 10, 0, TWO_PI);
+          ctx.fill();
+          ctx.strokeStyle = "#1e293b";
+          ctx.lineWidth = 1.2;
+          ctx.stroke();
+          ctx.fillStyle = "#b91c1c";
+          ctx.fillRect(-6, oy - 1.5, 12, 3);
+        });
+      } else {
+        // 사막 보급 창고
+        ctx.fillStyle = "rgba(15, 23, 42, 0.42)";
+        ctx.fillRect(-15, -21, 34, 46);
+        ctx.fillStyle = "#64748b";
+        ctx.fillRect(-17, -23, 34, 46);
+        ctx.fillStyle = "#94a3b8";
+        ctx.fillRect(-15, -21, 15, 42);
+        ctx.strokeStyle = "#1e293b";
+        ctx.lineWidth = 1.2;
+        ctx.strokeRect(-17, -23, 34, 46);
+        ctx.fillStyle = "#d97706";
+        ctx.fillRect(-12, -5, 24, 10);
+      }
+      ctx.restore();
+    }
+
+    // 6) 바람에 흐르는 연한 모래 먼지 스트립
+    ctx.save();
+    for (let i = 0; i < 6; i++) {
+      const sy = ((i * 118 + timeSec * (48 + i * 8)) % (CFG.height + 80)) - 40;
+      const sx = ((i * 83 + timeSec * (95 + i * 14)) % (CFG.width + 180)) - 90;
+      const dustGrad = ctx.createLinearGradient(sx - 65, sy, sx + 65, sy + 14);
+      dustGrad.addColorStop(0, "rgba(254, 215, 170, 0)");
+      dustGrad.addColorStop(0.5, "rgba(254, 215, 170, 0.14)");
+      dustGrad.addColorStop(1, "rgba(254, 215, 170, 0)");
+      ctx.fillStyle = dustGrad;
+      ctx.fillRect(sx - 65, sy, 130, 12 + (i % 3) * 5);
+    }
+    ctx.restore();
+  }
+
+  function drawHorizontalSteelBridge(bridgeY) {
+    if (bridgeY < -70) return;
+    ctx.save();
+    const h = 44;
+    const top = bridgeY - h * 0.5;
+
+    // 다리 하부 그림자
+    ctx.fillStyle = "rgba(15, 8, 4, 0.52)";
+    ctx.fillRect(0, top + 8, CFG.width, h + 6);
+
+    // 철교 교각 거더
+    const girderGrad = ctx.createLinearGradient(0, top, 0, top + h);
+    girderGrad.addColorStop(0, "#475569");
+    girderGrad.addColorStop(0.5, "#1e293b");
+    girderGrad.addColorStop(1, "#334155");
+    ctx.fillStyle = girderGrad;
+    ctx.fillRect(0, top, CFG.width, h);
+
+    // 상/하 강철 트러스 테두리
+    ctx.fillStyle = "#64748b";
+    ctx.fillRect(0, top, CFG.width, 5);
+    ctx.fillRect(0, top + h - 5, CFG.width, 5);
+
+    // 가로 침목
+    ctx.fillStyle = "#3b1d0c";
+    for (let x = 4; x < CFG.width; x += 14) {
+      ctx.fillRect(x, top + 8, 5, h - 16);
+    }
+
+    // 가로 강철 선로 2줄
+    ctx.fillStyle = "#cbd5e1";
+    ctx.fillRect(0, bridgeY - 9, CFG.width, 2.5);
+    ctx.fillRect(0, bridgeY + 6.5, CFG.width, 2.5);
+
+    // 트러스 볼트 디테일
+    ctx.strokeStyle = "rgba(148, 163, 184, 0.35)";
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    for (let x = 0; x < CFG.width; x += 24) {
+      ctx.moveTo(x, top + 2);
+      ctx.lineTo(x + 12, top + h - 2);
+      ctx.lineTo(x + 24, top + 2);
+    }
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawSunsetSky(scrollY, stageDef, timeSec) {
+    // 1) 깊은 붉은 노을 + 보라빛 고공 하늘 그라데이션
+    const skyGrad = ctx.createLinearGradient(0, 0, 0, CFG.height);
+    skyGrad.addColorStop(0, "#1c0e36");
+    skyGrad.addColorStop(0.35, "#4c153d");
+    skyGrad.addColorStop(0.72, "#9a2736");
+    skyGrad.addColorStop(1, "#d95b26");
+    ctx.fillStyle = skyGrad;
+    ctx.fillRect(0, 0, CFG.width, CFG.height);
+
+    // 2) 수평선 석양 태양 후광
+    const sunY = CFG.height * 0.84;
+    const sunGlow = ctx.createRadialGradient(CFG.width * 0.5, sunY, 12, CFG.width * 0.5, sunY, 220);
+    sunGlow.addColorStop(0, "rgba(254, 240, 138, 0.55)");
+    sunGlow.addColorStop(0.35, "rgba(251, 146, 60, 0.28)");
+    sunGlow.addColorStop(1, "rgba(251, 146, 60, 0)");
+    ctx.fillStyle = sunGlow;
+    ctx.fillRect(0, sunY - 220, CFG.width, 300);
+
+    // 3) 구름 사이로 비치는 대공 서치라이트 빛줄기
+    ctx.save();
+    for (let i = 0; i < 3; i++) {
+      const baseX = 55 + i * 125;
+      const sway = Math.sin(timeSec * (0.7 + i * 0.25) + i * 2.1) * 0.32;
+      ctx.save();
+      ctx.translate(baseX, CFG.height + 20);
+      ctx.rotate(sway);
+      const beamG = ctx.createLinearGradient(0, 0, 0, -CFG.height * 0.92);
+      beamG.addColorStop(0, "rgba(254, 240, 138, 0.16)");
+      beamG.addColorStop(0.6, "rgba(254, 215, 170, 0.06)");
+      beamG.addColorStop(1, "rgba(254, 215, 170, 0)");
+      ctx.fillStyle = beamG;
+      ctx.beginPath();
+      ctx.moveTo(-12, 0);
+      ctx.lineTo(12, 0);
+      ctx.lineTo(44, -CFG.height * 0.95);
+      ctx.lineTo(-44, -CFG.height * 0.95);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+    ctx.restore();
+
+    // 4) 하층 붉게 물든 운해 1겹 (느린 원경)
+    const cloudBand1 = 140;
+    const off1 = (scrollY * 1.15) % cloudBand1;
+    for (let row = -1; row < 7; row++) {
+      const y = row * cloudBand1 + off1;
+      for (let col = 0; col < 5; col++) {
+        const cx = ((col * 92 + (row % 2) * 44) % (CFG.width + 60)) - 30;
+        const r = 46 + ((col + row) % 3) * 14;
+        const cg = ctx.createRadialGradient(cx, y - 6, r * 0.1, cx, y, r);
+        cg.addColorStop(0, "rgba(251, 146, 60, 0.26)");
+        cg.addColorStop(0.55, "rgba(153, 27, 56, 0.22)");
+        cg.addColorStop(1, "rgba(76, 21, 61, 0)");
+        ctx.fillStyle = cg;
+        ctx.beginPath();
+        ctx.arc(cx, y, r, 0, TWO_PI);
+        ctx.fill();
+      }
+    }
+
+    // 5) 하층 붉게 물든 운해 2겹 (빠른 근경)
+    const cloudBand2 = 110;
+    const off2 = (scrollY * 2.1) % cloudBand2;
+    for (let row = -1; row < 8; row++) {
+      const y = row * cloudBand2 + off2;
+      for (let col = 0; col < 4; col++) {
+        const cx = ((col * 108 + (row % 2) * 52) % (CFG.width + 80)) - 40;
+        const r = 38 + ((col * 2 + row) % 3) * 12;
+        const cg = ctx.createRadialGradient(cx, y - 5, r * 0.1, cx, y, r);
+        cg.addColorStop(0, "rgba(254, 215, 170, 0.28)");
+        cg.addColorStop(0.5, "rgba(234, 88, 12, 0.2)");
+        cg.addColorStop(1, "rgba(154, 52, 18, 0)");
+        ctx.fillStyle = cg;
+        ctx.beginPath();
+        ctx.arc(cx, y, r, 0, TWO_PI);
+        ctx.fill();
+      }
+    }
+
+    // 6) 고속 비행 기류선 (스피드감 연출)
+    ctx.save();
+    ctx.lineCap = "round";
+    for (let i = 0; i < 10; i++) {
+      const lx = (i * 41 + 19) % CFG.width;
+      const ly = ((i * 97 + timeSec * (340 + (i % 3) * 85)) % (CFG.height + 120)) - 60;
+      const len = 28 + (i % 4) * 14;
+      ctx.strokeStyle = "rgba(255, 237, 213, 0.16)";
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(lx, ly);
+      ctx.lineTo(lx, ly + len);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
 
   function drawSeaAndIslands(scrollY, stageDef, timeSec) {
     // 1) 깊이감 있는 해수면 그라데이션
@@ -831,6 +1160,17 @@ const RENDERER = (() => {
       drawSeaGunboat(ctx, flash, timeSec);
     } else if (id === "destroyer") {
       drawSeaDestroyer(ctx, flash, timeSec);
+    } else if (id === "aa_tank") {
+      const aim = player ? Math.atan2(player.y - e.y, player.x - e.x) : Math.PI * 0.5;
+      drawAATank(ctx, flash, aim);
+    } else if (id === "rail_turret") {
+      drawRailTurret(ctx, flash, timeSec);
+    } else if (id === "desert_ace") {
+      drawDesertAce(ctx, flash, timeSec);
+    } else if (id === "ace_interceptor") {
+      drawAceInterceptor(ctx, flash, timeSec);
+    } else if (id === "sky_cruiser") {
+      drawSkyCruiser(ctx, flash, timeSec);
     }
 
     ctx.restore();
@@ -1153,11 +1493,234 @@ const RENDERER = (() => {
     }
   }
 
-  // ==================== 5. 보스 거대 쌍동 전함 & 2페이즈 개방 연출 ====================
+  // Stage 2: 대공 전차 (aa_tank)
+  function drawAATank(c, flash, aimAngle) {
+    // 궤도 그림자
+    c.fillStyle = "rgba(15, 10, 5, 0.45)";
+    c.fillRect(-13, -15, 28, 32);
+
+    // 좌/우 무한궤도
+    c.fillStyle = flash ? "#ffffff" : "#1e293b";
+    c.fillRect(-13, -16, 5, 32);
+    c.fillRect(8, -16, 5, 32);
+    c.strokeStyle = "#0f172a";
+    c.lineWidth = 1;
+    c.strokeRect(-13, -16, 5, 32);
+    c.strokeRect(8, -16, 5, 32);
+
+    // 사막 위장 전차 차체
+    c.fillStyle = flash ? "#ffffff" : drawMetalGrad(c, -9, -14, 9, 14, "#b45309", "#d97706", "#78350f");
+    c.beginPath();
+    c.roundRect(-9, -14, 18, 28, 3);
+    c.fill();
+    c.stroke();
+
+    // 회전 대공 포탑 + 3열 대공포신
+    c.save();
+    c.rotate(aimAngle);
+    c.fillStyle = flash ? "#ffffff" : "#475569";
+    c.fillRect(3, -4.5, 13, 2.2);
+    c.fillRect(3, -1.1, 14, 2.2);
+    c.fillRect(3, 2.3, 13, 2.2);
+    c.strokeStyle = "#0f172a";
+    c.lineWidth = 0.8;
+    c.strokeRect(3, -4.5, 13, 2.2);
+    c.strokeRect(3, -1.1, 14, 2.2);
+    c.strokeRect(3, 2.3, 13, 2.2);
+
+    c.beginPath();
+    c.arc(0, 0, 7.2, 0, TWO_PI);
+    c.fillStyle = flash ? "#ffffff" : "#92400e";
+    c.fill();
+    c.stroke();
+    if (!flash) {
+      c.fillStyle = "#ef4444";
+      c.beginPath();
+      c.arc(-1, 0, 2.5, 0, TWO_PI);
+      c.fill();
+    }
+    c.restore();
+  }
+
+  // Stage 2: 선로 이동 포대 (rail_turret)
+  function drawRailTurret(c, flash, timeSec) {
+    // 장갑 화차 베이스
+    c.fillStyle = flash ? "#ffffff" : drawMetalGrad(c, -12, -18, 12, 18, "#334155", "#64748b", "#1e293b");
+    c.beginPath();
+    c.roundRect(-11, -18, 22, 36, 3);
+    c.fill();
+    c.strokeStyle = "#0f172a";
+    c.lineWidth = 1.3;
+    c.stroke();
+
+    if (!flash) {
+      // 노란/검정 경고 스트라이프
+      c.fillStyle = "#f59e0b";
+      c.fillRect(-9, -15, 18, 4);
+      c.fillRect(-9, 11, 18, 4);
+
+      // 고정식 고속 직선 레일포 쌍열 포신
+      c.fillStyle = "#1e293b";
+      c.fillRect(-4.5, 2, 3, 19);
+      c.fillRect(1.5, 2, 3, 19);
+      c.strokeStyle = "#0f172a";
+      c.lineWidth = 0.9;
+      c.strokeRect(-4.5, 2, 3, 19);
+      c.strokeRect(1.5, 2, 3, 19);
+
+      // 중앙 포탑 장갑
+      c.fillStyle = "#94a3b8";
+      c.beginPath();
+      c.roundRect(-7.5, -8, 15, 14, 3);
+      c.fill();
+      c.stroke();
+
+      c.fillStyle = "#ef4444";
+      c.beginPath();
+      c.arc(0, -1, 2.6 + Math.sin(timeSec * 12) * 0.4, 0, TWO_PI);
+      c.fill();
+    }
+  }
+
+  // Stage 2: 사막 고속 요격기 (desert_ace)
+  function drawDesertAce(c, flash, timeSec) {
+    // 사선 후퇴익
+    c.beginPath();
+    c.moveTo(0, 14);
+    c.lineTo(16, -2);
+    c.lineTo(14, -7);
+    c.lineTo(4, -3);
+    c.lineTo(2.5, -13);
+    c.lineTo(-2.5, -13);
+    c.lineTo(-4, -3);
+    c.lineTo(-14, -7);
+    c.lineTo(-16, -2);
+    c.closePath();
+    c.fillStyle = flash ? "#ffffff" : drawMetalGrad(c, -16, 0, 16, 0, "#92400e", "#f59e0b", "#78350f");
+    c.fill();
+    c.strokeStyle = "#0f172a";
+    c.lineWidth = 1.2;
+    c.stroke();
+
+    if (!flash) {
+      c.fillStyle = "#dc2626";
+      c.fillRect(-12, -4, 3.5, 4);
+      c.fillRect(8.5, -4, 3.5, 4);
+      drawCockpitGlass(c, 0, 2, 2, 4.2, "#38bdf8");
+    }
+    drawPropBlur(c, 0, 15, 9, timeSec * 52);
+  }
+
+  // Stage 3: 정예 에이스 편대 (ace_interceptor)
+  function drawAceInterceptor(c, flash, timeSec) {
+    // 다크 스텔스 델타익
+    c.beginPath();
+    c.moveTo(0, 16);
+    c.lineTo(17, -4);
+    c.lineTo(13, -11);
+    c.lineTo(5, -6);
+    c.lineTo(3, -14);
+    c.lineTo(-3, -14);
+    c.lineTo(-5, -6);
+    c.lineTo(-13, -11);
+    c.lineTo(-17, -4);
+    c.closePath();
+    c.fillStyle = flash ? "#ffffff" : drawMetalGrad(c, -17, 0, 17, 0, "#1e1b4b", "#475569", "#0f172a");
+    c.fill();
+    c.strokeStyle = "#020617";
+    c.lineWidth = 1.25;
+    c.stroke();
+
+    if (!flash) {
+      // 크림슨 에이스 스트라이프
+      c.fillStyle = "#f43f5e";
+      c.beginPath();
+      c.moveTo(-12, -3);
+      c.lineTo(-7, -3);
+      c.lineTo(-5, 3);
+      c.lineTo(-10, 3);
+      c.closePath();
+      c.moveTo(12, -3);
+      c.lineTo(7, -3);
+      c.lineTo(5, 3);
+      c.lineTo(10, 3);
+      c.closePath();
+      c.fill();
+      drawCockpitGlass(c, 0, 3, 2.2, 4.6, "#fb7185");
+      // 상단 제트 배기광
+      c.fillStyle = "rgba(251, 146, 60, 0.85)";
+      c.beginPath();
+      c.arc(0, -14.5, 2.6 + Math.sin(timeSec * 40) * 0.5, 0, TWO_PI);
+      c.fill();
+    }
+  }
+
+  // Stage 3: 공중 호위 순양기 (sky_cruiser)
+  function drawSkyCruiser(c, flash, timeSec) {
+    // 대형 전함급 주익
+    c.beginPath();
+    c.moveTo(-34, -5);
+    c.lineTo(34, -5);
+    c.lineTo(30, 7);
+    c.lineTo(10, 10);
+    c.lineTo(-10, 10);
+    c.lineTo(-30, 7);
+    c.closePath();
+    c.fillStyle = flash ? "#ffffff" : drawMetalGrad(c, -34, 0, 34, 0, "#312e81", "#64748b", "#1e293b");
+    c.fill();
+    c.strokeStyle = "#0f172a";
+    c.lineWidth = 1.4;
+    c.stroke();
+
+    // 4발 엔진 나셀 & 프로펠러
+    [-23, -12, 12, 23].forEach((nx) => {
+      c.fillStyle = flash ? "#ffffff" : "#334155";
+      c.fillRect(nx - 2.6, -6, 5.2, 14);
+      c.strokeStyle = "#0f172a";
+      c.lineWidth = 1;
+      c.strokeRect(nx - 2.6, -6, 5.2, 14);
+      drawPropBlur(c, nx, 9.5, 8.5, timeSec * 44 + nx);
+    });
+
+    // 수평 미익
+    c.fillStyle = flash ? "#ffffff" : "#475569";
+    c.fillRect(-14, -21, 28, 5);
+    c.strokeRect(-14, -21, 28, 5);
+
+    // 중장갑 중앙 동체
+    c.beginPath();
+    c.moveTo(0, 23);
+    c.quadraticCurveTo(8, 14, 7, -6);
+    c.lineTo(4, -22);
+    c.lineTo(-4, -22);
+    c.lineTo(-7, -6);
+    c.quadraticCurveTo(-8, 14, 0, 23);
+    c.closePath();
+    c.fillStyle = flash ? "#ffffff" : drawMetalGrad(c, -8, -18, 8, 22, "#334155", "#94a3b8", "#1e293b");
+    c.fill();
+    c.stroke();
+
+    if (!flash) {
+      c.fillStyle = "#dc2626";
+      c.fillRect(-29, -1, 5, 4);
+      c.fillRect(24, -1, 5, 4);
+      drawCockpitGlass(c, 0, 11, 4, 5.2, "#38bdf8");
+      // 상부 대공 포탑 2기
+      [-16, 16].forEach((tx) => {
+        c.fillStyle = "#f97316";
+        c.beginPath();
+        c.arc(tx, 1, 3, 0, TWO_PI);
+        c.fill();
+      });
+    }
+  }
+
+  // ==================== 5. 스테이지별 보스 3종 & 2페이즈 개방 연출 ====================
 
   function drawBossWarningSilhouette(state, timeSec) {
     if (state.bossWarningTimer <= 0) return;
     const prog = 1 - Math.min(1, state.bossWarningTimer / 2.6);
+    const bossId = state.stageDef.bossId;
 
     // 1) 화면 상단/테두리 붉은 경고 비네트 점멸
     const pulse = 0.45 + 0.55 * Math.abs(Math.sin(timeSec * 8));
@@ -1167,8 +1730,38 @@ const RENDERER = (() => {
     ctx.fillStyle = topVignette;
     ctx.fillRect(0, 0, CFG.width, 180);
 
-    // 2) 거대 전함의 어두운 실루엣 & 물보라가 상단에서 서서히 올라옴
     const sx = CFG.width * 0.5;
+    if (bossId === "armored_train") {
+      // 철교 위로 진입하는 장갑 열차 어두운 실루엣
+      const sy = Math.max(-40, state.bridgeY);
+      ctx.save();
+      ctx.globalAlpha = 0.55 * prog;
+      ctx.fillStyle = "#020617";
+      ctx.fillRect(sx - 130, sy - 24, 260, 48);
+      ctx.restore();
+      return;
+    }
+
+    if (bossId === "sky_citadel") {
+      // 석양 하늘 상단에서 내려오는 초대형 전익기 실루엣
+      const sy = -100 + prog * 95;
+      ctx.save();
+      ctx.globalAlpha = 0.62 * prog;
+      ctx.fillStyle = "#020617";
+      ctx.beginPath();
+      ctx.moveTo(sx, sy + 52);
+      ctx.lineTo(sx + 140, sy - 10);
+      ctx.lineTo(sx + 120, sy - 48);
+      ctx.lineTo(sx, sy - 26);
+      ctx.lineTo(sx - 120, sy - 48);
+      ctx.lineTo(sx - 140, sy - 10);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+      return;
+    }
+
+    // 2) 거대 전함의 어두운 실루엣 & 물보라가 상단에서 서서히 올라옴
     const sy = -95 + prog * 72;
     drawShipWake(sx - 84, sy + 28, 34, 64, timeSec, 0.35 * prog);
     drawShipWake(sx + 84, sy + 28, 34, 64, timeSec, 0.35 * prog);
@@ -1185,6 +1778,388 @@ const RENDERER = (() => {
   }
 
   function drawBoss(boss, timeSec, player) {
+    if (boss.def.id === "armored_train") {
+      drawArmoredTrainBoss(boss, timeSec, player);
+    } else if (boss.def.id === "sky_citadel") {
+      drawSkyCitadelBoss(boss, timeSec, player);
+    } else {
+      drawDreadnoughtBoss(boss, timeSec, player);
+    }
+    drawBossCannons(boss, timeSec);
+  }
+
+  function drawBossCannons(boss, timeSec) {
+    if (!boss.cannon) return;
+    const cn = boss.cannon;
+    const offsets = cn.offsetsX || [0];
+    const beamTop = boss.y + 18;
+    const beamH = CFG.height - beamTop;
+
+    for (let i = 0; i < offsets.length; i++) {
+      const bx = boss.x + offsets[i];
+      if (cn.age < cn.telegraph) {
+        const blink = Math.floor(cn.age * 24) % 2 === 0;
+        ctx.fillStyle = blink ? "rgba(239, 68, 68, 0.24)" : "rgba(250, 204, 21, 0.14)";
+        ctx.fillRect(bx - cn.width * 0.5, beamTop, cn.width, beamH);
+        ctx.strokeStyle = "#ef4444";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(bx - cn.width * 0.5, beamTop);
+        ctx.lineTo(bx - cn.width * 0.5, CFG.height);
+        ctx.moveTo(bx + cn.width * 0.5, beamTop);
+        ctx.lineTo(bx + cn.width * 0.5, CFG.height);
+        ctx.stroke();
+      } else {
+        const wobble = Math.sin(timeSec * 52 + i) * 3.5;
+        const w = cn.width + wobble;
+        ctx.fillStyle = "rgba(239, 68, 68, 0.42)";
+        ctx.fillRect(bx - w * 0.7, beamTop, w * 1.4, beamH);
+        ctx.fillStyle = "#f97316";
+        ctx.fillRect(bx - w * 0.5, beamTop, w, beamH);
+        ctx.fillStyle = "#fef9c3";
+        ctx.fillRect(bx - w * 0.24, beamTop, w * 0.48, beamH);
+        // 발사구 섬광
+        ctx.fillStyle = "#ffffff";
+        ctx.beginPath();
+        ctx.arc(bx, beamTop, w * 0.48, 0, TWO_PI);
+        ctx.fill();
+      }
+    }
+  }
+
+  function drawArmoredTrainBoss(boss, timeSec, player) {
+    const x = boss.x;
+    const y = boss.y;
+    const flash = boss.hitFlash > 0;
+
+    ctx.save();
+    ctx.translate(x, y);
+
+    // 열차 그림자
+    ctx.fillStyle = "rgba(10, 6, 4, 0.5)";
+    ctx.fillRect(-130, -24, 264, 58);
+
+    // 객차 연결 커플러
+    ctx.fillStyle = "#1e293b";
+    ctx.fillRect(-62, -9, 124, 18);
+    ctx.strokeStyle = "#0f172a";
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(-62, -9, 124, 18);
+
+    // 중앙 기관차 본체
+    ctx.fillStyle = flash ? "#ffffff" : drawMetalGrad(ctx, -56, -32, 56, 32, "#475569", "#78716c", "#1c1917");
+    ctx.beginPath();
+    ctx.roundRect(-54, -30, 108, 60, 6);
+    ctx.fill();
+    ctx.strokeStyle = "#0f172a";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    if (!flash) {
+      // 기관차 상판 장갑 + 경고 줄무늬
+      ctx.fillStyle = "#292524";
+      ctx.fillRect(-46, -22, 92, 44);
+      ctx.fillStyle = "#d97706";
+      ctx.fillRect(-52, 22, 104, 4);
+      ctx.fillRect(-52, -26, 104, 4);
+
+      // 양옆 증기 배기구
+      [-40, 40].forEach((ex) => {
+        ctx.fillStyle = "#0f172a";
+        ctx.beginPath();
+        ctx.arc(ex, -14, 5, 0, TWO_PI);
+        ctx.fill();
+        ctx.strokeStyle = "#94a3b8";
+        ctx.lineWidth = 1.4;
+        ctx.stroke();
+      });
+    }
+
+    // 2페이즈 기관차 레일포 코어 개방
+    const openAmt = boss.phase === 1 ? 0 : Math.min(1, boss.phase2Anim || 1);
+    if (openAmt > 0.02) {
+      ctx.fillStyle = "#090d16";
+      ctx.fillRect(-32, -18, 64, 38);
+      ctx.strokeStyle = "#475569";
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(-32, -18, 64, 38);
+
+      const pulse = 0.8 + Math.sin(timeSec * 18) * 0.2;
+      // 거대 레일포 포신
+      ctx.fillStyle = "#64748b";
+      ctx.fillRect(-10, 4, 20, 26 * openAmt);
+      ctx.strokeStyle = "#0f172a";
+      ctx.strokeRect(-10, 4, 20, 26 * openAmt);
+
+      // 발광 원자로 코어
+      const aura = ctx.createRadialGradient(0, 0, 3, 0, 0, 28);
+      aura.addColorStop(0, `rgba(254, 240, 138, ${0.9 * pulse})`);
+      aura.addColorStop(0.5, `rgba(239, 68, 68, ${0.6 * pulse})`);
+      aura.addColorStop(1, "rgba(239, 68, 68, 0)");
+      ctx.fillStyle = aura;
+      ctx.beginPath();
+      ctx.arc(0, 0, 28, 0, TWO_PI);
+      ctx.fill();
+
+      ctx.fillStyle = flash ? "#ffffff" : "#ef4444";
+      ctx.beginPath();
+      ctx.arc(0, 0, 12 * (0.6 + openAmt * 0.4), 0, TWO_PI);
+      ctx.fill();
+      ctx.fillStyle = "#fef9c3";
+      ctx.beginPath();
+      ctx.arc(0, 0, 6 * (0.6 + openAmt * 0.4), 0, TWO_PI);
+      ctx.fill();
+    }
+
+    // 좌우 슬라이드 기관차 상판 해치
+    const slide = openAmt * 26;
+    if (openAmt < 0.98) {
+      [-1, 1].forEach((side) => {
+        const dx = side === -1 ? -30 - slide : slide;
+        ctx.fillStyle = flash ? "#ffffff" : drawMetalGrad(ctx, dx, -18, dx + 30, 18, "#78716c", "#a8a29e", "#44403c");
+        ctx.fillRect(dx, -18, 30, 36);
+        ctx.strokeStyle = "#0f172a";
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(dx, -18, 30, 36);
+        if (!flash) {
+          ctx.fillStyle = "#b91c1c";
+          ctx.fillRect(dx + (side === -1 ? 14 : 6), -4, 10, 8);
+        }
+      });
+    }
+
+    // 좌/우 부위 파괴 포탑 객차
+    boss.parts.forEach((pt) => {
+      const px = pt.def.offsetX;
+      const py = pt.def.offsetY;
+      // 객차 차체
+      ctx.fillStyle = pt.hitFlash > 0 ? "#ffffff" : pt.alive ? "#57534e" : "#1c1917";
+      ctx.beginPath();
+      ctx.roundRect(px - 32, py - 24, 64, 48, 5);
+      ctx.fill();
+      ctx.strokeStyle = "#0f172a";
+      ctx.lineWidth = 1.8;
+      ctx.stroke();
+
+      if (pt.alive) {
+        const aim = player ? Math.atan2(player.y - (y + py), player.x - (x + px)) : Math.PI * 0.5;
+        drawBossTurret(ctx, px, py, aim, pt.hitFlash > 0);
+        if (pt.hp < pt.maxHp) {
+          const bw = 34;
+          ctx.fillStyle = "rgba(15, 23, 42, 0.85)";
+          ctx.fillRect(px - bw * 0.5, py - 30, bw, 4);
+          ctx.fillStyle = "#f97316";
+          ctx.fillRect(px - bw * 0.5, py - 30, bw * Math.max(0, pt.hp / pt.maxHp), 4);
+        }
+      } else {
+        // 파괴된 객차 잔해
+        ctx.fillStyle = "#090d16";
+        ctx.beginPath();
+        ctx.arc(px, py, 15, 0, TWO_PI);
+        ctx.fill();
+        ctx.strokeStyle = "#44403c";
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      }
+    });
+
+    ctx.restore();
+  }
+
+  function drawSkyCitadelBoss(boss, timeSec, player) {
+    const x = boss.x;
+    const y = boss.y;
+    const flash = boss.hitFlash > 0;
+
+    ctx.save();
+    ctx.translate(x, y);
+
+    // 1) 거대 전익기 하부 그림자
+    ctx.fillStyle = "rgba(10, 6, 20, 0.42)";
+    ctx.beginPath();
+    ctx.moveTo(0, 62);
+    ctx.lineTo(142, 6);
+    ctx.lineTo(126, -38);
+    ctx.lineTo(36, -54);
+    ctx.lineTo(-36, -54);
+    ctx.lineTo(-126, -38);
+    ctx.lineTo(-142, 6);
+    ctx.closePath();
+    ctx.fill();
+
+    // 2) 초대형 전익기 동체 (Flying Wing)
+    ctx.beginPath();
+    ctx.moveTo(0, 52);
+    ctx.lineTo(44, 34);
+    ctx.lineTo(138, 2);
+    ctx.lineTo(124, -36);
+    ctx.lineTo(46, -48);
+    ctx.lineTo(0, -54);
+    ctx.lineTo(-46, -48);
+    ctx.lineTo(-124, -36);
+    ctx.lineTo(-138, 2);
+    ctx.lineTo(-44, 34);
+    ctx.closePath();
+    ctx.fillStyle = flash ? "#ffffff" : drawMetalGrad(ctx, -138, -40, 138, 40, "#312e81", "#64748b", "#1e1b4b");
+    ctx.fill();
+    ctx.strokeStyle = "#020617";
+    ctx.lineWidth = 2.2;
+    ctx.stroke();
+
+    if (!flash) {
+      // 내부 장갑 패널 & 진홍색 에이스 도색
+      ctx.strokeStyle = "rgba(15, 23, 42, 0.55)";
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(-126, -12);
+      ctx.lineTo(126, -12);
+      ctx.moveTo(-88, -38);
+      ctx.lineTo(-64, 24);
+      ctx.moveTo(88, -38);
+      ctx.lineTo(64, 24);
+      ctx.stroke();
+
+      ctx.fillStyle = "#dc2626";
+      ctx.beginPath();
+      ctx.moveTo(-118, -18);
+      ctx.lineTo(-96, -22);
+      ctx.lineTo(-86, 4);
+      ctx.lineTo(-110, 6);
+      ctx.closePath();
+      ctx.moveTo(118, -18);
+      ctx.lineTo(96, -22);
+      ctx.lineTo(86, 4);
+      ctx.lineTo(110, 6);
+      ctx.closePath();
+      ctx.fill();
+
+      // 양 날개 쌍둥이 레이저 발사구 포드
+      [-86, 86].forEach((lx) => {
+        ctx.fillStyle = "#1e293b";
+        ctx.fillRect(lx - 10, 22, 20, 12);
+        ctx.fillStyle = "#f97316";
+        ctx.fillRect(lx - 6, 30, 12, 4);
+      });
+    }
+
+    // 3) 2페이즈 중앙 붉은 원자로 코어 개방
+    const openAmt = boss.phase === 1 ? 0 : Math.min(1, boss.phase2Anim || 1);
+    if (openAmt > 0.02) {
+      ctx.fillStyle = "#090d16";
+      ctx.beginPath();
+      ctx.roundRect(-34, -22, 68, 46, 8);
+      ctx.fill();
+      ctx.strokeStyle = "#f43f5e";
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+
+      const pulse = 0.8 + Math.sin(timeSec * 20) * 0.2;
+      const aura = ctx.createRadialGradient(0, 1, 4, 0, 1, 40);
+      aura.addColorStop(0, `rgba(255, 255, 255, ${0.9 * pulse})`);
+      aura.addColorStop(0.35, `rgba(244, 63, 94, ${0.72 * pulse})`);
+      aura.addColorStop(1, "rgba(244, 63, 94, 0)");
+      ctx.fillStyle = aura;
+      ctx.beginPath();
+      ctx.arc(0, 1, 40, 0, TWO_PI);
+      ctx.fill();
+
+      // 회전 원자로 링
+      ctx.save();
+      ctx.translate(0, 1);
+      ctx.rotate(-timeSec * 3.2);
+      ctx.strokeStyle = "#fda4af";
+      ctx.lineWidth = 2.6;
+      ctx.setLineDash([8, 4]);
+      ctx.beginPath();
+      ctx.arc(0, 0, 20 * (0.6 + openAmt * 0.4), 0, TWO_PI);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+
+      ctx.fillStyle = flash ? "#ffffff" : "#e11d48";
+      ctx.beginPath();
+      ctx.arc(0, 1, 14 * (0.6 + openAmt * 0.4), 0, TWO_PI);
+      ctx.fill();
+      ctx.fillStyle = "#ffffff";
+      ctx.beginPath();
+      ctx.arc(0, 1, 6.5 * (0.6 + openAmt * 0.4), 0, TWO_PI);
+      ctx.fill();
+    }
+
+    // 중앙 장갑판 개방 해치
+    const slide = openAmt * 30;
+    if (openAmt < 0.98) {
+      [-1, 1].forEach((side) => {
+        const dx = side === -1 ? -32 - slide : slide;
+        ctx.fillStyle = flash ? "#ffffff" : drawMetalGrad(ctx, dx, -22, dx + 32, 22, "#475569", "#94a3b8", "#1e293b");
+        ctx.fillRect(dx, -22, 32, 44);
+        ctx.strokeStyle = "#020617";
+        ctx.lineWidth = 1.6;
+        ctx.strokeRect(dx, -22, 32, 44);
+      });
+      if (!flash && openAmt < 0.2) {
+        drawCockpitGlass(ctx, 0, 14, 10, 5.5, "#38bdf8");
+      }
+    }
+
+    // 4) 양 날개 대형 제트 엔진 2기 (부위 파괴 대상)
+    boss.parts.forEach((pt) => {
+      const px = pt.def.offsetX;
+      const py = pt.def.offsetY;
+      if (pt.alive) {
+        // 상단 제트 화염
+        const jetH = 18 + Math.sin(timeSec * 45 + px) * 5;
+        const jg = ctx.createLinearGradient(px, py - 24, px, py - 24 - jetH);
+        jg.addColorStop(0, "rgba(255, 255, 255, 0.9)");
+        jg.addColorStop(0.4, "rgba(56, 189, 248, 0.85)");
+        jg.addColorStop(1, "rgba(56, 189, 248, 0)");
+        ctx.fillStyle = jg;
+        ctx.beginPath();
+        ctx.moveTo(px - 8, py - 22);
+        ctx.lineTo(px + 8, py - 22);
+        ctx.lineTo(px, py - 24 - jetH);
+        ctx.closePath();
+        ctx.fill();
+
+        // 제트 엔진 하우징
+        ctx.fillStyle = pt.hitFlash > 0 ? "#ffffff" : drawMetalGrad(ctx, px - 15, py - 22, px + 15, py + 18, "#94a3b8", "#475569", "#1e293b");
+        ctx.beginPath();
+        ctx.roundRect(px - 14, py - 22, 28, 38, 6);
+        ctx.fill();
+        ctx.strokeStyle = "#020617";
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+
+        if (pt.hitFlash <= 0) {
+          ctx.fillStyle = "#38bdf8";
+          ctx.fillRect(px - 8, py - 6, 16, 10);
+          ctx.fillStyle = "#f43f5e";
+          ctx.fillRect(px - 6, py + 8, 12, 5);
+        }
+
+        if (pt.hp < pt.maxHp) {
+          const bw = 34;
+          ctx.fillStyle = "rgba(15, 23, 42, 0.85)";
+          ctx.fillRect(px - bw * 0.5, py - 30, bw, 4);
+          ctx.fillStyle = "#f43f5e";
+          ctx.fillRect(px - bw * 0.5, py - 30, bw * Math.max(0, pt.hp / pt.maxHp), 4);
+        }
+      } else {
+        // 파괴된 제트 엔진 분화구
+        ctx.fillStyle = "#090d16";
+        ctx.beginPath();
+        ctx.arc(px, py, 14, 0, TWO_PI);
+        ctx.fill();
+        ctx.strokeStyle = "#475569";
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      }
+    });
+
+    ctx.restore();
+  }
+
+  function drawDreadnoughtBoss(boss, timeSec, player) {
     const x = boss.x;
     const y = boss.y;
     const flash = boss.hitFlash > 0;
@@ -1364,41 +2339,6 @@ const RENDERER = (() => {
     });
 
     ctx.restore();
-
-    // 7) 2페이즈 중앙 레이저(예고선 -> 발사)
-    if (boss.cannon) {
-      const cn = boss.cannon;
-      const beamTop = y + 16;
-      const beamH = CFG.height - beamTop;
-
-      if (cn.age < cn.telegraph) {
-        const blink = Math.floor(cn.age * 24) % 2 === 0;
-        ctx.fillStyle = blink ? "rgba(239, 68, 68, 0.24)" : "rgba(250, 204, 21, 0.14)";
-        ctx.fillRect(x - cn.width * 0.5, beamTop, cn.width, beamH);
-        ctx.strokeStyle = "#ef4444";
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.moveTo(x - cn.width * 0.5, beamTop);
-        ctx.lineTo(x - cn.width * 0.5, CFG.height);
-        ctx.moveTo(x + cn.width * 0.5, beamTop);
-        ctx.lineTo(x + cn.width * 0.5, CFG.height);
-        ctx.stroke();
-      } else {
-        const wobble = Math.sin(timeSec * 52) * 3.5;
-        const w = cn.width + wobble;
-        ctx.fillStyle = "rgba(239, 68, 68, 0.42)";
-        ctx.fillRect(x - w * 0.7, beamTop, w * 1.4, beamH);
-        ctx.fillStyle = "#f97316";
-        ctx.fillRect(x - w * 0.5, beamTop, w, beamH);
-        ctx.fillStyle = "#fef9c3";
-        ctx.fillRect(x - w * 0.24, beamTop, w * 0.48, beamH);
-        // 발사구 섬광
-        ctx.fillStyle = "#ffffff";
-        ctx.beginPath();
-        ctx.arc(x, beamTop, w * 0.48, 0, TWO_PI);
-        ctx.fill();
-      }
-    }
   }
 
   function drawBossTurret(c, x, y, aimAngle, flash) {
@@ -1978,10 +2918,12 @@ const RENDERER = (() => {
 
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
+    const introName = state.stageDef.introTitle || "CORAL STRAIT";
+    const diffSuffix = state.difficultyId === "ace" ? " [ACE]" : "";
     const stageLabel =
       state.loop > 0
-        ? `STAGE ${state.stageDef.number}-${state.loop + 1} · CORAL STRAIT`
-        : `STAGE ${state.stageDef.number} · CORAL STRAIT`;
+        ? `STAGE ${state.stageDef.number}-${state.loop + 1} · ${introName}${diffSuffix}`
+        : `STAGE ${state.stageDef.number} · ${introName}${diffSuffix}`;
 
     ctx.font = '800 12px "Courier New", monospace';
     ctx.fillStyle = "#f5b942";
@@ -2034,8 +2976,8 @@ const RENDERER = (() => {
       ctx.translate(sx, sy);
     }
 
-    // 1) 바다 + 산호초 섬
-    drawSeaAndIslands(scrollVal, activeStage, timeSec);
+    // 1) 스테이지 테마별 배경 (바다 / 사막 철도 / 석양 고공)
+    drawBackground(scrollVal, activeStage, timeSec);
 
     if (!state) {
       updateAndDrawLowerClouds(dt);
@@ -2043,6 +2985,8 @@ const RENDERER = (() => {
       ctx.restore();
       return;
     }
+
+    const themeKind = (activeStage.theme && activeStage.theme.kind) || "sea";
 
     // 2) 파괴된 지상/해상 잔해
     for (let i = 0; i < state.wrecks.length; i++) {
@@ -2055,6 +2999,15 @@ const RENDERER = (() => {
         ctx.arc(w.x, w.y, w.radius, 0, TWO_PI);
         ctx.fill();
         ctx.fillStyle = "#44403c";
+        ctx.beginPath();
+        ctx.arc(w.x, w.y, w.radius * 0.52, 0, TWO_PI);
+        ctx.fill();
+      } else if (w.kind === "tank_wreck" || w.kind === "rail_wreck") {
+        ctx.fillStyle = "#0c0a09";
+        ctx.beginPath();
+        ctx.roundRect(w.x - w.radius * 0.85, w.y - w.radius * 1.05, w.radius * 1.7, w.radius * 2.1, 3);
+        ctx.fill();
+        ctx.fillStyle = "#292524";
         ctx.beginPath();
         ctx.arc(w.x, w.y, w.radius * 0.52, 0, TWO_PI);
         ctx.fill();
@@ -2082,16 +3035,26 @@ const RENDERER = (() => {
       drawEnemy(e, timeSec, state.player, false);
     }
 
-    // 4) 보스 경고 실루엣 & 보스 전함
+    // Stage 2 보스전 가로 철교 (열차 보스 바로 아래 레이어)
+    if (themeKind === "desert" && state.bridgeY > -70) {
+      drawHorizontalSteelBridge(state.bridgeY);
+    }
+
+    // 4) 보스 경고 실루엣 & 보스 (바다/철도 보스는 지상 레이어, 석양 전익기는 공중 레이어)
     if (state.bossWarningTimer > 0) {
       drawBossWarningSilhouette(state, timeSec);
     }
-    if (state.boss) {
+    if (state.boss && themeKind !== "sunset") {
       drawBoss(state.boss, timeSec, state.player);
     }
 
-    // 5) 하층 구름 레이어 (해상 위, 공중 아래)
+    // 5) 하층 구름 레이어 (해상/사막 위, 공중 아래)
     updateAndDrawLowerClouds(dt);
+
+    // Stage 3 공중 요새 보스는 하층 구름 위에 렌더링
+    if (state.boss && themeKind === "sunset") {
+      drawBoss(state.boss, timeSec, state.player);
+    }
 
     // 6) 공중 적 그림자 -> 본체
     for (let i = 0; i < state.enemies.length; i++) {
