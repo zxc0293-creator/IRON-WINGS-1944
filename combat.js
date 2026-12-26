@@ -25,11 +25,14 @@ const COMBAT = (() => {
     return { ...last, phase, isPeak: false };
   }
 
-  // 새 작전(또는 다음 스테이지 / 2회차 루프) 상태 생성
-  function createState(shipId, stageIndex = 0, loop = 0, carry = null, difficultyId = "normal") {
+  // 새 작전(또는 다음 스테이지 / 2회차 루프 / 보스 러시) 상태 생성
+  function createState(shipId, stageIndex = 0, loop = 0, carry = null, difficultyId = "normal", options = {}) {
     const cfg = GAME_DATA.CONFIG;
     const shipDef = GAME_DATA.SHIPS.find((s) => s.id === shipId) || GAME_DATA.SHIPS[0];
     const stageDef = GAME_DATA.STAGES[stageIndex % GAME_DATA.STAGES.length];
+    const gameMode = options.gameMode || (carry && carry.gameMode) || "arcade";
+    const autoBombEnabled =
+      options.autoBomb !== undefined ? !!options.autoBomb : !!(carry && carry.autoBombEnabled);
     const diffDef = (GAME_DATA.DIFFICULTIES && GAME_DATA.DIFFICULTIES[difficultyId]) || {
       id: "normal",
       label: "NORMAL",
@@ -47,20 +50,23 @@ const COMBAT = (() => {
 
     const startX = cfg.width * 0.5;
     const startY = cfg.height - 115;
+    const isBossRush = gameMode === "boss_rush";
 
     return {
       shipId: shipDef.id,
+      gameMode,
+      autoBombEnabled,
       difficultyId: diffDef.id,
       difficultyDef: diffDef,
       stageIndex,
       loop,
       loopScale,
       stageDef,
-      stageTime: 0,
+      stageTime: isBossRush ? Math.max(0, stageDef.bossTime - 0.6) : 0,
       scrollY: 0,
       bridgeY: -90,
       nextSquadId: 1,
-      timelineDone: new Array(stageDef.timeline.length).fill(false),
+      timelineDone: new Array(stageDef.timeline.length).fill(isBossRush),
       spawnQueue: [],
       squads: {},
 
@@ -78,10 +84,17 @@ const COMBAT = (() => {
         x: startX,
         y: cfg.height + 46,
         bank: 0, // -1(좌) ~ 1(우) 기체 기울기 연출용
+        focused: false,
         propPhase: 0,
         lives: carry ? carry.lives : shipDef.stats.maxLives,
-        bombs: carry ? carry.bombs : shipDef.stats.startBombs,
-        power: carry ? carry.power : 1,
+        bombs: carry
+          ? isBossRush
+            ? Math.min(5, carry.bombs + 1)
+            : carry.bombs
+          : isBossRush
+          ? Math.max(3, shipDef.stats.startBombs)
+          : shipDef.stats.startBombs,
+        power: carry ? carry.power : isBossRush ? 3 : 1,
         charge: carry ? carry.charge : 0,
         chargeReadyNotified: carry ? carry.charge >= cfg.chargeMax : false,
         invuln: 2.2,
@@ -97,6 +110,7 @@ const COMBAT = (() => {
 
       playerBullets: [],
       playerBeams: [],
+      novaRings: [],
       enemyBullets: [],
       enemies: [],
       items: [],
@@ -111,18 +125,25 @@ const COMBAT = (() => {
       bossTriggered: false,
       bossWarningTimer: 0,
       bossDyingTimer: 0,
+      bossFightTime: 0,
+      rushTotalTime: carry ? carry.rushTotalTime || 0 : 0,
 
       score: carry ? carry.score : 0,
-      continues: carry ? (carry.continues || 0) : 0,
+      nextExtendIdx: carry ? carry.nextExtendIdx || 0 : 0,
+      continues: carry ? carry.continues || 0 : 0,
       kills: carry ? carry.kills : 0,
       medalsCollected: carry ? carry.medalsCollected : 0,
       maxMedals: carry ? carry.maxMedals : 0,
       medalChain: 0,
-      maxMedalChain: carry ? (carry.maxMedalChain || 0) : 0,
+      maxMedalChain: carry ? carry.maxMedalChain || 0 : 0,
+      grazeCount: carry ? carry.grazeCount || 0 : 0,
 
       stageMedalsCollected: 0,
       stageMaxMedals: 0,
       stageMaxMedalChain: 0,
+      stageGrazeCount: 0,
+      stageHitsTaken: 0,
+      stageBombsUsed: 0,
       stageBonus: null,
 
       medalBanner: { text: "", timer: 0 },
@@ -137,6 +158,22 @@ const COMBAT = (() => {
 
   function addScore(state, basePoints) {
     state.score += Math.round(basePoints * state.loopScale.score);
+    const thresholds = GAME_DATA.CONFIG.extendScores;
+    if (thresholds && state.player && state.player.alive) {
+      while (
+        state.nextExtendIdx < thresholds.length &&
+        state.score >= thresholds[state.nextExtendIdx]
+      ) {
+        state.nextExtendIdx += 1;
+        const cap = GAME_DATA.CONFIG.maxLivesCap || 6;
+        if (state.player.lives < cap) {
+          state.player.lives += 1;
+        }
+        if (AUDIO.playExtend) AUDIO.playExtend();
+        addFlash(state, "#fde047", 0.32);
+        addFloatingText(state, state.player.x, state.player.y - 34, "1UP EXTEND!", "#fde047");
+      }
+    }
   }
 
   function addCharge(state, amount) {
@@ -303,24 +340,38 @@ const COMBAT = (() => {
     }
   }
 
-  function clearEnemyBullets(state, radiusCenter = null, radius = Infinity) {
+  function clearEnemyBullets(state, radiusCenter = null, radius = Infinity, convertToStars = false) {
     const kept = [];
     const rSq = radius * radius;
+    let starCount = 0;
     for (let i = 0; i < state.enemyBullets.length; i++) {
       const b = state.enemyBullets[i];
       const shouldRemove =
         !radiusCenter || distSq(b.x, b.y, radiusCenter.x, radiusCenter.y) <= rSq;
       if (shouldRemove) {
-        pushParticle(state, {
-          x: b.x,
-          y: b.y,
-          vx: (Math.random() - 0.5) * 40,
-          vy: (Math.random() - 0.5) * 40,
-          size: 3,
-          color: "#e0f2fe",
-          age: 0,
-          life: 0.2,
-        });
+        if (convertToStars && starCount < 55) {
+          starCount += 1;
+          state.items.push({
+            type: "star",
+            x: b.x,
+            y: b.y,
+            vx: (Math.random() - 0.5) * 65,
+            vy: -45 - Math.random() * 45,
+            bounces: 0,
+            age: 0,
+          });
+        } else {
+          pushParticle(state, {
+            x: b.x,
+            y: b.y,
+            vx: (Math.random() - 0.5) * 40,
+            vy: (Math.random() - 0.5) * 40,
+            size: 3,
+            color: "#e0f2fe",
+            age: 0,
+            life: 0.2,
+          });
+        }
       } else {
         kept.push(b);
       }
@@ -407,6 +458,7 @@ const COMBAT = (() => {
       // 좌우 이동량에 따른 뱅킹(기체 기울기) 부드럽게 보간
       const targetBank = clamp(dx / Math.max(0.001, speed * dt * 0.65), -1, 1);
       p.bank += (targetBank - p.bank) * Math.min(1, dt * 14);
+      p.focused = !!input.slow;
     }
 
     // 양 날개 끝 얇은 비행운(윙팁 트레일) 갱신
@@ -422,15 +474,17 @@ const COMBAT = (() => {
       if (p.trails.right.length > 10) p.trails.right.shift();
     }
 
-    // 윙맨 부드러운 추종
+    // 윙맨 부드러운 추종 (SHIFT 저속 이동 시 정면 집중 진형으로 모임)
     const wm = p.shipDef.wingman;
+    const wmOffX = p.focused ? wm.offsetX * 0.48 : wm.offsetX;
+    const wmOffY = p.focused ? wm.offsetY - 12 : wm.offsetY;
     const targets = [
-      { x: p.x - wm.offsetX, y: p.y + wm.offsetY },
-      { x: p.x + wm.offsetX, y: p.y + wm.offsetY },
+      { x: p.x - wmOffX, y: p.y + wmOffY },
+      { x: p.x + wmOffX, y: p.y + wmOffY },
     ];
     for (let i = 0; i < 2; i++) {
-      p.wingmen[i].x += (targets[i].x - p.wingmen[i].x) * Math.min(1, dt * 11);
-      p.wingmen[i].y += (targets[i].y - p.wingmen[i].y) * Math.min(1, dt * 11);
+      p.wingmen[i].x += (targets[i].x - p.wingmen[i].x) * Math.min(1, dt * 12);
+      p.wingmen[i].y += (targets[i].y - p.wingmen[i].y) * Math.min(1, dt * 12);
     }
 
     if (inIntroFly) return;
@@ -443,11 +497,11 @@ const COMBAT = (() => {
       firePrimary(state, p, lvl);
     }
 
-    // 윙맨 자동 연사 (파워 Lv.2 이상)
+    // 윙맨 자동 연사 (파워 Lv.2 이상, 집중 진형 시 연사 +15%)
     if (lvl.wingmen >= 2) {
       p.wingTimer -= dt;
       if (p.wingTimer <= 0) {
-        p.wingTimer += wm.fireRate;
+        p.wingTimer += wm.fireRate * (p.focused ? 0.85 : 1.0);
         for (let i = 0; i < 2; i++) {
           state.playerBullets.push({
             kind: "wing",
@@ -585,6 +639,21 @@ const COMBAT = (() => {
         detonateTime: 0.42,
       });
       addFloatingText(state, p.x, p.y - 26, "FLAK SHELL!", "#a3e635");
+    } else if (cs.type === "nova_burst") {
+      // 발키리-X: 기체 중심 광역 플라즈마 노바 (적탄 별 변환 소거 + 광역 고화력)
+      clearEnemyBullets(state, { x: p.x, y: p.y }, cs.radius * 1.15, true);
+      damageAllEnemiesInArea(state, p.x, p.y, cs.radius, cs.dmg, false);
+      state.novaRings.push({
+        x: p.x,
+        y: p.y,
+        maxRadius: cs.radius,
+        age: 0,
+        life: 0.48,
+        color: "#c084fc",
+      });
+      addFlash(state, "#c084fc", 0.3);
+      addShake(state, 7, 0.3);
+      addFloatingText(state, p.x, p.y - 26, "PLASMA NOVA!", "#e879f9");
     }
 
     return true;
@@ -599,13 +668,20 @@ const COMBAT = (() => {
 
     const bombDef = p.shipDef.bomb;
     p.bombs -= 1;
+    state.stageBombsUsed += 1;
     p.invuln = Math.max(p.invuln, GAME_DATA.CONFIG.bombInvulnDuration);
 
     AUDIO.playBomb();
     clearEnemyBullets(state);
     addShake(state, 9, 0.7);
-    addFlash(state, "#fef08a", 0.45);
-    addFloatingText(state, p.x, p.y - 30, "AIR SUPPORT!", "#facc15");
+    addFlash(state, bombDef.type === "orbital_beam" ? "#c084fc" : "#fef08a", 0.45);
+    addFloatingText(
+      state,
+      p.x,
+      p.y - 30,
+      bombDef.type === "orbital_beam" ? "ORBITAL STRIKE!" : "AIR SUPPORT!",
+      bombDef.type === "orbital_beam" ? "#e879f9" : "#facc15"
+    );
 
     const planes = [];
     if (bombDef.type === "ally_squadron") {
@@ -620,6 +696,8 @@ const COMBAT = (() => {
     } else if (bombDef.type === "cross_strike") {
       planes.push({ x: 180, y: GAME_DATA.CONFIG.height + 40, vy: -560 });
       planes.push({ x: -30, y: 260, vx: 390, vy: 0 });
+    } else if (bombDef.type === "orbital_beam") {
+      // 궤도 레이저 폭격: 화면 종단 3개 빔 컬럼 (renderer.js에서 전용 연출)
     } else {
       // carpet_bomb: 대형 편대 3기
       [85, 180, 275].forEach((px, idx) => {
@@ -1133,7 +1211,11 @@ const COMBAT = (() => {
     // 개별 드롭 판정
     if (def.drop) {
       if (Math.random() <= def.drop.chance) {
-        spawnItem(state, def.drop.type, e.x, e.y);
+        let dropType = def.drop.type;
+        if (dropType === "power_or_bomb") {
+          dropType = state.player.power >= GAME_DATA.CONFIG.maxPowerLevel ? "bomb" : Math.random() < 0.5 ? "power" : "bomb";
+        }
+        spawnItem(state, dropType, e.x, e.y);
       }
       if (def.drop.extraDrop) {
         let extraType = def.drop.extraDrop;
@@ -1142,6 +1224,17 @@ const COMBAT = (() => {
         }
         spawnItem(state, extraType, e.x + 12, e.y - 8);
       }
+    }
+
+    // 중간보스 격파 시 탄 소거 황금 별 변환 + 추가 금괴 보너스
+    if (def.isMidBoss) {
+      clearEnemyBullets(state, { x: e.x, y: e.y }, 999, true);
+      addShake(state, 9, 0.45);
+      addHitstop(state, 0.055);
+      addFlash(state, "#fef08a", 0.3);
+      addFloatingText(state, e.x, e.y - 16, "MID-BOSS DOWN!", "#fde047");
+      spawnItem(state, "medal", e.x - 24, e.y + 6);
+      spawnItem(state, "medal", e.x + 24, e.y + 6);
     }
 
     // 편대 전멸 보상 체크
@@ -1155,6 +1248,15 @@ const COMBAT = (() => {
     }
 
     state.enemies.splice(index, 1);
+
+    // 연료 저장 탱크 등 파괴 가능 오브젝트의 연쇄 폭발 처리
+    if (def.chainBlastRadius && def.chainBlastDmg && !e._chainTriggered) {
+      e._chainTriggered = true;
+      spawnExplosion(state, e.x, e.y, def.chainBlastRadius * 0.62, "#ef4444");
+      addShake(state, 5, 0.22);
+      addFloatingText(state, e.x, e.y - 14, "CHAIN BLAST!", "#fb923c");
+      damageAllEnemiesInArea(state, e.x, e.y, def.chainBlastRadius, def.chainBlastDmg, false);
+    }
   }
 
   // ==================== 보스 (부위 파괴 + 2페이즈 변신) ====================
@@ -1213,7 +1315,7 @@ const COMBAT = (() => {
       }
     });
 
-    clearEnemyBullets(state);
+    clearEnemyBullets(state, null, Infinity, true);
     AUDIO.playBossPhase();
     addHitstop(state, 0.05);
     addShake(state, 9, 0.55);
@@ -1274,7 +1376,7 @@ const COMBAT = (() => {
       boss.cannon = null;
       boss.activePattern = null;
       state.bossDyingTimer = 1.9;
-      clearEnemyBullets(state);
+      clearEnemyBullets(state, null, Infinity, true);
       addScore(state, boss.def.score);
       AUDIO.playExplosion("boss");
       if (AUDIO.stopBgm) AUDIO.stopBgm();
@@ -1332,6 +1434,7 @@ const COMBAT = (() => {
     }
 
     // 3) 보스 좌우 기동 (중앙 레이저 발사 중에는 정지)
+    state.bossFightTime += dt;
     const phaseCfg = boss.phase === 1 ? def.phase1 : def.phase2;
     if (!boss.cannon) {
       boss.x += boss.moveDir * phaseCfg.moveSpeed * dt;
@@ -1748,11 +1851,40 @@ const COMBAT = (() => {
       }
 
       if (p.alive && p.invuln <= 0) {
+        const dSq = distSq(b.x, b.y, p.x, p.y);
         const hitR = b.radius * 0.8 + p.shipDef.stats.hitboxRadius;
-        if (distSq(b.x, b.y, p.x, p.y) <= hitR * hitR) {
+        if (dSq <= hitR * hitR) {
           state.enemyBullets.splice(i, 1);
           damagePlayer(state);
           break;
+        }
+        // 그레이즈(스치기 회피) 판정
+        const grazeR = (cfg.grazeRadius || 22) + b.radius * 0.5;
+        if (!b.grazed && dSq <= grazeR * grazeR) {
+          b.grazed = true;
+          state.grazeCount += 1;
+          state.stageGrazeCount += 1;
+          addCharge(state, cfg.grazeCharge || 3.5);
+          addScore(state, cfg.grazeScore || 150);
+          if (AUDIO.playGraze) AUDIO.playGraze();
+          for (let g = 0; g < 3; g++) {
+            const ang = Math.random() * Math.PI * 2;
+            const spd = 70 + Math.random() * 90;
+            pushParticle(state, {
+              kind: "spark",
+              x: (p.x + b.x) * 0.5,
+              y: (p.y + b.y) * 0.5,
+              vx: Math.cos(ang) * spd,
+              vy: Math.sin(ang) * spd,
+              size: 1.8,
+              color: g === 0 ? "#ffffff" : "#38bdf8",
+              age: 0,
+              life: 0.14,
+            });
+          }
+          if (state.stageGrazeCount % 5 === 0) {
+            addFloatingText(state, p.x, p.y - 22, `GRAZE x${state.stageGrazeCount}`, "#38bdf8");
+          }
         }
       }
     }
@@ -1762,6 +1894,14 @@ const COMBAT = (() => {
     const p = state.player;
     if (!p.alive || p.invuln > 0) return;
 
+    // AUTO-BOMB DIP 스위치 ON: 폭탄이 남아있으면 잔기 대신 자동 폭격 발동
+    if (state.autoBombEnabled && p.bombs > 0 && state.bombs.length === 0) {
+      triggerBomb(state);
+      addFloatingText(state, p.x, p.y - 40, "AUTO-BOMB!", "#fde047");
+      return;
+    }
+
+    state.stageHitsTaken += 1;
     p.lives -= 1;
     p.invuln = GAME_DATA.CONFIG.invulnDuration;
     state.medalChain = 0;
@@ -1798,7 +1938,17 @@ const COMBAT = (() => {
       const it = state.items[i];
       it.age += dt;
 
-      if (it.type === "medal") {
+      if (it.type === "star") {
+        // 탄 소거 황금 별: 생성 직후 살짝 튀었다가 플레이어에게 고속 자석 흡인
+        if (p.alive && it.age > 0.1) {
+          const ang = Math.atan2(p.y - it.y, p.x - it.x);
+          const magSpd = Math.min(480, 210 + it.age * 520);
+          it.vx += (Math.cos(ang) * magSpd - it.vx) * Math.min(1, dt * 11);
+          it.vy += (Math.sin(ang) * magSpd - it.vy) * Math.min(1, dt * 11);
+        }
+        it.x += it.vx * dt;
+        it.y += it.vy * dt;
+      } else if (it.type === "medal") {
         it.x += it.vx * dt;
         it.y += it.vy * dt;
       } else {
@@ -1829,8 +1979,9 @@ const COMBAT = (() => {
         }
       }
 
-      // 플레이어 획득 판정 (넉넉한 24px 판정)
-      if (p.alive && distSq(it.x, it.y, p.x, p.y) <= 24 * 24) {
+      // 플레이어 획득 판정 (넉넉한 24px / 별은 28px 판정)
+      const pickR = it.type === "star" ? 28 : 24;
+      if (p.alive && distSq(it.x, it.y, p.x, p.y) <= pickR * pickR) {
         collectItem(state, it);
         state.items.splice(i, 1);
         continue;
@@ -1860,6 +2011,10 @@ const COMBAT = (() => {
       AUDIO.playBombPickup();
       p.bombs = Math.min(5, p.bombs + 1);
       addFloatingText(state, p.x, p.y - 20, "BOMB +1!", "#38bdf8");
+    } else if (it.type === "star") {
+      addScore(state, cfg.cancelStarScore || 250);
+      addCharge(state, 0.7);
+      if (AUDIO.playStarPickup) AUDIO.playStarPickup();
     } else if (it.type === "medal") {
       const tier = getMedalTier(it.age);
       state.medalsCollected += 1;
@@ -1909,6 +2064,13 @@ const COMBAT = (() => {
     for (let i = state.muzzleFlashes.length - 1; i >= 0; i--) {
       state.muzzleFlashes[i].age += dt;
       if (state.muzzleFlashes[i].age >= state.muzzleFlashes[i].life) state.muzzleFlashes.splice(i, 1);
+    }
+
+    if (state.novaRings) {
+      for (let i = state.novaRings.length - 1; i >= 0; i--) {
+        state.novaRings[i].age += dt;
+        if (state.novaRings[i].age >= state.novaRings[i].life) state.novaRings.splice(i, 1);
+      }
     }
 
     for (let i = state.particles.length - 1; i >= 0; i--) {
@@ -1962,6 +2124,9 @@ const COMBAT = (() => {
     const introFlyLocked = state.intro && state.intro.active && state.intro.timer > state.intro.duration - 0.9;
     if (!introFlyLocked) {
       state.stageTime += safeDt;
+      if (state.gameMode === "boss_rush") {
+        state.rushTotalTime += safeDt;
+      }
     }
     state.scrollY += GAME_DATA.CONFIG.scrollSpeed * (introFlyLocked ? 1.5 : 1) * safeDt;
 
@@ -1985,7 +2150,19 @@ const COMBAT = (() => {
         const bombBonus = state.player.bombs * 1500;
         const chainBonus = state.stageMaxMedalChain >= 2 ? state.stageMaxMedalChain * 500 : 0;
         const medalBonus = state.stageMaxMedals * 1000 + chainBonus;
-        const totalBonus = clearBonus + lifeBonus + bombBonus + medalBonus;
+        const noMissBonus = state.stageHitsTaken === 0 ? 10000 : 0;
+        const noBombBonus = state.stageBombsUsed === 0 ? 5000 : 0;
+        const speedKillBonus = state.bossFightTime > 0 && state.bossFightTime <= 35 ? 5000 : 0;
+        const grazeBonus = state.stageGrazeCount * 100;
+        const totalBonus =
+          clearBonus +
+          lifeBonus +
+          bombBonus +
+          medalBonus +
+          noMissBonus +
+          noBombBonus +
+          speedKillBonus +
+          grazeBonus;
 
         state.stageBonus = {
           clearBonus,
@@ -1993,6 +2170,10 @@ const COMBAT = (() => {
           bombBonus,
           medalBonus,
           chainBonus,
+          noMissBonus,
+          noBombBonus,
+          speedKillBonus,
+          grazeBonus,
           totalBonus,
         };
         state.score += totalBonus;
@@ -2027,7 +2208,7 @@ const COMBAT = (() => {
     clearEnemyBullets(state, { x: cfg.width * 0.5, y: cfg.height * 0.5 }, 999);
     addFlash(state, "#38bdf8", 0.55);
     addShake(state, 5, 0.28);
-    spawnFloatingText(state, p.x, p.y - 28, "CONTINUE!", "#fde047");
+    addFloatingText(state, p.x, p.y - 28, "CONTINUE!", "#fde047");
 
     if (AUDIO.playContinue) AUDIO.playContinue();
     if (AUDIO.playBgm) {

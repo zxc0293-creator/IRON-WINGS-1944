@@ -5,6 +5,9 @@
   const LEADERBOARD_KEY = "iron_wings_1944_leaderboard";
   const DIFF_KEY = "iron_wings_1944_diff";
   const CRT_KEY = "iron_wings_1944_crt";
+  const UNLOCK_KEY = "iron_wings_1944_unlocks";
+  const AUTOBOMB_KEY = "iron_wings_1944_autobomb";
+  const MODE_KEY = "iron_wings_1944_mode";
   const CFG = GAME_DATA.CONFIG;
 
   const INITIAL_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-";
@@ -31,6 +34,7 @@
     hudScore: document.getElementById("hud-score"),
     hudBest: document.getElementById("hud-best"),
     hudStage: document.getElementById("hud-stage"),
+    hudGraze: document.getElementById("hud-graze"),
     hudChain: document.getElementById("hud-chain"),
     hudMedal: document.getElementById("hud-medal"),
     hudLives: document.getElementById("hud-lives"),
@@ -78,6 +82,8 @@
     selectCredit: document.getElementById("select-credit"),
     shipList: document.getElementById("ship-list"),
     shipDetail: document.getElementById("ship-detail"),
+    btnModeArcade: document.getElementById("btn-mode-arcade"),
+    btnModeRush: document.getElementById("btn-mode-rush"),
     btnDiffNormal: document.getElementById("btn-diff-normal"),
     btnDiffAce: document.getElementById("btn-diff-ace"),
     btnStart: document.getElementById("btn-start"),
@@ -87,6 +93,7 @@
     btnToggleBgm: document.getElementById("btn-toggle-bgm"),
     btnToggleSfx: document.getElementById("btn-toggle-sfx"),
     btnToggleCrt: document.getElementById("btn-toggle-crt"),
+    btnToggleAutoBomb: document.getElementById("btn-toggle-autobomb"),
     btnResume: document.getElementById("btn-resume"),
     btnRestartPause: document.getElementById("btn-restart-pause"),
     btnToTitlePause: document.getElementById("btn-to-title-pause"),
@@ -123,6 +130,7 @@
     cabBtnCrt: document.getElementById("cab-btn-crt"),
     cabBtnBgm: document.getElementById("cab-btn-bgm"),
     cabBtnSfx: document.getElementById("cab-btn-sfx"),
+    cabBtnAutoBomb: document.getElementById("cab-btn-autobomb"),
   };
 
   // ==================== 앱 상태 ====================
@@ -132,6 +140,11 @@
   let lastScore = 0;
   let selectedShipId = GAME_DATA.SHIPS[0].id;
   let selectedDiffId = loadDifficultySetting();
+  let selectedGameMode = loadGameModeSetting();
+  let autoBombEnabled = loadAutoBombSetting();
+  let unlockedShips = loadUnlockedShips();
+  let secretTapCount = 0;
+  let newlyUnlockedShipName = "";
   let state = null;
   let leaderboard = loadLeaderboard();
   let bestScore = Math.max(loadBestScore(), leaderboard[0]?.score || 0);
@@ -282,6 +295,81 @@
       return val !== "0";
     } catch (_) {
       return true;
+    }
+  }
+
+  function loadGameModeSetting() {
+    try {
+      return localStorage.getItem(MODE_KEY) === "boss_rush" ? "boss_rush" : "arcade";
+    } catch (_) {
+      return "arcade";
+    }
+  }
+
+  function loadAutoBombSetting() {
+    try {
+      return localStorage.getItem(AUTOBOMB_KEY) === "1";
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function loadUnlockedShips() {
+    try {
+      const raw = localStorage.getItem(UNLOCK_KEY);
+      const parsed = raw ? JSON.parse(raw) : {};
+      return parsed && typeof parsed === "object" ? parsed : {};
+    } catch (_) {
+      return {};
+    }
+  }
+
+  function saveUnlockedShips() {
+    try {
+      localStorage.setItem(UNLOCK_KEY, JSON.stringify(unlockedShips));
+    } catch (_) {}
+  }
+
+  function isShipUnlocked(ship) {
+    return !ship.secret || !!unlockedShips[ship.id];
+  }
+
+  function unlockShip(shipId) {
+    if (unlockedShips[shipId]) return false;
+    unlockedShips[shipId] = true;
+    saveUnlockedShips();
+    return true;
+  }
+
+  function applyAutoBombUi() {
+    if (el.btnToggleAutoBomb) {
+      el.btnToggleAutoBomb.textContent = autoBombEnabled ? "AUTO BOMB ON" : "AUTO BOMB OFF";
+      el.btnToggleAutoBomb.classList.toggle("on", autoBombEnabled);
+    }
+    if (el.cabBtnAutoBomb) {
+      el.cabBtnAutoBomb.classList.toggle("on", autoBombEnabled);
+      const st = el.cabBtnAutoBomb.querySelector(".dip-state");
+      if (st) st.textContent = autoBombEnabled ? "ON" : "OFF";
+    }
+  }
+
+  function toggleAutoBomb() {
+    AUDIO.unlock();
+    AUDIO.playUi();
+    autoBombEnabled = !autoBombEnabled;
+    if (state) state.autoBombEnabled = autoBombEnabled;
+    try {
+      localStorage.setItem(AUTOBOMB_KEY, autoBombEnabled ? "1" : "0");
+    } catch (_) {}
+    applyAutoBombUi();
+  }
+
+  function updateGameModeUi() {
+    if (el.btnModeArcade) {
+      el.btnModeArcade.classList.toggle("selected", selectedGameMode === "arcade");
+    }
+    if (el.btnModeRush) {
+      el.btnModeRush.classList.toggle("selected", selectedGameMode === "boss_rush");
     }
   }
 
@@ -440,27 +528,32 @@
     previewCanvases = {};
 
     GAME_DATA.SHIPS.forEach((ship) => {
+      const unlocked = isShipUnlocked(ship);
       const btn = document.createElement("button");
       btn.type = "button";
-      btn.className = "ship-card" + (ship.id === selectedShipId ? " selected" : "");
+      btn.className =
+        "ship-card" +
+        (ship.secret ? " secret" : "") +
+        (!unlocked ? " locked" : "") +
+        (ship.id === selectedShipId && unlocked ? " selected" : "");
 
       const preview = document.createElement("canvas");
       preview.className = "ship-preview";
-      RENDERER.drawShipPreview(preview, ship.id, { size: 52 });
+      RENDERER.drawShipPreview(preview, ship.id, { size: 44 });
       previewCanvases[ship.id] = preview;
 
       const nameEl = document.createElement("div");
       nameEl.className = "ship-name";
-      nameEl.textContent = ship.name;
+      nameEl.textContent = unlocked ? ship.name : "???";
 
       const roleEl = document.createElement("div");
       roleEl.className = "ship-role";
-      roleEl.textContent = ship.role;
+      roleEl.textContent = unlocked ? ship.role : "LOCKED";
 
       const hiEl = document.createElement("div");
       hiEl.className = "ship-hi";
       const sBest = shipBestScores[ship.id] || 0;
-      hiEl.textContent = `HI ${sBest.toLocaleString()}`;
+      hiEl.textContent = unlocked ? `HI ${sBest.toLocaleString()}` : "CLEAR UNLOCK";
 
       btn.appendChild(preview);
       btn.appendChild(nameEl);
@@ -469,6 +562,29 @@
 
       btn.addEventListener("click", () => {
         AUDIO.unlock();
+        if (!unlocked) {
+          secretTapCount += 1;
+          if (secretTapCount >= 5) {
+            secretTapCount = 0;
+            unlockShip(ship.id);
+            selectedShipId = ship.id;
+            if (AUDIO.playExtend) AUDIO.playExtend();
+            renderShipSelector();
+            return;
+          }
+          AUDIO.playUi();
+          if (el.shipDetail) {
+            el.shipDetail.innerHTML = `
+              <div class="detail-head">
+                <span class="detail-title">SECRET AIRCRAFT · LOCKED</span>
+                <span class="detail-tag">HIDDEN</span>
+              </div>
+              <p class="detail-desc">${ship.unlockHint || "올클리어 시 해금됩니다."}</p>
+            `;
+          }
+          return;
+        }
+        secretTapCount = 0;
         if (AUDIO.playCursor) AUDIO.playCursor();
         else AUDIO.playUi();
         selectedShipId = ship.id;
@@ -509,8 +625,8 @@
   }
 
   function cycleShip(delta) {
-    const list = GAME_DATA.SHIPS;
-    const idx = list.findIndex((s) => s.id === selectedShipId);
+    const list = GAME_DATA.SHIPS.filter((s) => isShipUnlocked(s));
+    const idx = Math.max(0, list.findIndex((s) => s.id === selectedShipId));
     const next = (idx + delta + list.length) % list.length;
     selectedShipId = list[next].id;
     if (AUDIO.playCursor) AUDIO.playCursor();
@@ -531,12 +647,19 @@
   function buildStatsHtml(st) {
     const loopText = st.loop > 0 ? ` (${st.loop + 1}회차)` : "";
     const diffLabel = st.difficultyDef ? st.difficultyDef.label : "NORMAL";
+    const modeTag = st.gameMode === "boss_rush" ? "RUSH · " : "";
+    const autoTag = st.autoBombEnabled ? " · AUTO" : "";
     const chainStr = st.maxMedalChain >= 2 ? ` · MAX x${st.maxMedalChain}` : "";
     const contText = st.continues > 0 ? ` (${st.continues} CONT)` : " (1CC)";
+    const rushLine =
+      st.gameMode === "boss_rush"
+        ? `<div class="stat-line"><span>러시 타임</span><strong>${st.rushTotalTime.toFixed(1)}초</strong></div>`
+        : "";
     return `
-      <div class="stat-line"><span>작전 구역</span><strong>ST.${st.stageDef.number}${loopText} · ${diffLabel}</strong></div>
+      <div class="stat-line"><span>작전 구역</span><strong>${modeTag}ST.${st.stageDef.number}${loopText} · ${diffLabel}${autoTag}</strong></div>
       <div class="stat-line"><span>최종 점수</span><strong>${padScore(st.score)}${contText}</strong></div>
-      <div class="stat-line"><span>격추 수</span><strong>${st.kills}기</strong></div>
+      ${rushLine}
+      <div class="stat-line"><span>격추 / 그레이즈</span><strong>${st.kills}기 · GRZ ${st.grazeCount || 0}</strong></div>
       <div class="stat-line"><span>금괴 수집</span><strong>${st.medalsCollected}개${chainStr}</strong></div>
     `;
   }
@@ -544,34 +667,55 @@
   function buildClearBonusHtml(st, progress = 1) {
     const loopText = st.loop > 0 ? ` (${st.loop + 1}회차)` : "";
     const diffLabel = st.difficultyDef ? st.difficultyDef.label : "NORMAL";
+    const modeTag = st.gameMode === "boss_rush" ? "RUSH · " : "";
     const b = st.stageBonus || {
       clearBonus: st.stageDef.number * 5000,
       lifeBonus: st.player.lives * 3000,
       bombBonus: st.player.bombs * 1500,
       medalBonus: st.stageMaxMedals * 1000,
+      noMissBonus: 0,
+      noBombBonus: 0,
+      speedKillBonus: 0,
+      grazeBonus: 0,
       chainBonus: 0,
       totalBonus: 0,
     };
     const p = Math.max(0, Math.min(1, progress));
     const cVal = Math.round(b.clearBonus * Math.min(1, p * 2.5));
-    const lVal = Math.round(b.lifeBonus * Math.max(0, Math.min(1, (p - 0.15) * 2.5)));
-    const bmVal = Math.round(b.bombBonus * Math.max(0, Math.min(1, (p - 0.3) * 2.5)));
-    const mVal = Math.round(b.medalBonus * Math.max(0, Math.min(1, (p - 0.45) * 2.5)));
-    const tVal = cVal + lVal + bmVal + mVal;
+    const lVal = Math.round(b.lifeBonus * Math.max(0, Math.min(1, (p - 0.12) * 2.5)));
+    const bmVal = Math.round(b.bombBonus * Math.max(0, Math.min(1, (p - 0.24) * 2.5)));
+    const mVal = Math.round(b.medalBonus * Math.max(0, Math.min(1, (p - 0.36) * 2.5)));
+    const extraTarget =
+      (b.noMissBonus || 0) + (b.noBombBonus || 0) + (b.speedKillBonus || 0) + (b.grazeBonus || 0);
+    const eVal = Math.round(extraTarget * Math.max(0, Math.min(1, (p - 0.48) * 2.5)));
+    const tVal = cVal + lVal + bmVal + mVal + eVal;
     const baseScore = Math.max(0, st.score - b.totalBonus);
     const dispScore = baseScore + tVal;
     const chainTag = st.stageMaxMedalChain >= 2 ? ` +CHx${st.stageMaxMedalChain}` : "";
 
+    const aceTags = [];
+    if (b.noMissBonus > 0) aceTags.push("NO MISS");
+    if (b.noBombBonus > 0) aceTags.push("NO BOMB");
+    if (b.speedKillBonus > 0) aceTags.push("SPEED");
+    if (st.stageGrazeCount > 0) aceTags.push(`GRZ ${st.stageGrazeCount}`);
+    const aceLabel = aceTags.length > 0 ? aceTags.join(" · ") : "ACE BONUS";
+
+    const unlockHtml = newlyUnlockedShipName
+      ? `<div class="unlock-banner">★ NEW AIRCRAFT UNLOCKED: ${newlyUnlockedShipName} ★</div>`
+      : "";
+
     return `
-      <div class="stat-line"><span>작전 구역</span><strong>ST.${st.stageDef.number}${loopText} · ${diffLabel}</strong></div>
+      <div class="stat-line"><span>작전 구역</span><strong>${modeTag}ST.${st.stageDef.number}${loopText} · ${diffLabel}</strong></div>
       <div class="bonus-divider"></div>
       <div class="stat-line bonus-line"><span>CLEAR BONUS</span><strong>+${cVal.toLocaleString()}</strong></div>
       <div class="stat-line bonus-line"><span>LIFE BONUS (×${st.player.lives})</span><strong>+${lVal.toLocaleString()}</strong></div>
       <div class="stat-line bonus-line"><span>BOMB BONUS (×${st.player.bombs})</span><strong>+${bmVal.toLocaleString()}</strong></div>
       <div class="stat-line bonus-line"><span>MEDAL (${st.stageMaxMedals}${chainTag})</span><strong>+${mVal.toLocaleString()}</strong></div>
+      <div class="stat-line bonus-line"><span>${aceLabel}</span><strong>+${eVal.toLocaleString()}</strong></div>
       <div class="bonus-divider"></div>
       <div class="stat-line total-line"><span>STAGE BONUS</span><strong>+${tVal.toLocaleString()}</strong></div>
       <div class="stat-line total-line"><span>TOTAL SCORE</span><strong>${padScore(dispScore)}</strong></div>
+      ${unlockHtml}
     `;
   }
 
@@ -668,6 +812,7 @@
       el.bossBarWrap.classList.add("hidden");
       el.bossWarning.classList.add("hidden");
       renderShipSelector();
+      updateGameModeUi();
       updateDifficultyUi();
       if (AUDIO.playBgm) AUDIO.playBgm("select");
     } else if (mode === "PAUSED" && state) {
@@ -675,20 +820,45 @@
       el.pauseStats.innerHTML = buildStatsHtml(state);
       updateAudioUi();
       applyCrtSetting();
+      applyAutoBombUi();
     } else if (mode === "CLEAR" && state) {
       lastScore = state.score;
       saveBestScore(state.score, state.shipId);
       tallyTimer = 0;
       tallyLastTick = 0;
       const isFinalStage = state.stageIndex >= GAME_DATA.STAGES.length - 1;
+      const isRush = state.gameMode === "boss_rush";
+      newlyUnlockedShipName = "";
+      if (isFinalStage) {
+        if (unlockShip("valkyrie")) {
+          newlyUnlockedShipName = "발키리-X";
+          if (AUDIO.playExtend) AUDIO.playExtend();
+        }
+      }
       if (el.clearKicker) {
-        el.clearKicker.textContent = isFinalStage ? "ALL STAGE CLEAR" : "MISSION ACCOMPLISHED";
+        el.clearKicker.textContent = isRush
+          ? isFinalStage
+            ? "BOSS RUSH CONQUERED"
+            : "BOSS DESTROYED"
+          : isFinalStage
+          ? "ALL STAGE CLEAR"
+          : "MISSION ACCOMPLISHED";
       }
       if (el.clearTitle) {
-        el.clearTitle.textContent = isFinalStage ? "ALL CLEAR!" : `STAGE ${state.stageDef.number} CLEAR`;
+        el.clearTitle.textContent = isRush
+          ? isFinalStage
+            ? "BOSS RUSH CLEAR!"
+            : `BOSS ${state.stageDef.number} DOWN!`
+          : isFinalStage
+          ? "ALL CLEAR!"
+          : `STAGE ${state.stageDef.number} CLEAR`;
       }
       if (el.btnNextLoop) {
-        el.btnNextLoop.textContent = isFinalStage
+        el.btnNextLoop.textContent = isRush
+          ? isFinalStage
+            ? `BOSS RUSH LOOP ${state.loop + 2}`
+            : `NEXT BOSS · STAGE ${state.stageDef.number + 1}`
+          : isFinalStage
           ? `LOOP ${state.loop + 2} · 에이스 루프 출격`
           : `NEXT MISSION · STAGE ${state.stageDef.number + 1}`;
       }
@@ -776,7 +946,10 @@
     cachedBombs = -1;
     cachedLedLit = -1;
 
-    state = COMBAT.createState(selectedShipId, stageIndex, loop, carry, selectedDiffId);
+    state = COMBAT.createState(selectedShipId, stageIndex, loop, carry, selectedDiffId, {
+      gameMode: selectedGameMode,
+      autoBomb: autoBombEnabled,
+    });
     setMode("PLAYING");
     if (AUDIO.playBgm) AUDIO.playBgm(state.stageDef.bgm || "stage1");
     syncHud();
@@ -809,9 +982,20 @@
     el.hudBest.textContent = padScore(displayBest);
 
     const diffShort = state.difficultyDef && state.difficultyDef.id === "ace" ? " ACE" : "";
+    const rushPrefix = state.gameMode === "boss_rush" ? "RUSH " : "";
     const stageNumStr =
       state.loop > 0 ? `ST.${state.stageDef.number}-${state.loop + 1}` : `ST.${state.stageDef.number}`;
-    el.hudStage.textContent = `${stageNumStr}${diffShort}`;
+    el.hudStage.textContent = `${rushPrefix}${stageNumStr}${diffShort}`;
+
+    // 그레이즈 카운터 배지
+    if (el.hudGraze) {
+      if (state.stageGrazeCount > 0) {
+        el.hudGraze.textContent = `GRZ ${state.stageGrazeCount}`;
+        el.hudGraze.classList.remove("hidden");
+      } else {
+        el.hudGraze.classList.add("hidden");
+      }
+    }
 
     // 금괴 체인 콤보 배지
     if (el.hudChain) {
@@ -1099,11 +1283,24 @@
       if (AUDIO.toggleSfx) AUDIO.toggleSfx();
       updateAudioUi();
     });
+    el.cabBtnAutoBomb?.addEventListener("click", toggleAutoBomb);
 
     // 격납고 선택 화면 버튼
     el.btnBackAttract?.addEventListener("click", () => {
       AUDIO.playUi();
       setMode("ATTRACT");
+    });
+    [el.btnModeArcade, el.btnModeRush].forEach((btn) => {
+      if (!btn) return;
+      btn.addEventListener("click", () => {
+        AUDIO.unlock();
+        if (AUDIO.playCursor) AUDIO.playCursor();
+        selectedGameMode = btn.dataset.mode === "boss_rush" ? "boss_rush" : "arcade";
+        try {
+          localStorage.setItem(MODE_KEY, selectedGameMode);
+        } catch (_) {}
+        updateGameModeUi();
+      });
     });
     [el.btnDiffNormal, el.btnDiffAce].forEach((btn) => {
       if (!btn) return;
@@ -1150,6 +1347,7 @@
       updateAudioUi();
     });
     el.btnToggleCrt?.addEventListener("click", toggleCrt);
+    el.btnToggleAutoBomb?.addEventListener("click", toggleAutoBomb);
     el.btnResume?.addEventListener("click", () => togglePause());
     el.btnRestartPause?.addEventListener("click", () => startNewGame(0, 0, null, false));
     el.btnToTitlePause?.addEventListener("click", () => {
@@ -1162,16 +1360,21 @@
     el.btnNextLoop?.addEventListener("click", () => {
       if (!state) return startNewGame(0, 0, null, false);
       const carry = {
+        gameMode: state.gameMode,
+        autoBombEnabled: state.autoBombEnabled,
         lives: state.player.lives,
         bombs: state.player.bombs,
         power: state.player.power,
         charge: state.player.charge,
         score: state.score,
+        nextExtendIdx: state.nextExtendIdx || 0,
         continues: state.continues || 0,
         kills: state.kills,
         medalsCollected: state.medalsCollected,
         maxMedals: state.maxMedals,
         maxMedalChain: state.maxMedalChain,
+        grazeCount: state.grazeCount || 0,
+        rushTotalTime: state.rushTotalTime || 0,
       };
       const hasNextStage = state.stageIndex + 1 < GAME_DATA.STAGES.length;
       if (hasNextStage) {
@@ -1232,7 +1435,7 @@
       const activeCanvas = previewCanvases[selectedShipId];
       if (activeCanvas) {
         RENDERER.drawShipPreview(activeCanvas, selectedShipId, {
-          size: 52,
+          size: 44,
           propPhase: timeSec * 42,
           timeSec,
           boost: 1.25,
@@ -1285,6 +1488,7 @@
   function init() {
     RENDERER.init(canvas);
     applyCrtSetting();
+    applyAutoBombUi();
     updateAudioUi();
     syncCreditsUi();
     bindEvents();

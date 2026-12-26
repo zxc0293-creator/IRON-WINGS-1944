@@ -31,6 +31,13 @@ const GAME_DATA = {
     // 파티클 / 폭발 상한선 (모바일 60FPS 유지)
     maxParticles: 150,
     maxExplosions: 30,
+    // 그레이즈(스치기 회피), 탄 소거 별, 1UP EXTEND 규칙
+    grazeRadius: 22,
+    grazeCharge: 3.5,
+    grazeScore: 150,
+    cancelStarScore: 250,
+    extendScores: [50000, 150000, 300000],
+    maxLivesCap: 6,
   },
 
   // 1-2. 난이도 프리셋 (NORMAL / ACE)
@@ -481,6 +488,35 @@ const GAME_DATA = {
       chargeShot: { type: "flak_shell", dmg: 260, radius: 115, clearBullets: true },
       bomb: { type: "carpet_bomb", dmg: 280, duration: 2.2 },
     },
+    {
+      id: "valkyrie",
+      name: "발키리-X",
+      role: "실험용 스텔스 제트기",
+      sprite: "valkyrie",
+      accent: "#c084fc",
+      secret: true,
+      unlockHint: "올클리어 또는 보스 러시 클리어 시 해금",
+      desc: "전진익 차세대 실험 제트기. 초고속 플라즈마 펄스와 기체 중심 노바 충격파, 궤도 레이저 폭격을 장비",
+      weaponText: "플라즈마 트윈 펄스 + 유도 서브 윙맨",
+      chargeText: "광역 플라즈마 노바 (주변 적탄 소거)",
+      bombText: "3연속 궤도 레이저 스윕 폭격",
+      specs: { power: 94, speed: 92, armor: 74 },
+      stats: {
+        maxLives: 3,
+        startBombs: 3,
+        moveSpeed: 288,
+        hitboxRadius: 3.6,
+      },
+      levels: [
+        { dmg: 13, fireRate: 0.115, speed: 700, angles: [0], offsetsX: [-7, 7], wingmen: 0 },
+        { dmg: 13, fireRate: 0.11, speed: 720, angles: [-6, 0, 6], offsetsX: [-8, 0, 8], wingmen: 2 },
+        { dmg: 14, fireRate: 0.102, speed: 740, angles: [-11, -3, 3, 11], offsetsX: [-10, -4, 4, 10], wingmen: 2 },
+        { dmg: 15, fireRate: 0.095, speed: 760, angles: [-16, -7, 0, 7, 16], offsetsX: [-12, -5, 0, 5, 12], wingmen: 2 },
+      ],
+      wingman: { dmg: 10, fireRate: 0.20, speed: 680, offsetX: 24, offsetY: 6 },
+      chargeShot: { type: "nova_burst", dmg: 310, radius: 155, clearBullets: true },
+      bomb: { type: "orbital_beam", dmg: 300, duration: 2.1 },
+    },
   ],
 
   // 6. 적 7종 (공중 4종 + 해상/지상 3종)
@@ -654,6 +690,85 @@ const GAME_DATA = {
       aiParams: { stopY: 130, strafeSpeed: 36, stayTime: 9.0 },
       attack: { type: "ring_and_fan", cooldown: 1.45, ringCount: 10, angles: [-28, -14, 0, 14, 28], speed: 185, radius: 4, color: "#fb923c" },
       drop: { type: "medal", chance: 1.0, extraDrop: "power_or_bomb" },
+    },
+
+    // --- 파괴 가능한 배경 전략 오브젝트 2종 ---
+    oil_tank: {
+      id: "oil_tank",
+      name: "연료 저장 탱크",
+      layer: "ground",
+      sprite: "oil_tank",
+      destructibleProp: true,
+      chainBlastRadius: 78,
+      chainBlastDmg: 85,
+      hp: 45,
+      radius: 14,
+      speed: 0,
+      score: 400,
+      ai: "ground_scroll",
+      attack: null,
+      drop: { type: "medal", chance: 1.0 },
+    },
+    supply_bunker: {
+      id: "supply_bunker",
+      name: "야전 보급 창고",
+      layer: "ground",
+      sprite: "supply_bunker",
+      destructibleProp: true,
+      hp: 72,
+      radius: 16,
+      speed: 0,
+      score: 600,
+      ai: "ground_scroll",
+      attack: null,
+      drop: { type: "medal", chance: 1.0, extraDrop: "medal" },
+    },
+
+    // --- 스테이지별 중간보스 3종 ---
+    sub_carrier: {
+      id: "sub_carrier",
+      name: "KRAKEN SUB-CARRIER",
+      layer: "ground",
+      sprite: "sub_carrier",
+      isMidBoss: true,
+      hp: 920,
+      radius: 28,
+      speed: 58,
+      score: 4500,
+      ai: "hover_strafe",
+      aiParams: { stopY: 128, strafeSpeed: 32, stayTime: 13.0 },
+      attack: { type: "ring_and_fan", cooldown: 1.35, ringCount: 10, angles: [-30, -15, 0, 15, 30], speed: 180, radius: 4, color: "#38bdf8" },
+      drop: { type: "power", chance: 1.0, extraDrop: "medal" },
+    },
+    armored_vanguard: {
+      id: "armored_vanguard",
+      name: "IRON VANGUARD",
+      layer: "ground",
+      sprite: "armored_vanguard",
+      isMidBoss: true,
+      hp: 1120,
+      radius: 28,
+      speed: 74,
+      score: 5500,
+      ai: "rail_slide",
+      aiParams: { stopY: 138, oscAmp: 36, oscFreq: 1.15, stayTime: 13.5 },
+      attack: { type: "ring_and_aim", cooldown: 1.32, ringCount: 10, speed: 190, radius: 4, color: "#f97316" },
+      drop: { type: "bomb", chance: 1.0, extraDrop: "medal" },
+    },
+    crimson_ace: {
+      id: "crimson_ace",
+      name: "RED BARON ACE",
+      layer: "air",
+      sprite: "crimson_ace",
+      isMidBoss: true,
+      hp: 1320,
+      radius: 24,
+      speed: 195,
+      score: 6800,
+      ai: "ace_sweep",
+      aiParams: { sweepY: 118, sweepSpeed: 128, stayTime: 13.5 },
+      attack: { type: "aimed_needle_spread", cooldown: 0.92, angles: [-24, -12, 0, 12, 24], speed: 240, radius: 3.6, color: "#f43f5e" },
+      drop: { type: "power_or_bomb", chance: 1.0, extraDrop: "medal" },
     },
   },
 
@@ -869,19 +984,21 @@ const GAME_DATA = {
         { time: 11.0, enemyId: "gunboat",     count: 2, interval: 0.4,  formation: "flank_pair", x: 95 },
         { time: 13.5, enemyId: "interceptor", count: 2, interval: 0.5,  formation: "flank_pair", x: 110 },
 
-        // 16~32초: 연안 포대 + 첫 쌍발 중폭격기
+        // 16~32초: 연안 포대 + 파괴 가능 연료탱크 + 첫 쌍발 중폭격기
         { time: 17.0, enemyId: "turret",      count: 2, interval: 0.2,  formation: "line_h",     x: 265 },
+        { time: 18.0, enemyId: "oil_tank",    count: 2, interval: 0.35, formation: "line_h",     x: 280 },
         { time: 19.5, enemyId: "fighter",     count: 6, interval: 0.22, formation: "v_shape",    x: 180, formationDrop: "medal" },
         { time: 24.0, enemyId: "bomber",      count: 1, interval: 0,    formation: "center",     x: 180 },
         { time: 26.5, enemyId: "interceptor", count: 3, interval: 0.45, formation: "line_h",     x: 180 },
+        { time: 29.0, enemyId: "supply_bunker", count: 1, interval: 0,  formation: "center",     x: 84 },
         { time: 31.0, enemyId: "transport",   count: 1, interval: 0,    formation: "center",     x: 105 },
 
-        // 33~50초: 호위 구축함 + 복합 공습
-        { time: 34.5, enemyId: "destroyer",   count: 1, interval: 0,    formation: "center",     x: 240 },
-        { time: 37.5, enemyId: "fighter",     count: 5, interval: 0.24, formation: "diag_left",  x: 70,  formationDrop: "medal" },
-        { time: 41.0, enemyId: "turret",      count: 2, interval: 0.2,  formation: "flank_pair", x: 85 },
-        { time: 44.5, enemyId: "interceptor", count: 3, interval: 0.4,  formation: "v_shape",    x: 180 },
-        { time: 48.0, enemyId: "gunboat",     count: 3, interval: 0.3,  formation: "line_h",     x: 180 },
+        // 33~50초: Stage 1 중간보스 (잠항 항공모함) + 호위 공습
+        { time: 35.5, enemyId: "sub_carrier", count: 1, interval: 0,    formation: "center",     x: 180 },
+        { time: 39.5, enemyId: "fighter",     count: 5, interval: 0.24, formation: "diag_left",  x: 70,  formationDrop: "medal" },
+        { time: 43.0, enemyId: "turret",      count: 2, interval: 0.2,  formation: "flank_pair", x: 85 },
+        { time: 46.0, enemyId: "interceptor", count: 3, interval: 0.4,  formation: "v_shape",    x: 180 },
+        { time: 48.5, enemyId: "gunboat",     count: 3, interval: 0.3,  formation: "line_h",     x: 180 },
 
         // 51~69초: 보스 직전 총공세 + 폭탄(B) 보급
         { time: 52.0, enemyId: "bomber",      count: 2, interval: 0.5,  formation: "flank_pair", x: 110 },
@@ -924,19 +1041,22 @@ const GAME_DATA = {
         { time: 11.5, enemyId: "rail_turret", count: 1, interval: 0,    formation: "center",     x: 118 },
         { time: 14.5, enemyId: "transport",   count: 1, interval: 0,    formation: "center",     x: 240 },
 
-        // 19~38초: 철도 방어선 돌파
+        // 19~38초: 철도 방어선 돌파 + 파괴 가능 연료 탱크/보급 창고
         { time: 18.5, enemyId: "aa_tank",     count: 3, interval: 0.25, formation: "line_h",     x: 180 },
+        { time: 19.5, enemyId: "oil_tank",    count: 2, interval: 0.3,  formation: "flank_pair", x: 54 },
         { time: 21.5, enemyId: "desert_ace",  count: 4, interval: 0.32, formation: "side_right", x: 330, formationDrop: "medal" },
         { time: 25.5, enemyId: "rail_turret", count: 2, interval: 0.4,  formation: "flank_pair", x: 118 },
         { time: 29.5, enemyId: "bomber",      count: 1, interval: 0,    formation: "center",     x: 180 },
+        { time: 32.0, enemyId: "supply_bunker", count: 1, interval: 0,  formation: "center",     x: 306 },
         { time: 33.5, enemyId: "fighter",     count: 6, interval: 0.2,  formation: "v_shape",    x: 180, formationDrop: "medal" },
         { time: 37.0, enemyId: "transport",   count: 1, interval: 0,    formation: "center",     x: 100 },
 
-        // 39~58초: 협곡 집중 포화
-        { time: 40.5, enemyId: "aa_tank",     count: 2, interval: 0.2,  formation: "flank_pair", x: 58 },
+        // 39~58초: Stage 2 중간보스 (장갑 선두열차) + 협곡 포화
+        { time: 39.5, enemyId: "armored_vanguard", count: 1, interval: 0, formation: "center",   x: 180 },
         { time: 43.0, enemyId: "interceptor", count: 3, interval: 0.35, formation: "line_h",     x: 180 },
-        { time: 47.0, enemyId: "rail_turret", count: 2, interval: 0.35, formation: "flank_pair", x: 118 },
-        { time: 51.0, enemyId: "desert_ace",  count: 4, interval: 0.28, formation: "side_left",  x: 30,  formationDrop: "bomb" },
+        { time: 47.0, enemyId: "oil_tank",    count: 2, interval: 0.3,  formation: "flank_pair", x: 58 },
+        { time: 48.0, enemyId: "rail_turret", count: 2, interval: 0.35, formation: "flank_pair", x: 118 },
+        { time: 51.5, enemyId: "desert_ace",  count: 4, interval: 0.28, formation: "side_left",  x: 30,  formationDrop: "bomb" },
         { time: 55.0, enemyId: "bomber",      count: 2, interval: 0.5,  formation: "flank_pair", x: 108 },
 
         // 59~74초: 철교 진입 직전 총공세
@@ -977,8 +1097,8 @@ const GAME_DATA = {
         { time: 35.0, enemyId: "desert_ace",      count: 4, interval: 0.26, formation: "side_right", x: 330, formationDrop: "medal" },
         { time: 39.0, enemyId: "transport",       count: 1, interval: 0,    formation: "center",     x: 255 },
 
-        // 43~62초: 공중 순양기 협공
-        { time: 42.5, enemyId: "sky_cruiser",     count: 1, interval: 0,    formation: "center",     x: 115 },
+        // 43~62초: Stage 3 중간보스 (크림슨 에이스) + 공중 순양기 협공
+        { time: 41.0, enemyId: "crimson_ace",     count: 1, interval: 0,    formation: "center",     x: 180 },
         { time: 46.5, enemyId: "ace_interceptor", count: 4, interval: 0.28, formation: "diag_left",  x: 70,  formationDrop: "bomb" },
         { time: 51.5, enemyId: "sky_cruiser",     count: 1, interval: 0,    formation: "center",     x: 245 },
         { time: 56.0, enemyId: "interceptor",     count: 4, interval: 0.3,  formation: "v_shape",    x: 180 },

@@ -612,6 +612,9 @@ const AUDIO = (() => {
     if (shipId === "fortress") {
       tone("triangle", 220, 75, 0.085, 0.22);
       noise("lowpass", 900, 260, 0.07, 0.17);
+    } else if (shipId === "valkyrie") {
+      tone("sine", 980, 420, 0.048, 0.12);
+      tone("triangle", 1480, 660, 0.036, 0.09);
     } else if (shipId === "spit") {
       tone("sawtooth", 760, 260, 0.045, 0.11);
       noise("bandpass", 2400, 1100, 0.03, 0.09, 0, 1.5);
@@ -695,6 +698,10 @@ const AUDIO = (() => {
     } else if (type === "flak_shell") {
       tone("triangle", 260, 52, 0.36, 0.38);
       noise("lowpass", 1100, 140, 0.42, 0.38);
+    } else if (type === "nova_burst") {
+      tone("sine", 880, 160, 0.38, 0.3);
+      tone("triangle", 1320, 320, 0.32, 0.24, 0.02);
+      noise("bandpass", 2200, 420, 0.36, 0.24, 0, 1.1);
     } else {
       for (let i = 0; i < 4; i++) {
         noise("bandpass", 1800, 600, 0.14, 0.2, i * 0.05, 1.4);
@@ -811,6 +818,29 @@ const AUDIO = (() => {
     });
   }
 
+  // 그레이즈(아슬아슬 회피) 금속 스파크음
+  function playGraze() {
+    if (!canPlaySfx("graze", 45)) return;
+    tone("sine", 1680, 2420, 0.04, 0.13);
+    noise("highpass", 3200, 1800, 0.028, 0.07);
+  }
+
+  // 1UP EXTEND 팡파레
+  function playExtend() {
+    if (!canPlaySfx("extend", 400)) return;
+    const notes = [659.25, 783.99, 1046.5, 1318.5, 1567.98, 2093.0];
+    notes.forEach((f, idx) => {
+      tone("square", f, f * 1.005, 0.085, 0.2, idx * 0.06);
+      tone("triangle", f * 0.5, f * 0.5, 0.085, 0.16, idx * 0.06);
+    });
+  }
+
+  // 탄 소거 황금 별 회수 딩음
+  function playStarPickup() {
+    if (!canPlaySfx("star", 32)) return;
+    tone("sine", 1480, 1975, 0.042, 0.11);
+  }
+
   return {
     unlock,
     isMuted,
@@ -830,6 +860,9 @@ const AUDIO = (() => {
     playTick,
     playTally,
     playContinue,
+    playGraze,
+    playExtend,
+    playStarPickup,
     playShoot,
     playHit,
     playExplosion,

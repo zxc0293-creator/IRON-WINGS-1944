@@ -38,7 +38,7 @@
             <div class="plate-head">HOW TO PLAY</div>
             <ul class="inst-list">
               <li><kbd>↑↓←→</kbd><span>이동 / 메뉴 선택</span></li>
-              <li><kbd>SHIFT</kbd><span>정밀 저속 이동</span></li>
+              <li><kbd>SHIFT</kbd><span>저속 집중 · 코어 표시</span></li>
               <li><kbd>X / Z</kbd><span>차지 샷 (100%)</span></li>
               <li><kbd>SPACE</kbd><span>지원 폭격 (BOMB)</span></li>
               <li><kbd>5 / C</kbd><span>코인 투입 (+1)</span></li>
@@ -50,6 +50,9 @@
             <div class="plate-head">ACE SCORING</div>
             <p class="tip-text">
               <strong>금괴 타이밍:</strong> 가장 밝게 빛날 때 획득하면 <b>MAX +2000</b> &amp; <b>CHAIN</b> 배수 보너스!
+            </p>
+            <p class="tip-text">
+              <strong>그레이즈(GRAZE):</strong> 적탄을 아슬아슬하게 스치면 차지 게이지 충전 &amp; 보너스 점수!
             </p>
             <p class="tip-text">
               <strong>1CC 도전:</strong> 컨티뉴 시 1의 자리가 +1 기록됩니다. 노컨티뉴 올클리어에 도전하세요!
@@ -77,6 +80,7 @@
                 <div id="hud-best" class="hud-hi-val">0050000</div>
                 <div class="hud-badges">
                   <div id="hud-stage" class="stage-badge">ST.1</div>
+                  <div id="hud-graze" class="graze-badge hidden">GRZ 0</div>
                   <div id="hud-chain" class="chain-badge hidden">CHAIN x2</div>
                   <div id="hud-medal" class="medal-badge hidden">MAX +2000</div>
                 </div>
@@ -227,7 +231,15 @@
                 <div id="ship-detail" class="ship-detail"></div>
 
                 <div class="difficulty-row">
-                  <span class="diff-label">DIP · MODE</span>
+                  <span class="diff-label">GAME · MODE</span>
+                  <div class="diff-toggle" role="group" aria-label="게임 모드 선택">
+                    <button id="btn-mode-arcade" class="diff-btn selected" type="button" data-mode="arcade">ARCADE</button>
+                    <button id="btn-mode-rush" class="diff-btn rush" type="button" data-mode="boss_rush">BOSS RUSH</button>
+                  </div>
+                </div>
+
+                <div class="difficulty-row">
+                  <span class="diff-label">DIP · RANK</span>
                   <div class="diff-toggle" role="group" aria-label="난이도 선택">
                     <button id="btn-diff-normal" class="diff-btn selected" type="button" data-diff="normal">NORMAL</button>
                     <button id="btn-diff-ace" class="diff-btn ace" type="button" data-diff="ace">ACE <small>×1.5</small></button>
@@ -255,6 +267,7 @@
                   <button id="btn-toggle-bgm" class="toggle-pill on" type="button">BGM ON</button>
                   <button id="btn-toggle-sfx" class="toggle-pill on" type="button">SFX ON</button>
                   <button id="btn-toggle-crt" class="toggle-pill on" type="button">CRT ON</button>
+                  <button id="btn-toggle-autobomb" class="toggle-pill" type="button">AUTO BOMB OFF</button>
                 </div>
                 <div class="modal-actions">
                   <button id="btn-resume" class="arcade-cta-btn" type="button">RESUME · 계속하기</button>
@@ -359,6 +372,9 @@
               </button>
               <button id="cab-btn-sfx" class="dip-switch on" type="button">
                 <span>ARCADE SFX</span><strong class="dip-state">ON</strong>
+              </button>
+              <button id="cab-btn-autobomb" class="dip-switch" type="button">
+                <span>AUTO BOMB</span><strong class="dip-state">OFF</strong>
               </button>
             </div>
           </div>
