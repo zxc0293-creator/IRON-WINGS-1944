@@ -8,6 +8,10 @@
   const UNLOCK_KEY = "iron_wings_1944_unlocks";
   const AUTOBOMB_KEY = "iron_wings_1944_autobomb";
   const MODE_KEY = "iron_wings_1944_mode";
+  const MEDALS_KEY = "iron_wings_1944_medals";
+  const SKIN_KEY = "iron_wings_1944_skin";
+  const RADIO_KEY = "iron_wings_1944_radio";
+  const ONECC_KEY = "iron_wings_1944_1cc";
   const CFG = GAME_DATA.CONFIG;
 
   const INITIAL_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-";
@@ -54,6 +58,14 @@
     bossWarning: document.getElementById("boss-warning"),
     bossWarningSub: document.getElementById("boss-warning-sub"),
 
+    // v2.0 무전 통신 & 훈장 토스트
+    radioBanner: document.getElementById("radio-banner"),
+    radioSender: document.getElementById("radio-sender"),
+    radioText: document.getElementById("radio-text"),
+    medalToast: document.getElementById("medal-toast"),
+    medalToastIcon: document.getElementById("medal-toast-icon"),
+    medalToastTitle: document.getElementById("medal-toast-title"),
+
     // 오버레이 화면들
     screenAttract: document.getElementById("screen-attract"),
     screenSelect: document.getElementById("screen-select"),
@@ -62,6 +74,11 @@
     screenContinue: document.getElementById("screen-continue"),
     screenNameEntry: document.getElementById("screen-name-entry"),
     screenOver: document.getElementById("screen-gameover"),
+    screenMedals: document.getElementById("screen-medals"),
+    medalsProgress: document.getElementById("medals-progress"),
+    medalsGrid: document.getElementById("medals-grid"),
+    btnOpenMedals: document.getElementById("btn-open-medals"),
+    btnCloseMedals: document.getElementById("btn-close-medals"),
 
     // 어트랙트 요소
     attract1up: document.getElementById("attract-1up"),
@@ -84,6 +101,13 @@
     shipDetail: document.getElementById("ship-detail"),
     btnModeArcade: document.getElementById("btn-mode-arcade"),
     btnModeRush: document.getElementById("btn-mode-rush"),
+    btnModePractice: document.getElementById("btn-mode-practice"),
+    practiceOptions: document.getElementById("practice-options"),
+    btnPracStage: document.getElementById("btn-prac-stage"),
+    btnPracPower: document.getElementById("btn-prac-power"),
+    btnSkinDefault: document.getElementById("btn-skin-default"),
+    btnSkinNight: document.getElementById("btn-skin-night"),
+    btnSkinGold: document.getElementById("btn-skin-gold"),
     btnDiffNormal: document.getElementById("btn-diff-normal"),
     btnDiffAce: document.getElementById("btn-diff-ace"),
     btnStart: document.getElementById("btn-start"),
@@ -94,6 +118,7 @@
     btnToggleSfx: document.getElementById("btn-toggle-sfx"),
     btnToggleCrt: document.getElementById("btn-toggle-crt"),
     btnToggleAutoBomb: document.getElementById("btn-toggle-autobomb"),
+    btnToggleRadio: document.getElementById("btn-toggle-radio"),
     btnResume: document.getElementById("btn-resume"),
     btnRestartPause: document.getElementById("btn-restart-pause"),
     btnToTitlePause: document.getElementById("btn-to-title-pause"),
@@ -131,6 +156,7 @@
     cabBtnBgm: document.getElementById("cab-btn-bgm"),
     cabBtnSfx: document.getElementById("cab-btn-sfx"),
     cabBtnAutoBomb: document.getElementById("cab-btn-autobomb"),
+    cabBtnRadio: document.getElementById("cab-btn-radio"),
   };
 
   // ==================== 앱 상태 ====================
@@ -141,8 +167,17 @@
   let selectedShipId = GAME_DATA.SHIPS[0].id;
   let selectedDiffId = loadDifficultySetting();
   let selectedGameMode = loadGameModeSetting();
+  let selectedSkinId = loadSkinSetting();
+  let practiceStageIdx = 0;
+  let practicePower = 2;
+  let radioEnabled = loadRadioSetting();
   let autoBombEnabled = loadAutoBombSetting();
   let unlockedShips = loadUnlockedShips();
+  let unlockedMedals = loadUnlockedMedals();
+  let has1ccClear = loadHas1cc();
+  let radioTimer = 0;
+  let toastQueue = [];
+  let toastTimer = 0;
   let secretTapCount = 0;
   let newlyUnlockedShipName = "";
   let state = null;
@@ -300,9 +335,179 @@
 
   function loadGameModeSetting() {
     try {
-      return localStorage.getItem(MODE_KEY) === "boss_rush" ? "boss_rush" : "arcade";
+      const m = localStorage.getItem(MODE_KEY);
+      if (m === "boss_rush" || m === "practice") return m;
+      return "arcade";
     } catch (_) {
       return "arcade";
+    }
+  }
+
+  function loadSkinSetting() {
+    try {
+      return localStorage.getItem(SKIN_KEY) || "default";
+    } catch (_) {
+      return "default";
+    }
+  }
+
+  function loadRadioSetting() {
+    try {
+      return localStorage.getItem(RADIO_KEY) !== "0";
+    } catch (_) {
+      return true;
+    }
+  }
+
+  function loadUnlockedMedals() {
+    try {
+      const raw = localStorage.getItem(MEDALS_KEY);
+      const parsed = raw ? JSON.parse(raw) : {};
+      return parsed && typeof parsed === "object" ? parsed : {};
+    } catch (_) {
+      return {};
+    }
+  }
+
+  function saveUnlockedMedals() {
+    try {
+      localStorage.setItem(MEDALS_KEY, JSON.stringify(unlockedMedals));
+    } catch (_) {}
+  }
+
+  function loadHas1cc() {
+    try {
+      return localStorage.getItem(ONECC_KEY) === "1";
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function getUnlockedMedalCount() {
+    return Object.keys(unlockedMedals).filter((k) => unlockedMedals[k]).length;
+  }
+
+  function isSkinUnlocked(skinDef) {
+    if (!skinDef || skinDef.id === "default") return true;
+    if (skinDef.unlockOn1cc && has1ccClear) return true;
+    return getUnlockedMedalCount() >= (skinDef.unlockMedals || 0);
+  }
+
+  function unlockAchievement(id) {
+    if (unlockedMedals[id]) return false;
+    const def = (GAME_DATA.ACHIEVEMENTS || []).find((a) => a.id === id);
+    if (!def) return false;
+    unlockedMedals[id] = true;
+    saveUnlockedMedals();
+    toastQueue.push(def);
+    return true;
+  }
+
+  function checkAchievements(st, isClear = false) {
+    if (!st || st.gameMode === "practice") return;
+    if ((st.bossKilledCount || 0) >= 1) unlockAchievement("first_boss");
+    if ((st.totalHyperUsed || 0) >= 1) unlockAchievement("hyper_master");
+    if ((st.maxHyperKills || 0) >= 15) unlockAchievement("hyper_reaper");
+    if ((st.grazeCount || 0) >= 50) unlockAchievement("steel_nerves");
+    if ((st.maxMedalChain || 0) >= 10) unlockAchievement("golden_chain");
+    if ((st.partsDestroyed || 0) >= 4) unlockAchievement("part_breaker");
+
+    if (isClear) {
+      if (st.stageDef.number >= 3) unlockAchievement("stage3_clear");
+      if (st.stageDef.number >= 4) unlockAchievement("arctic_hunter");
+      const isFinalStage = st.stageIndex >= GAME_DATA.STAGES.length - 1;
+      if (isFinalStage) {
+        if (st.gameMode === "boss_rush") {
+          unlockAchievement("boss_slayer");
+        } else {
+          unlockAchievement("eclipse_clear");
+          if (st.continues === 0) {
+            has1ccClear = true;
+            try { localStorage.setItem(ONECC_KEY, "1"); } catch (_) {}
+            unlockAchievement("one_cc");
+          }
+          if (st.difficultyId === "ace") {
+            unlockAchievement("ace_clear");
+          }
+        }
+      }
+    }
+  }
+
+  function renderMedalsModal() {
+    if (!el.medalsGrid) return;
+    const list = GAME_DATA.ACHIEVEMENTS || [];
+    const cnt = getUnlockedMedalCount();
+    if (el.medalsProgress) el.medalsProgress.textContent = `${cnt}/${list.length}`;
+    el.medalsGrid.innerHTML = list
+      .map((m) => {
+        const ok = !!unlockedMedals[m.id];
+        return `
+          <div class="medal-item ${ok ? "unlocked" : "locked"}">
+            <span class="medal-ico">${ok ? m.icon : "🔒"}</span>
+            <div>
+              <div class="medal-name">${m.title}</div>
+              <div class="medal-desc">${m.desc}</div>
+            </div>
+          </div>
+        `;
+      })
+      .join("");
+  }
+
+  function applyRadioUi() {
+    if (el.btnToggleRadio) {
+      el.btnToggleRadio.textContent = radioEnabled ? "RADIO ON" : "RADIO OFF";
+      el.btnToggleRadio.classList.toggle("on", radioEnabled);
+    }
+    if (el.cabBtnRadio) {
+      el.cabBtnRadio.classList.toggle("on", radioEnabled);
+      const st = el.cabBtnRadio.querySelector(".dip-state");
+      if (st) st.textContent = radioEnabled ? "ON" : "OFF";
+    }
+    if (!radioEnabled && el.radioBanner) {
+      el.radioBanner.classList.add("hidden");
+      radioTimer = 0;
+    }
+  }
+
+  function toggleRadio() {
+    AUDIO.unlock();
+    AUDIO.playUi();
+    radioEnabled = !radioEnabled;
+    try { localStorage.setItem(RADIO_KEY, radioEnabled ? "1" : "0"); } catch (_) {}
+    applyRadioUi();
+  }
+
+  function updateSkinUi() {
+    const skins = GAME_DATA.SHIP_SKINS || [];
+    const curDef = skins.find((s) => s.id === selectedSkinId);
+    if (!curDef || !isSkinUnlocked(curDef)) selectedSkinId = "default";
+
+    [
+      [el.btnSkinDefault, "default"],
+      [el.btnSkinNight, "night_ops"],
+      [el.btnSkinGold, "royal_gold"],
+    ].forEach(([btn, sid]) => {
+      if (!btn) return;
+      const def = skins.find((s) => s.id === sid);
+      const ok = isSkinUnlocked(def);
+      btn.classList.toggle("selected", selectedSkinId === sid);
+      btn.classList.toggle("locked-skin", !ok);
+      btn.title = def ? def.desc : "";
+      btn.textContent = ok ? (def ? def.badge : sid) : "🔒";
+    });
+  }
+
+  function updatePracticeUi() {
+    if (el.practiceOptions) {
+      el.practiceOptions.classList.toggle("hidden", selectedGameMode !== "practice");
+    }
+    if (el.btnPracStage) {
+      el.btnPracStage.textContent = `ST.${practiceStageIdx + 1}`;
+    }
+    if (el.btnPracPower) {
+      el.btnPracPower.textContent = practicePower >= CFG.maxPowerLevel ? "PWR MAX" : `PWR LV.${practicePower}`;
     }
   }
 
@@ -370,6 +575,16 @@
     }
     if (el.btnModeRush) {
       el.btnModeRush.classList.toggle("selected", selectedGameMode === "boss_rush");
+    }
+    if (el.btnModePractice) {
+      el.btnModePractice.classList.toggle("selected", selectedGameMode === "practice");
+    }
+    updatePracticeUi();
+    if (el.btnStart) {
+      el.btnStart.innerHTML =
+        selectedGameMode === "practice"
+          ? `SCRAMBLE! <span>연습 출격 (FREE)</span>`
+          : `SCRAMBLE! <span>출격하기 (1 CREDIT)</span>`;
     }
   }
 
@@ -539,7 +754,7 @@
 
       const preview = document.createElement("canvas");
       preview.className = "ship-preview";
-      RENDERER.drawShipPreview(preview, ship.id, { size: 44 });
+      RENDERER.drawShipPreview(preview, ship.id, { size: 44, skinId: selectedSkinId });
       previewCanvases[ship.id] = preview;
 
       const nameEl = document.createElement("div");
@@ -793,6 +1008,7 @@
     el.screenContinue.classList.toggle("hidden", mode !== "CONTINUE");
     el.screenNameEntry.classList.toggle("hidden", mode !== "NAME_ENTRY");
     el.screenOver.classList.toggle("hidden", mode !== "GAMEOVER");
+    if (el.screenMedals) el.screenMedals.classList.add("hidden");
 
     const showHud = mode !== "ATTRACT" && mode !== "SELECT";
     el.hud.classList.toggle("hidden", !showHud);
@@ -811,6 +1027,7 @@
     } else if (mode === "SELECT") {
       el.bossBarWrap.classList.add("hidden");
       el.bossWarning.classList.add("hidden");
+      updateSkinUi();
       renderShipSelector();
       updateGameModeUi();
       updateDifficultyUi();
@@ -821,31 +1038,43 @@
       updateAudioUi();
       applyCrtSetting();
       applyAutoBombUi();
+      applyRadioUi();
     } else if (mode === "CLEAR" && state) {
-      lastScore = state.score;
-      saveBestScore(state.score, state.shipId);
+      const isPractice = state.gameMode === "practice";
+      if (!isPractice) {
+        lastScore = state.score;
+        saveBestScore(state.score, state.shipId);
+      }
+      checkAchievements(state, true);
       tallyTimer = 0;
       tallyLastTick = 0;
       const isFinalStage = state.stageIndex >= GAME_DATA.STAGES.length - 1;
       const isRush = state.gameMode === "boss_rush";
+      const isTrueClear = !isPractice && !isRush && isFinalStage && (state.continues === 0 || state.difficultyId === "ace");
       newlyUnlockedShipName = "";
-      if (isFinalStage) {
+      if (isFinalStage && !isPractice) {
         if (unlockShip("valkyrie")) {
           newlyUnlockedShipName = "발키리-X";
           if (AUDIO.playExtend) AUDIO.playExtend();
         }
       }
       if (el.clearKicker) {
-        el.clearKicker.textContent = isRush
+        el.clearKicker.textContent = isPractice
+          ? "PRACTICE COMPLETE"
+          : isRush
           ? isFinalStage
             ? "BOSS RUSH CONQUERED"
             : "BOSS DESTROYED"
+          : isTrueClear
+          ? "★ TRUE ENDING · OPERATION ECLIPSE ★"
           : isFinalStage
           ? "ALL STAGE CLEAR"
           : "MISSION ACCOMPLISHED";
       }
       if (el.clearTitle) {
-        el.clearTitle.textContent = isRush
+        el.clearTitle.textContent = isPractice
+          ? `STAGE ${state.stageDef.number} CLEAR`
+          : isRush
           ? isFinalStage
             ? "BOSS RUSH CLEAR!"
             : `BOSS ${state.stageDef.number} DOWN!`
@@ -854,7 +1083,9 @@
           : `STAGE ${state.stageDef.number} CLEAR`;
       }
       if (el.btnNextLoop) {
-        el.btnNextLoop.textContent = isRush
+        el.btnNextLoop.textContent = isPractice
+          ? `RETRY PRACTICE · STAGE ${state.stageDef.number}`
+          : isRush
           ? isFinalStage
             ? `BOSS RUSH LOOP ${state.loop + 2}`
             : `NEXT BOSS · STAGE ${state.stageDef.number + 1}`
@@ -897,6 +1128,11 @@
 
   function finishRunAfterContinue() {
     if (!state) return setMode("ATTRACT");
+    if (state.gameMode === "practice") {
+      isNewOverallRecord = false;
+      setMode("GAMEOVER");
+      return;
+    }
     lastScore = state.score;
     isNewOverallRecord = saveBestScore(state.score, state.shipId);
     entryPendingRank = getLeaderboardRank(state.score);
@@ -927,7 +1163,9 @@
 
   function startNewGame(stageIndex = 0, loop = 0, carry = null, consumeCredit = true) {
     AUDIO.unlock();
-    if (consumeCredit) {
+    const isPractice = selectedGameMode === "practice" && !carry;
+    const effectiveStageIdx = isPractice ? practiceStageIdx : stageIndex;
+    if (consumeCredit && !isPractice) {
       if (credits <= 0) {
         insertCoin();
       }
@@ -946,9 +1184,12 @@
     cachedBombs = -1;
     cachedLedLit = -1;
 
-    state = COMBAT.createState(selectedShipId, stageIndex, loop, carry, selectedDiffId, {
+    state = COMBAT.createState(selectedShipId, effectiveStageIdx, loop, carry, selectedDiffId, {
       gameMode: selectedGameMode,
       autoBomb: autoBombEnabled,
+      skinId: selectedSkinId,
+      startPower: isPractice ? practicePower : undefined,
+      startLives: isPractice ? 5 : undefined,
     });
     setMode("PLAYING");
     if (AUDIO.playBgm) AUDIO.playBgm(state.stageDef.bgm || "stage1");
@@ -982,7 +1223,8 @@
     el.hudBest.textContent = padScore(displayBest);
 
     const diffShort = state.difficultyDef && state.difficultyDef.id === "ace" ? " ACE" : "";
-    const rushPrefix = state.gameMode === "boss_rush" ? "RUSH " : "";
+    const rushPrefix =
+      state.gameMode === "boss_rush" ? "RUSH " : state.gameMode === "practice" ? "PRAC " : "";
     const stageNumStr =
       state.loop > 0 ? `ST.${state.stageDef.number}-${state.loop + 1}` : `ST.${state.stageDef.number}`;
     el.hudStage.textContent = `${rushPrefix}${stageNumStr}${diffShort}`;
@@ -1032,19 +1274,44 @@
     el.hudPower.textContent = isMax ? "MAX" : `LV.${p.power}`;
     el.hudPower.classList.toggle("max", isMax);
 
-    // 10칸 세그먼트 LED 차지 게이지
+    // 10칸 세그먼트 LED 2단계 차지/하이퍼 게이지 (0~100% 시안 / 100~200% 골드 과충전)
     const pct = Math.floor((p.charge / CFG.chargeMax) * 100);
-    el.chargeText.textContent = pct >= 100 ? "READY!" : `${pct}%`;
-    const litCount = pct >= 100 ? 10 : Math.floor(pct / 10);
-    if (litCount !== cachedLedLit) {
-      cachedLedLit = litCount;
+    const isHyperActive = p.hyperTimer > 0;
+    const isHyperReady = pct >= 200;
+    if (isHyperActive) {
+      const hRatio = Math.max(0, p.hyperTimer / (CFG.hyperDuration || 6.5));
+      const hLit = Math.ceil(hRatio * 10);
+      el.chargeText.textContent = `HYPER ${p.hyperTimer.toFixed(1)}s`;
       for (let i = 0; i < ledSegs.length; i++) {
-        ledSegs[i].classList.toggle("lit", i < litCount);
+        ledSegs[i].classList.toggle("lit", i < hLit);
+        ledSegs[i].classList.toggle("over", i < hLit);
+      }
+      if (el.chargeLed) {
+        el.chargeLed.classList.add("ready", "hyper");
+      }
+      cachedLedLit = -1;
+    } else {
+      el.chargeText.textContent = isHyperReady ? "HYPER 200%!" : pct >= 100 ? `CHG ${pct}%` : `${pct}%`;
+      const baseLit = Math.min(10, Math.floor(pct / 10));
+      const overLit = pct > 100 ? Math.min(10, Math.floor((pct - 100) / 10)) : 0;
+      const ledKey = baseLit * 100 + overLit;
+      if (ledKey !== cachedLedLit) {
+        cachedLedLit = ledKey;
+        for (let i = 0; i < ledSegs.length; i++) {
+          ledSegs[i].classList.toggle("lit", i < baseLit);
+          ledSegs[i].classList.toggle("over", i < overLit);
+        }
+      }
+      if (el.chargeLed) {
+        el.chargeLed.classList.toggle("ready", pct >= 100);
+        el.chargeLed.classList.toggle("hyper", isHyperReady);
       }
     }
-    if (el.chargeLed) el.chargeLed.classList.toggle("ready", pct >= 100);
 
-    el.btnCharge.disabled = pct < 100 || mode !== "PLAYING";
+    el.btnCharge.disabled = pct < 100 || mode !== "PLAYING" || isHyperActive;
+    el.btnCharge.classList.toggle("hyper-ready", isHyperReady && mode === "PLAYING");
+    const chgMain = el.btnCharge.querySelector(".btn-main");
+    if (chgMain) chgMain.textContent = isHyperReady ? "HYP" : "CHG";
     el.btnBomb.disabled = p.bombs <= 0 || state.bombs.length > 0 || mode !== "PLAYING";
 
     // 보스 경고 배너
@@ -1056,14 +1323,16 @@
       el.bossWarning.classList.add("hidden");
     }
 
-    // 보스 체력바
+    // 보스 체력바 (3페이즈 지원)
     if (state.boss && state.boss.state !== "dying") {
       el.bossBarWrap.classList.remove("hidden");
       el.bossName.textContent = state.boss.def.name;
       el.bossPhase.textContent =
-        state.boss.phase === 1
-          ? state.boss.def.phase1Label || "PHASE 1"
-          : state.boss.def.phase2Label || "PHASE 2";
+        state.boss.phase === 3
+          ? state.boss.def.phase3Label || "PHASE 3"
+          : state.boss.phase === 2
+          ? state.boss.def.phase2Label || "PHASE 2"
+          : state.boss.def.phase1Label || "PHASE 1";
       const ratio = Math.max(0, (state.boss.hp / state.boss.maxHp) * 100);
       el.bossHpFill.style.width = `${ratio}%`;
     } else {
@@ -1261,6 +1530,16 @@
       setAttractView(attractView === "hero" ? "ranking" : "hero");
     });
     el.btnAttractCrt?.addEventListener("click", toggleCrt);
+    el.btnOpenMedals?.addEventListener("click", () => {
+      AUDIO.unlock();
+      AUDIO.playUi();
+      renderMedalsModal();
+      if (el.screenMedals) el.screenMedals.classList.remove("hidden");
+    });
+    el.btnCloseMedals?.addEventListener("click", () => {
+      AUDIO.playUi();
+      if (el.screenMedals) el.screenMedals.classList.add("hidden");
+    });
     el.btnAttractSound?.addEventListener("click", () => {
       AUDIO.toggleMute();
       updateAudioUi();
@@ -1284,23 +1563,53 @@
       updateAudioUi();
     });
     el.cabBtnAutoBomb?.addEventListener("click", toggleAutoBomb);
+    el.cabBtnRadio?.addEventListener("click", toggleRadio);
 
     // 격납고 선택 화면 버튼
     el.btnBackAttract?.addEventListener("click", () => {
       AUDIO.playUi();
       setMode("ATTRACT");
     });
-    [el.btnModeArcade, el.btnModeRush].forEach((btn) => {
+    [el.btnSkinDefault, el.btnSkinNight, el.btnSkinGold].forEach((btn) => {
+      if (!btn) return;
+      btn.addEventListener("click", () => {
+        AUDIO.unlock();
+        const sid = btn.dataset.skin;
+        const def = (GAME_DATA.SHIP_SKINS || []).find((s) => s.id === sid);
+        if (!isSkinUnlocked(def)) {
+          AUDIO.playUi();
+          return;
+        }
+        if (AUDIO.playCursor) AUDIO.playCursor();
+        selectedSkinId = sid;
+        try { localStorage.setItem(SKIN_KEY, selectedSkinId); } catch (_) {}
+        updateSkinUi();
+        renderShipSelector();
+      });
+    });
+    [el.btnModeArcade, el.btnModeRush, el.btnModePractice].forEach((btn) => {
       if (!btn) return;
       btn.addEventListener("click", () => {
         AUDIO.unlock();
         if (AUDIO.playCursor) AUDIO.playCursor();
-        selectedGameMode = btn.dataset.mode === "boss_rush" ? "boss_rush" : "arcade";
+        selectedGameMode = btn.dataset.mode || "arcade";
         try {
           localStorage.setItem(MODE_KEY, selectedGameMode);
         } catch (_) {}
         updateGameModeUi();
       });
+    });
+    el.btnPracStage?.addEventListener("click", () => {
+      AUDIO.unlock();
+      if (AUDIO.playCursor) AUDIO.playCursor();
+      practiceStageIdx = (practiceStageIdx + 1) % GAME_DATA.STAGES.length;
+      updatePracticeUi();
+    });
+    el.btnPracPower?.addEventListener("click", () => {
+      AUDIO.unlock();
+      if (AUDIO.playCursor) AUDIO.playCursor();
+      practicePower = (practicePower % CFG.maxPowerLevel) + 1;
+      updatePracticeUi();
     });
     [el.btnDiffNormal, el.btnDiffAce].forEach((btn) => {
       if (!btn) return;
@@ -1348,6 +1657,7 @@
     });
     el.btnToggleCrt?.addEventListener("click", toggleCrt);
     el.btnToggleAutoBomb?.addEventListener("click", toggleAutoBomb);
+    el.btnToggleRadio?.addEventListener("click", toggleRadio);
     el.btnResume?.addEventListener("click", () => togglePause());
     el.btnRestartPause?.addEventListener("click", () => startNewGame(0, 0, null, false));
     el.btnToTitlePause?.addEventListener("click", () => {
@@ -1359,8 +1669,13 @@
     // 스테이지 클리어 버튼
     el.btnNextLoop?.addEventListener("click", () => {
       if (!state) return startNewGame(0, 0, null, false);
+      if (state.gameMode === "practice") {
+        startNewGame(practiceStageIdx, 0, null, false);
+        return;
+      }
       const carry = {
         gameMode: state.gameMode,
+        skinId: state.skinId,
         autoBombEnabled: state.autoBombEnabled,
         lives: state.player.lives,
         bombs: state.player.bombs,
@@ -1375,6 +1690,10 @@
         maxMedalChain: state.maxMedalChain,
         grazeCount: state.grazeCount || 0,
         rushTotalTime: state.rushTotalTime || 0,
+        totalHyperUsed: state.totalHyperUsed || 0,
+        maxHyperKills: state.maxHyperKills || 0,
+        partsDestroyed: state.partsDestroyed || 0,
+        bossKilledCount: state.bossKilledCount || 0,
       };
       const hasNextStage = state.stageIndex + 1 < GAME_DATA.STAGES.length;
       if (hasNextStage) {
@@ -1439,12 +1758,33 @@
           propPhase: timeSec * 42,
           timeSec,
           boost: 1.25,
+          skinId: selectedSkinId,
         });
       }
     } else if (mode === "PLAYING" && state) {
       const input = pollInput();
       COMBAT.update(state, dt, input);
+      checkAchievements(state, false);
       syncHud();
+
+      // v2.0 실시간 무전 통신 큐 처리
+      if (radioEnabled && state.radioQueue && state.radioQueue.length > 0 && radioTimer <= 0) {
+        const msg = state.radioQueue.shift();
+        if (el.radioBanner && el.radioSender && el.radioText) {
+          el.radioSender.textContent = msg.sender || "HQ COMMAND";
+          el.radioText.textContent = msg.text || "";
+          el.radioBanner.classList.toggle("enemy", msg.side === "enemy");
+          el.radioBanner.classList.remove("hidden");
+          radioTimer = 2.9;
+          if (AUDIO.playRadioBeep) AUDIO.playRadioBeep();
+        }
+      }
+      if (radioTimer > 0) {
+        radioTimer -= dt;
+        if (radioTimer <= 0 && el.radioBanner) {
+          el.radioBanner.classList.add("hidden");
+        }
+      }
 
       if (state.result === "clear") {
         setMode("CLEAR");
@@ -1478,6 +1818,21 @@
       }
     }
 
+    // v2.0 훈장 해금 토스트 큐 처리 (모든 화면 공용)
+    if (toastTimer > 0) {
+      toastTimer -= dt;
+      if (toastTimer <= 0 && el.medalToast) {
+        el.medalToast.classList.add("hidden");
+      }
+    } else if (toastQueue.length > 0 && el.medalToast) {
+      const nextMedal = toastQueue.shift();
+      if (el.medalToastIcon) el.medalToastIcon.textContent = nextMedal.icon || "🏆";
+      if (el.medalToastTitle) el.medalToastTitle.textContent = nextMedal.title;
+      el.medalToast.classList.remove("hidden");
+      toastTimer = 3.0;
+      if (AUDIO.playMedalUnlock) AUDIO.playMedalUnlock();
+    }
+
     const freezeDt = mode === "PAUSED" || mode === "CONTINUE" || mode === "NAME_ENTRY" ? 0 : dt;
     RENDERER.renderGame(state, titleScrollY, freezeDt, timeSec);
     requestAnimationFrame(tick);
@@ -1489,7 +1844,9 @@
     RENDERER.init(canvas);
     applyCrtSetting();
     applyAutoBombUi();
+    applyRadioUi();
     updateAudioUi();
+    updateSkinUi();
     syncCreditsUi();
     bindEvents();
     setMode("ATTRACT");

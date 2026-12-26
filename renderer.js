@@ -144,9 +144,217 @@ const RENDERER = (() => {
       drawDesertCanyon(scrollY, stageDef, timeSec);
     } else if (kind === "sunset") {
       drawSunsetSky(scrollY, stageDef, timeSec);
+    } else if (kind === "arctic") {
+      drawArcticNight(scrollY, stageDef, timeSec);
+    } else if (kind === "orbital") {
+      drawOrbitalEclipse(scrollY, stageDef, timeSec);
     } else {
       drawSeaAndIslands(scrollY, stageDef, timeSec);
     }
+  }
+
+  function drawArcticNight(scrollY, stageDef, timeSec) {
+    // 1) 깊은 극야 빙해 그라데이션
+    const seaGrad = ctx.createLinearGradient(0, 0, 0, CFG.height);
+    seaGrad.addColorStop(0, "#030b17");
+    seaGrad.addColorStop(0.55, "#07182b");
+    seaGrad.addColorStop(1, "#0b223d");
+    ctx.fillStyle = seaGrad;
+    ctx.fillRect(0, 0, CFG.width, CFG.height);
+
+    // 2) 상단 오로라 커튼 웨이브
+    ctx.save();
+    for (let i = 0; i < 3; i++) {
+      const yBase = 48 + i * 38;
+      const g = ctx.createLinearGradient(0, yBase - 24, CFG.width, yBase + 40);
+      g.addColorStop(0, "rgba(34, 211, 238, 0)");
+      g.addColorStop(0.35, i % 2 === 0 ? "rgba(34, 211, 238, 0.14)" : "rgba(168, 85, 247, 0.13)");
+      g.addColorStop(0.7, "rgba(52, 211, 153, 0.11)");
+      g.addColorStop(1, "rgba(34, 211, 238, 0)");
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.moveTo(0, yBase);
+      for (let x = 0; x <= CFG.width; x += 24) {
+        const wy = yBase + Math.sin(x * 0.018 + timeSec * (0.9 + i * 0.3) + i) * 16;
+        ctx.lineTo(x, wy);
+      }
+      ctx.lineTo(CFG.width, yBase + 48);
+      ctx.lineTo(0, yBase + 48);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+
+    // 3) 차가운 파도 결 & 빙산(유빙)
+    const waveOff = (scrollY * 0.9) % 44;
+    ctx.strokeStyle = "rgba(186, 230, 253, 0.08)";
+    ctx.lineWidth = 1.2;
+    for (let y = -44; y < CFG.height + 44; y += 44) {
+      const yy = y + waveOff;
+      ctx.beginPath();
+      ctx.moveTo(0, yy);
+      for (let x = 0; x <= CFG.width; x += 36) {
+        ctx.lineTo(x, yy + Math.sin(x * 0.05 + timeSec * 1.8) * 3);
+      }
+      ctx.stroke();
+    }
+
+    const icebergs = (stageDef && stageDef.icebergs) || [];
+    const loopLen = 3400;
+    for (let i = 0; i < icebergs.length; i++) {
+      const ib = icebergs[i];
+      const cy = ((scrollY - ib.triggerY) % loopLen + loopLen) % loopLen - 140;
+      if (cy < -140 || cy > CFG.height + 140) continue;
+      ctx.save();
+      ctx.translate(ib.x, cy);
+      // 수면 아래 얼음 그림자
+      ctx.fillStyle = "rgba(56, 189, 248, 0.18)";
+      ctx.beginPath();
+      ctx.ellipse(0, 4, ib.rx * 1.12, ib.ry * 1.08, 0.15, 0, TWO_PI);
+      ctx.fill();
+      // 각진 빙산 본체
+      ctx.fillStyle = "#cbd5e1";
+      ctx.strokeStyle = "#38bdf8";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(0, -ib.ry * 0.85);
+      ctx.lineTo(ib.rx * 0.82, -ib.ry * 0.2);
+      ctx.lineTo(ib.rx * 0.65, ib.ry * 0.72);
+      ctx.lineTo(-ib.rx * 0.25, ib.ry * 0.85);
+      ctx.lineTo(-ib.rx * 0.85, ib.ry * 0.15);
+      ctx.lineTo(-ib.rx * 0.52, -ib.ry * 0.62);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      // 설면 하이라이트
+      ctx.fillStyle = "#f1f5f9";
+      ctx.beginPath();
+      ctx.moveTo(0, -ib.ry * 0.72);
+      ctx.lineTo(ib.rx * 0.42, -ib.ry * 0.1);
+      ctx.lineTo(-ib.rx * 0.1, ib.ry * 0.35);
+      ctx.lineTo(-ib.rx * 0.45, -ib.ry * 0.35);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // 4) 야간 해전 스포트라이트 탐조등 2줄기
+    ctx.save();
+    for (let s = 0; s < 2; s++) {
+      const originX = s === 0 ? 42 : CFG.width - 42;
+      const sweep = Math.sin(timeSec * (0.7 + s * 0.25) + s * 2.1) * 90;
+      const beamGrad = ctx.createLinearGradient(originX, CFG.height, originX + sweep, 80);
+      beamGrad.addColorStop(0, "rgba(224, 242, 254, 0.12)");
+      beamGrad.addColorStop(1, "rgba(224, 242, 254, 0)");
+      ctx.fillStyle = beamGrad;
+      ctx.beginPath();
+      ctx.moveTo(originX - 8, CFG.height);
+      ctx.lineTo(originX + 8, CFG.height);
+      ctx.lineTo(originX + sweep + 54, 40);
+      ctx.lineTo(originX + sweep - 54, 40);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  function drawOrbitalEclipse(scrollY, stageDef, timeSec) {
+    // 1) 성층권 ~ 우주 경계 그라데이션
+    const skyGrad = ctx.createLinearGradient(0, 0, 0, CFG.height);
+    skyGrad.addColorStop(0, "#02040a");
+    skyGrad.addColorStop(0.55, "#0b132b");
+    skyGrad.addColorStop(0.84, "#172554");
+    skyGrad.addColorStop(1, "#1e3a8a");
+    ctx.fillStyle = skyGrad;
+    ctx.fillRect(0, 0, CFG.width, CFG.height);
+
+    // 2) 다층 고속 별빛 스크롤
+    for (let i = 0; i < 65; i++) {
+      const sx = (i * 73 + 19) % CFG.width;
+      const layer = (i % 3) + 1;
+      const sy = ((i * 131 + scrollY * (0.35 * layer)) % (CFG.height + 20)) - 10;
+      const tw = 0.45 + 0.55 * Math.sin(timeSec * 3.5 + i);
+      ctx.fillStyle = layer === 3 ? `rgba(196, 181, 253, ${tw.toFixed(2)})` : `rgba(248, 250, 252, ${(tw * 0.85).toFixed(2)})`;
+      ctx.fillRect(sx, sy, layer === 3 ? 2 : 1.3, layer === 3 ? 2 : 1.3);
+    }
+
+    // 3) 하단 푸른 지구 곡선 지평선 & 대기광
+    ctx.save();
+    const earthGrad = ctx.createRadialGradient(CFG.width * 0.5, CFG.height + 340, 290, CFG.width * 0.5, CFG.height + 340, 460);
+    earthGrad.addColorStop(0, "#1e3a8a");
+    earthGrad.addColorStop(0.75, "#2563eb");
+    earthGrad.addColorStop(0.92, "#38bdf8");
+    earthGrad.addColorStop(1, "rgba(56, 189, 248, 0)");
+    ctx.fillStyle = earthGrad;
+    ctx.beginPath();
+    ctx.arc(CFG.width * 0.5, CFG.height + 340, 460, Math.PI * 1.15, Math.PI * 1.85);
+    ctx.lineTo(CFG.width, CFG.height);
+    ctx.lineTo(0, CFG.height);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+
+    // 4) 원경 궤도 구조물(거대 프레임 트러스) 실루엣
+    const trussStep = 140;
+    const trussOff = (scrollY * 0.55) % trussStep;
+    ctx.save();
+    ctx.strokeStyle = "rgba(148, 163, 184, 0.12)";
+    ctx.lineWidth = 2;
+    for (let y = -trussStep; y < CFG.height + trussStep; y += trussStep) {
+      const yy = y + trussOff;
+      ctx.strokeRect(18, yy, 34, 90);
+      ctx.strokeRect(CFG.width - 52, yy + 35, 34, 90);
+    }
+    ctx.restore();
+  }
+
+  function drawWeatherOverlay(themeKind, timeSec) {
+    ctx.save();
+    if (themeKind === "arctic") {
+      // 대각선 눈보라 파티클
+      ctx.fillStyle = "rgba(224, 242, 254, 0.65)";
+      for (let i = 0; i < 34; i++) {
+        const x = ((i * 53 - timeSec * (65 + (i % 4) * 18)) % CFG.width + CFG.width) % CFG.width;
+        const y = ((i * 97 + timeSec * (115 + (i % 3) * 28)) % CFG.height);
+        const r = 1.1 + (i % 3) * 0.55;
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, TWO_PI);
+        ctx.fill();
+      }
+    } else if (themeKind === "desert") {
+      // 미세한 사막 모래바람 줄기
+      ctx.strokeStyle = "rgba(253, 224, 71, 0.12)";
+      ctx.lineWidth = 1.2;
+      for (let i = 0; i < 12; i++) {
+        const x = ((i * 89 + timeSec * 160) % (CFG.width + 80)) - 40;
+        const y = (i * 61 + timeSec * 55) % CFG.height;
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(x + 36, y + 12);
+        ctx.stroke();
+      }
+    } else if (themeKind === "sunset") {
+      // 석양 대각선 갓레이(빛줄기)
+      const g = ctx.createLinearGradient(0, 0, CFG.width, CFG.height * 0.7);
+      g.addColorStop(0, "rgba(251, 146, 60, 0.08)");
+      g.addColorStop(0.5, "rgba(253, 224, 71, 0.03)");
+      g.addColorStop(1, "rgba(251, 146, 60, 0)");
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, CFG.width, CFG.height);
+    } else if (themeKind === "orbital") {
+      // 성층권 고속 플라즈마 유성 줄기
+      ctx.strokeStyle = "rgba(192, 132, 252, 0.24)";
+      ctx.lineWidth = 1.3;
+      for (let i = 0; i < 8; i++) {
+        const x = (i * 59 + 25) % CFG.width;
+        const y = (i * 113 + timeSec * 290) % (CFG.height + 60) - 30;
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(x, y - 24);
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
   }
 
   function drawDesertCanyon(scrollY, stageDef, timeSec) {
@@ -748,11 +956,18 @@ const RENDERER = (() => {
       shadow = false,
       boost = 1,
       scale = 1,
+      skinId = "default",
     } = opts;
+
+    const skinDef =
+      !shadow && skinId && skinId !== "default" && GAME_DATA.SHIP_SKINS
+        ? GAME_DATA.SHIP_SKINS.find((sk) => sk.id === skinId)
+        : null;
 
     const extImg = getExternalImage(shipId);
     if (!shadow && extImg) {
       c.save();
+      if (skinDef && skinDef.filter && skinDef.filter !== "none") c.filter = skinDef.filter;
       c.translate(x, y);
       c.rotate(bank * 0.14);
       c.scale((1 - Math.abs(bank) * 0.2) * scale, scale);
@@ -762,6 +977,9 @@ const RENDERER = (() => {
     }
 
     c.save();
+    if (skinDef && skinDef.filter && skinDef.filter !== "none") {
+      c.filter = skinDef.filter;
+    }
     c.translate(x, y);
     const bankScaleX = 1 - Math.abs(bank) * 0.22;
     c.rotate(bank * 0.14);
@@ -1267,9 +1485,178 @@ const RENDERER = (() => {
       drawArmoredVanguardMidBoss(ctx, flash, timeSec);
     } else if (id === "crimson_ace") {
       drawCrimsonAceMidBoss(ctx, flash, timeSec);
+    } else if (id === "ice_corvette") {
+      drawIceCorvette(ctx, flash, timeSec);
+    } else if (id === "night_bomber") {
+      drawNightBomber(ctx, flash, timeSec);
+    } else if (id === "sea_mine") {
+      drawSeaMineProp(ctx, flash, timeSec);
+    } else if (id === "frost_cruiser") {
+      drawFrostCruiserMidBoss(ctx, flash, timeSec);
+    } else if (id === "orbital_drone") {
+      drawOrbitalDrone(ctx, flash, timeSec);
+    } else if (id === "heavy_gunship") {
+      drawHeavyGunship(ctx, flash, timeSec);
+    } else if (id === "eclipse_guard") {
+      drawEclipseGuardMidBoss(ctx, flash, timeSec);
     }
 
     ctx.restore();
+  }
+
+  function drawIceCorvette(c, flash, timeSec) {
+    c.fillStyle = flash ? "#ffffff" : "#475569";
+    c.strokeStyle = "#0f172a";
+    c.lineWidth = 1.4;
+    c.beginPath();
+    c.moveTo(0, 20);
+    c.lineTo(10, 6);
+    c.lineTo(9, -17);
+    c.lineTo(-9, -17);
+    c.lineTo(-10, 6);
+    c.closePath();
+    c.fill();
+    c.stroke();
+    c.fillStyle = flash ? "#e0f2fe" : "#94a3b8";
+    c.fillRect(-5, -10, 10, 18);
+    c.fillStyle = "#38bdf8";
+    c.beginPath();
+    c.arc(0, 2, 3.2 + Math.sin(timeSec * 8) * 0.4, 0, TWO_PI);
+    c.fill();
+  }
+
+  function drawNightBomber(c, flash, timeSec) {
+    c.fillStyle = flash ? "#ffffff" : "#1e1b4b";
+    c.strokeStyle = "#6366f1";
+    c.lineWidth = 1.4;
+    c.beginPath();
+    c.moveTo(0, 18);
+    c.lineTo(24, -4);
+    c.lineTo(18, -14);
+    c.lineTo(0, -6);
+    c.lineTo(-18, -14);
+    c.lineTo(-24, -4);
+    c.closePath();
+    c.fill();
+    c.stroke();
+    c.fillStyle = "#818cf8";
+    c.beginPath();
+    c.arc(0, 4, 4.2 + Math.sin(timeSec * 10) * 0.5, 0, TWO_PI);
+    c.fill();
+  }
+
+  function drawSeaMineProp(c, flash, timeSec) {
+    c.fillStyle = flash ? "#ffffff" : "#334155";
+    c.strokeStyle = "#0f172a";
+    c.lineWidth = 1.4;
+    for (let i = 0; i < 8; i++) {
+      const a = (i * Math.PI) / 4;
+      c.beginPath();
+      c.moveTo(Math.cos(a) * 6, Math.sin(a) * 6);
+      c.lineTo(Math.cos(a) * 13, Math.sin(a) * 13);
+      c.stroke();
+    }
+    c.beginPath();
+    c.arc(0, 0, 9, 0, TWO_PI);
+    c.fill();
+    c.stroke();
+    const blink = Math.sin(timeSec * 9) > 0;
+    c.fillStyle = blink ? "#ef4444" : "#7f1d1d";
+    c.beginPath();
+    c.arc(0, 0, 3.2, 0, TWO_PI);
+    c.fill();
+  }
+
+  function drawFrostCruiserMidBoss(c, flash, timeSec) {
+    c.fillStyle = flash ? "#ffffff" : "#334155";
+    c.strokeStyle = "#38bdf8";
+    c.lineWidth = 1.8;
+    c.beginPath();
+    c.moveTo(0, 34);
+    c.lineTo(22, 10);
+    c.lineTo(24, -24);
+    c.lineTo(-24, -24);
+    c.lineTo(-22, 10);
+    c.closePath();
+    c.fill();
+    c.stroke();
+    c.fillStyle = flash ? "#e0f2fe" : "#64748b";
+    c.fillRect(-14, -18, 28, 34);
+    c.fillStyle = "#38bdf8";
+    c.beginPath();
+    c.arc(0, 2, 7.5 + Math.sin(timeSec * 9) * 1, 0, TWO_PI);
+    c.fill();
+    c.fillStyle = "#ffffff";
+    c.beginPath();
+    c.arc(0, 2, 3.4, 0, TWO_PI);
+    c.fill();
+  }
+
+  function drawOrbitalDrone(c, flash, timeSec) {
+    c.fillStyle = flash ? "#ffffff" : "#312e81";
+    c.strokeStyle = "#c084fc";
+    c.lineWidth = 1.4;
+    c.beginPath();
+    c.moveTo(0, 14);
+    c.lineTo(13, 0);
+    c.lineTo(7, -12);
+    c.lineTo(-7, -12);
+    c.lineTo(-13, 0);
+    c.closePath();
+    c.fill();
+    c.stroke();
+    c.fillStyle = "#e879f9";
+    c.beginPath();
+    c.arc(0, 1, 3.5 + Math.sin(timeSec * 14) * 0.6, 0, TWO_PI);
+    c.fill();
+  }
+
+  function drawHeavyGunship(c, flash, timeSec) {
+    c.fillStyle = flash ? "#ffffff" : "#1e293b";
+    c.strokeStyle = "#f43f5e";
+    c.lineWidth = 1.6;
+    c.beginPath();
+    c.moveTo(0, 22);
+    c.lineTo(26, 4);
+    c.lineTo(22, -18);
+    c.lineTo(10, -22);
+    c.lineTo(-10, -22);
+    c.lineTo(-22, -18);
+    c.lineTo(-26, 4);
+    c.closePath();
+    c.fill();
+    c.stroke();
+    c.fillStyle = "#fb7185";
+    c.fillRect(-16, -8, 6, 18);
+    c.fillRect(10, -8, 6, 18);
+    c.fillStyle = "#fde047";
+    c.beginPath();
+    c.arc(0, 4, 5 + Math.sin(timeSec * 10) * 0.7, 0, TWO_PI);
+    c.fill();
+  }
+
+  function drawEclipseGuardMidBoss(c, flash, timeSec) {
+    c.fillStyle = flash ? "#ffffff" : "#1e1b4b";
+    c.strokeStyle = "#c084fc";
+    c.lineWidth = 1.8;
+    c.beginPath();
+    c.moveTo(0, 28);
+    c.lineTo(30, -4);
+    c.lineTo(22, -24);
+    c.lineTo(0, -14);
+    c.lineTo(-22, -24);
+    c.lineTo(-30, -4);
+    c.closePath();
+    c.fill();
+    c.stroke();
+    c.fillStyle = "#38bdf8";
+    c.beginPath();
+    c.arc(0, 2, 8 + Math.sin(timeSec * 12) * 1.1, 0, TWO_PI);
+    c.fill();
+    c.fillStyle = "#ffffff";
+    c.beginPath();
+    c.arc(0, 2, 3.8, 0, TWO_PI);
+    c.fill();
   }
 
   function drawMidBossHpBar(e) {
@@ -2048,10 +2435,199 @@ const RENDERER = (() => {
       drawArmoredTrainBoss(boss, timeSec, player);
     } else if (boss.def.id === "sky_citadel") {
       drawSkyCitadelBoss(boss, timeSec, player);
+    } else if (boss.def.id === "leviathan_sub") {
+      drawLeviathanSubBoss(boss, timeSec, player);
+    } else if (boss.def.id === "eclipse_emperor") {
+      drawEclipseEmperorBoss(boss, timeSec, player);
     } else {
       drawDreadnoughtBoss(boss, timeSec, player);
     }
     drawBossCannons(boss, timeSec);
+  }
+
+  // Stage 4 보스: 초대형 쇄빙 잠수항모 (LEVIATHAN SUB)
+  function drawLeviathanSubBoss(boss, timeSec, player) {
+    const flash = boss.hitFlash > 0;
+    ctx.save();
+    ctx.translate(boss.x, boss.y);
+    if (boss.submerged) {
+      ctx.globalAlpha = 0.34;
+      // 잠수 중 수면 파문 링
+      ctx.strokeStyle = "rgba(186, 230, 253, 0.7)";
+      ctx.lineWidth = 2;
+      const r = 46 + ((timeSec * 45) % 40);
+      ctx.beginPath();
+      ctx.ellipse(0, 0, r * 1.8, r * 0.7, 0, 0, TWO_PI);
+      ctx.stroke();
+    } else {
+      drawShipWake(-78, 36, 28, 56, timeSec, 0.45);
+      drawShipWake(78, 36, 28, 56, timeSec, 0.45);
+    }
+
+    // 잠수함 쌍동선 외곽 장갑
+    const hullGrad = ctx.createLinearGradient(-130, 0, 130, 0);
+    hullGrad.addColorStop(0, flash ? "#ffffff" : "#1e293b");
+    hullGrad.addColorStop(0.5, flash ? "#e0f2fe" : "#334155");
+    hullGrad.addColorStop(1, flash ? "#ffffff" : "#1e293b");
+    ctx.fillStyle = hullGrad;
+    ctx.strokeStyle = "#38bdf8";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(0, 56);
+    ctx.lineTo(126, 22);
+    ctx.lineTo(132, -32);
+    ctx.lineTo(90, -52);
+    ctx.lineTo(-90, -52);
+    ctx.lineTo(-132, -32);
+    ctx.lineTo(-126, 22);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // 중앙 갑판 개방 (2페이즈)
+    const open = boss.phase >= 2 ? boss.phase2Anim : 0;
+    ctx.fillStyle = "#0f172a";
+    ctx.fillRect(-38, -24, 76, 54);
+    if (open > 0.05) {
+      const pulse = 0.8 + Math.sin(timeSec * 14) * 0.2;
+      const cg = ctx.createRadialGradient(0, 4, 4, 0, 4, 30 * open);
+      cg.addColorStop(0, "#ffffff");
+      cg.addColorStop(0.45, "#38bdf8");
+      cg.addColorStop(1, "rgba(56, 189, 248, 0)");
+      ctx.fillStyle = cg;
+      ctx.beginPath();
+      ctx.arc(0, 4, 30 * open * pulse, 0, TWO_PI);
+      ctx.fill();
+    }
+    // 좌우 슬라이딩 갑판 도어
+    const slide = open * 28;
+    ctx.fillStyle = "#475569";
+    ctx.fillRect(-38 - slide, -24, 38, 54);
+    ctx.fillRect(slide, -24, 38, 54);
+
+    // 좌우 미사일 사일로 부위
+    boss.parts.forEach((pt) => {
+      const ox = pt.def.offsetX;
+      const oy = pt.def.offsetY;
+      if (pt.alive) {
+        const aim = player ? Math.atan2(player.y - (boss.y + oy), player.x - (boss.x + ox)) : Math.PI * 0.5;
+        drawBossTurret(ctx, ox, oy, aim, pt.hitFlash > 0);
+      } else {
+        ctx.fillStyle = "#0f172a";
+        ctx.beginPath();
+        ctx.arc(ox, oy, 15, 0, TWO_PI);
+        ctx.fill();
+      }
+    });
+
+    ctx.restore();
+  }
+
+  // Stage 5 최종 진보스: 3페이즈 변신 궤도 요새 (ECLIPSE EMPEROR)
+  function drawEclipseEmperorBoss(boss, timeSec, player) {
+    const flash = boss.hitFlash > 0;
+    const p2 = boss.phase >= 2 ? boss.phase2Anim : 0;
+    const p3 = boss.phase >= 3 ? boss.phase3Anim : 0;
+
+    ctx.save();
+    ctx.translate(boss.x, boss.y);
+
+    // Phase 3 최종 이클립스 에너지 헤일로 & 광익
+    if (p3 > 0.05) {
+      ctx.save();
+      ctx.rotate(timeSec * 1.4);
+      ctx.strokeStyle = `rgba(244, 63, 94, ${(0.55 * p3).toFixed(2)})`;
+      ctx.lineWidth = 3;
+      ctx.setLineDash([12, 8]);
+      ctx.beginPath();
+      ctx.arc(0, 0, 96 * p3, 0, TWO_PI);
+      ctx.stroke();
+      ctx.restore();
+
+      // 에너지 광익 2쌍
+      [-1, 1].forEach((dir) => {
+        const wg = ctx.createLinearGradient(0, 0, dir * 145, -35);
+        wg.addColorStop(0, "rgba(253, 224, 71, 0.7)");
+        wg.addColorStop(0.5, "rgba(192, 132, 252, 0.45)");
+        wg.addColorStop(1, "rgba(244, 63, 94, 0)");
+        ctx.fillStyle = wg;
+        ctx.beginPath();
+        ctx.moveTo(dir * 26, -8);
+        ctx.lineTo(dir * (128 * p3 + 20), -46);
+        ctx.lineTo(dir * (112 * p3 + 16), 24);
+        ctx.closePath();
+        ctx.fill();
+      });
+    }
+
+    // Phase 1 요새 날개 (Phase 2 변신 시 뒤로 접히며 메카닉 어깨 장갑으로 변형)
+    const wingSpread = 1 - p2 * 0.35;
+    ctx.fillStyle = flash ? "#ffffff" : "#1e1b4b";
+    ctx.strokeStyle = p3 > 0.1 ? "#f43f5e" : "#c084fc";
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.moveTo(0, 56 - p2 * 10);
+    ctx.lineTo(136 * wingSpread, 12 + p2 * 22);
+    ctx.lineTo(118 * wingSpread, -46);
+    ctx.lineTo(36, -34 - p2 * 14);
+    ctx.lineTo(-36, -34 - p2 * 14);
+    ctx.lineTo(-118 * wingSpread, -46);
+    ctx.lineTo(-136 * wingSpread, 12 + p2 * 22);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Phase 2/3 인간형 메카닉 코어 & 양팔 캐논 전개
+    if (p2 > 0.05) {
+      const armOut = 48 + p2 * 26;
+      ctx.fillStyle = flash ? "#ffffff" : "#312e81";
+      ctx.strokeStyle = "#fde047";
+      ctx.lineWidth = 1.8;
+      // 좌/우 메카닉 암
+      ctx.fillRect(-armOut - 14, -10, 20, 52 * p2);
+      ctx.strokeRect(-armOut - 14, -10, 20, 52 * p2);
+      ctx.fillRect(armOut - 6, -10, 20, 52 * p2);
+      ctx.strokeRect(armOut - 6, -10, 20, 52 * p2);
+      // 중앙 메카닉 흉부 장갑
+      ctx.beginPath();
+      ctx.moveTo(0, 44);
+      ctx.lineTo(32, 8);
+      ctx.lineTo(26, -34);
+      ctx.lineTo(-26, -34);
+      ctx.lineTo(-32, 8);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    // 중앙 리액터 코어
+    const coreR = (14 + p2 * 8 + p3 * 6) * (0.9 + Math.sin(timeSec * 16) * 0.12);
+    const cg = ctx.createRadialGradient(0, 2, 2, 0, 2, coreR * 1.6);
+    cg.addColorStop(0, "#ffffff");
+    cg.addColorStop(0.4, p3 > 0.1 ? "#f43f5e" : "#c084fc");
+    cg.addColorStop(0.8, p3 > 0.1 ? "#fde047" : "#38bdf8");
+    cg.addColorStop(1, "rgba(192, 132, 252, 0)");
+    ctx.fillStyle = cg;
+    ctx.beginPath();
+    ctx.arc(0, 2, coreR * 1.6, 0, TWO_PI);
+    ctx.fill();
+
+    // 1페이즈 좌우 궤도 주포
+    boss.parts.forEach((pt) => {
+      const ox = pt.def.offsetX;
+      const oy = pt.def.offsetY;
+      if (pt.alive) {
+        const aim = player ? Math.atan2(player.y - (boss.y + oy), player.x - (boss.x + ox)) : Math.PI * 0.5;
+        drawBossTurret(ctx, ox, oy, aim, pt.hitFlash > 0);
+      } else if (boss.phase === 1) {
+        ctx.fillStyle = "#0f172a";
+        ctx.beginPath();
+        ctx.arc(ox, oy, 16, 0, TWO_PI);
+        ctx.fill();
+      }
+    });
+
+    ctx.restore();
   }
 
   function drawBossCannons(boss, timeSec) {
@@ -3252,6 +3828,7 @@ const RENDERER = (() => {
       timeSec: opts.timeSec !== undefined ? opts.timeSec : 0.2,
       boost: opts.boost || 1.15,
       scale: opts.scale || 1.05,
+      skinId: opts.skinId || "default",
     });
   }
 
@@ -3368,11 +3945,11 @@ const RENDERER = (() => {
     for (let i = 0; i < state.enemies.length; i++) {
       const e = state.enemies[i];
       if (e.layer !== "ground") continue;
-      if (e.id === "gunboat") {
+      if (e.id === "gunboat" || e.id === "ice_corvette") {
         drawShipWake(e.x, e.y - 16, 10, 26, timeSec, 0.42);
       } else if (e.id === "destroyer") {
         drawShipWake(e.x, e.y - 24, 16, 40, timeSec, 0.48);
-      } else if (e.id === "sub_carrier") {
+      } else if (e.id === "sub_carrier" || e.id === "frost_cruiser") {
         drawShipWake(e.x, e.y - 26, 22, 46, timeSec, 0.55);
       }
       drawEnemy(e, timeSec, state.player, false);
@@ -3386,19 +3963,20 @@ const RENDERER = (() => {
       drawHorizontalSteelBridge(state.bridgeY);
     }
 
-    // 4) 보스 경고 실루엣 & 보스 (바다/철도 보스는 지상 레이어, 석양 전익기는 공중 레이어)
+    // 4) 보스 경고 실루엣 & 보스 (바다/철도/빙해 보스는 지상 레이어, 석양/성층권 보스는 공중 레이어)
+    const isAirBossStage = themeKind === "sunset" || themeKind === "orbital";
     if (state.bossWarningTimer > 0) {
       drawBossWarningSilhouette(state, timeSec);
     }
-    if (state.boss && themeKind !== "sunset") {
+    if (state.boss && !isAirBossStage) {
       drawBoss(state.boss, timeSec, state.player);
     }
 
     // 5) 하층 구름 레이어 (해상/사막 위, 공중 아래)
     updateAndDrawLowerClouds(dt);
 
-    // Stage 3 공중 요새 보스는 하층 구름 위에 렌더링
-    if (state.boss && themeKind === "sunset") {
+    // 공중/궤도 요새 보스는 하층 구름 위에 렌더링
+    if (state.boss && isAirBossStage) {
       drawBoss(state.boss, timeSec, state.player);
     }
 
@@ -3516,14 +4094,49 @@ const RENDERER = (() => {
       const blinkHide = p.invuln > 0 && !(state.intro && state.intro.active) && Math.floor(p.invuln * 18) % 2 === 0;
       const lvl = p.shipDef.levels[Math.min(p.power - 1, p.shipDef.levels.length - 1)];
 
-      if (lvl.wingmen >= 2) {
+      // v2.0 하이퍼 오버드라이브 잔상(애프터이미지) & 황금 에너지 오라
+      if (p.afterimages && p.afterimages.length > 0) {
+        for (let i = 0; i < p.afterimages.length; i++) {
+          const ai = p.afterimages[i];
+          ctx.save();
+          ctx.globalAlpha = Math.max(0, (1 - ai.age / ai.life) * 0.36);
+          drawPlayerAircraft(ctx, p.shipDef.id, ai.x, ai.y, {
+            bank: ai.bank,
+            propPhase: p.propPhase,
+            timeSec,
+            boost: 1.5,
+            skinId: "royal_gold",
+          });
+          ctx.restore();
+        }
+      }
+      if (p.hyperTimer > 0) {
+        ctx.save();
+        const auraR = 26 + Math.sin(timeSec * 22) * 3;
+        const ag = ctx.createRadialGradient(p.x, p.y, 4, p.x, p.y, auraR);
+        ag.addColorStop(0, "rgba(254, 240, 138, 0.45)");
+        ag.addColorStop(0.6, "rgba(56, 189, 248, 0.25)");
+        ag.addColorStop(1, "rgba(254, 240, 138, 0)");
+        ctx.fillStyle = ag;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, auraR, 0, TWO_PI);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      if (lvl.wingmen >= 2 || p.hyperTimer > 0) {
         p.wingmen.forEach((w) => {
           drawWingman(w.x + 10, w.y + 14, p.propPhase, true);
           if (!blinkHide) drawWingman(w.x, w.y, p.propPhase, false);
         });
       }
 
-      const introBoost = state.intro && state.intro.active && state.intro.timer > state.intro.duration - 1.1 ? 2.1 : 1;
+      const introBoost =
+        state.intro && state.intro.active && state.intro.timer > state.intro.duration - 1.1
+          ? 2.1
+          : p.hyperTimer > 0
+          ? 1.75
+          : 1;
 
       drawPlayerAircraft(ctx, p.shipDef.id, p.x + 14, p.y + 18, {
         bank: p.bank,
@@ -3537,6 +4150,7 @@ const RENDERER = (() => {
           propPhase: p.propPhase,
           timeSec,
           boost: introBoost,
+          skinId: p.skinId || "default",
         });
       }
 
@@ -3578,8 +4192,19 @@ const RENDERER = (() => {
     drawExplosions(state.explosions);
     drawParticles(state.particles);
 
-    // 13) 상층 반투명 구름 (고도감)
+    // 13) 상층 반투명 구름 & 스테이지별 기상 효과 (눈보라/모래바람/갓레이/유성)
     updateAndDrawUpperClouds(dt);
+    drawWeatherOverlay(themeKind, timeSec);
+
+    // v2.0 하이퍼 오버드라이브 화면 외곽 골드 프레임 펄스
+    if (p.alive && p.hyperTimer > 0) {
+      ctx.save();
+      const hpulse = 0.35 + 0.35 * Math.sin(timeSec * 16);
+      ctx.strokeStyle = `rgba(250, 204, 21, ${hpulse.toFixed(2)})`;
+      ctx.lineWidth = 6;
+      ctx.strokeRect(3, 3, CFG.width - 6, CFG.height - 6);
+      ctx.restore();
+    }
 
     // 14) 적 탄환 (시인성 최우선: 구름 위 최상단 레이어)
     drawEnemyBullets(state.enemyBullets, timeSec);
