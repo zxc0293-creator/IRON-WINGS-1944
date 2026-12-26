@@ -62,14 +62,29 @@ body {
   box-shadow: 0 0 0 1px rgba(212, 163, 72, 0.25), 0 18px 50px rgba(0, 0, 0, 0.72);
 }
 
-/* 도트 픽셀 선명하게 유지 */
+/* HiDPI 선명 렌더링 (32비트 아케이드) */
 #game-canvas {
   display: block;
   width: 100%;
   height: 100%;
-  image-rendering: pixelated;
-  image-rendering: crisp-edges;
   touch-action: none;
+}
+
+/* 은은한 아케이드 CRT 스캔라인 옵션 */
+.crt-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  pointer-events: none;
+  background:
+    repeating-linear-gradient(
+      0deg,
+      rgba(0, 0, 0, 0) 0px,
+      rgba(0, 0, 0, 0) 2px,
+      rgba(0, 0, 0, 0.16) 2px,
+      rgba(0, 0, 0, 0.16) 3px
+    ),
+    radial-gradient(circle at center, rgba(0, 0, 0, 0) 64%, rgba(0, 0, 0, 0.32) 100%);
 }
 
 /* ==================== 상단 HUD ==================== */
@@ -93,26 +108,33 @@ body {
 
 .hud-label {
   font-size: 9px;
-  font-weight: 700;
-  letter-spacing: 0.12em;
+  font-weight: 900;
+  letter-spacing: 0.16em;
   color: var(--accent-gold);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
 }
 
 .hud-value {
-  font-family: "Courier New", ui-monospace, monospace;
-  font-size: 20px;
+  font-family: "Impact", "Arial Black", "Courier New", ui-monospace, monospace;
+  font-size: 22px;
   font-weight: 900;
-  line-height: 1.05;
-  color: #ffffff;
-  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.85);
+  letter-spacing: 0.05em;
+  line-height: 1.02;
+  background: linear-gradient(180deg, #ffffff 0%, #e2e8f0 52%, #94a3b8 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 2px 0 rgba(2, 6, 23, 0.95));
 }
 
 .hud-sub {
   margin-top: 2px;
   font-family: "Courier New", ui-monospace, monospace;
   font-size: 10px;
-  font-weight: 700;
-  color: var(--text-sub);
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: #cbd5e1;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
 }
 
 .hud-center {
@@ -123,14 +145,29 @@ body {
 }
 
 .stage-badge {
-  padding: 3px 9px;
-  border: 1px solid rgba(245, 185, 66, 0.55);
-  background: rgba(15, 23, 42, 0.72);
+  padding: 3px 10px;
+  border: 1px solid rgba(245, 185, 66, 0.7);
+  background: linear-gradient(180deg, rgba(30, 41, 59, 0.85) 0%, rgba(15, 23, 42, 0.9) 100%);
+  font-family: "Courier New", ui-monospace, monospace;
   font-size: 10px;
-  font-weight: 800;
-  letter-spacing: 0.1em;
-  color: var(--accent-gold);
+  font-weight: 900;
+  letter-spacing: 0.12em;
+  color: #fde68a;
   border-radius: 3px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.15), 0 2px 4px rgba(0, 0, 0, 0.55);
+}
+
+.chain-badge {
+  padding: 2px 9px;
+  background: linear-gradient(90deg, #f97316 0%, #facc15 100%);
+  color: #181003;
+  font-family: "Impact", "Arial Black", sans-serif;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  border-radius: 3px;
+  border: 1px solid #fef9c3;
+  box-shadow: 0 0 12px rgba(250, 204, 21, 0.75);
+  animation: medalPop 0.25s ease-out;
 }
 
 .medal-badge {
@@ -499,10 +536,8 @@ body {
 }
 
 .ship-preview {
-  width: 44px;
-  height: 44px;
-  image-rendering: pixelated;
-  image-rendering: crisp-edges;
+  width: 48px;
+  height: 48px;
 }
 
 .ship-name {
@@ -695,6 +730,36 @@ body {
   display: flex;
   flex-direction: column;
   gap: 8px;
+}
+
+.option-toggles {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+
+.toggle-pill {
+  padding: 7px 4px;
+  border-radius: 6px;
+  border: 1px solid var(--border-subtle);
+  background: rgba(15, 23, 42, 0.75);
+  color: var(--text-sub);
+  font-family: "Courier New", ui-monospace, monospace;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  transition: border-color 0.12s ease, background 0.12s ease, color 0.12s ease;
+}
+
+.toggle-pill.on {
+  border-color: var(--accent-gold);
+  background: rgba(245, 185, 66, 0.18);
+  color: #fef08a;
+}
+
+.toggle-pill:active {
+  transform: scale(0.95);
 }
 
 /* ==================== 공통 버튼 ==================== */

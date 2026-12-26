@@ -7,13 +7,16 @@
     content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
   />
   <title>IRON WINGS 1944</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%230d2238'/><path d='M16 3l3 10 10 4v3l-10-1v6l4 3v2l-7-2-7 2v-2l4-3v-6L3 20v-3l10-4z' fill='%23f5b942'/></svg>" />
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
   <main id="game-shell">
     <div id="game-wrap">
-      <!-- 9:16 논리 해상도 (360 x 640) -->
+      <!-- 9:16 논리 해상도 (360 x 640, HiDPI 스케일링) -->
       <canvas id="game-canvas" width="360" height="640"></canvas>
+      <!-- 선택적 아케이드 CRT 스캔라인 오버레이 -->
+      <div id="crt-overlay" class="crt-overlay hidden" aria-hidden="true"></div>
 
       <!-- 상단 HUD -->
       <header id="hud" class="hud hidden">
@@ -25,6 +28,7 @@
 
         <div class="hud-center">
           <div id="hud-stage" class="stage-badge">STAGE 1</div>
+          <div id="hud-chain" class="chain-badge hidden">CHAIN x2</div>
           <div id="hud-medal" class="medal-badge hidden">MEDAL +2000</div>
         </div>
 
@@ -116,6 +120,11 @@
         <div class="modal-card">
           <h2 class="modal-title">PAUSED</h2>
           <div id="pause-stats" class="modal-stats"></div>
+          <div class="option-toggles">
+            <button id="btn-toggle-bgm" class="toggle-pill on" type="button">BGM ON</button>
+            <button id="btn-toggle-sfx" class="toggle-pill on" type="button">SFX ON</button>
+            <button id="btn-toggle-crt" class="toggle-pill" type="button">CRT OFF</button>
+          </div>
           <div class="modal-actions">
             <button id="btn-resume" class="primary-btn" type="button">계속하기</button>
             <button id="btn-restart-pause" class="secondary-btn" type="button">다시 시작</button>
@@ -156,6 +165,7 @@
   <script src="data.js"></script>
   <script src="audio.js"></script>
   <script src="combat.js"></script>
+  <script src="renderer.js"></script>
   <script src="engine.js"></script>
 </body>
 </html>
