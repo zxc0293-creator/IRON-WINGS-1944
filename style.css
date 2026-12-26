@@ -1,0 +1,770 @@
+/* style.css - IRON WINGS 1944 (9:16 아케이드 밀리터리 UI) */
+:root {
+  --bg-outer: #070b11;
+  --bg-panel: rgba(14, 21, 30, 0.88);
+  --bg-card: rgba(20, 30, 42, 0.92);
+  --border-subtle: rgba(148, 163, 184, 0.28);
+  --border-brass: #d4a348;
+  --text-main: #f1f5f9;
+  --text-sub: #94a3b8;
+  --accent-gold: #f5b942;
+  --accent-amber: #f97316;
+  --accent-charge: #38bdf8;
+  --accent-danger: #ef4444;
+  --accent-olive: #65a30d;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+html,
+body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: radial-gradient(circle at center, #131d2b 0%, var(--bg-outer) 72%);
+  color: var(--text-main);
+  font-family: "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, -apple-system, sans-serif;
+  touch-action: none;
+  overscroll-behavior: none;
+}
+
+.hidden {
+  display: none !important;
+}
+
+/* 전체 화면 중앙 정렬 컨테이너 */
+#game-shell {
+  width: 100vw;
+  height: 100dvh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px)
+    env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+}
+
+/* 9:16 고정 비율 게임 프레임 */
+#game-wrap {
+  position: relative;
+  width: min(100vw, calc(100dvh * 9 / 16));
+  height: min(100dvh, calc(100vw * 16 / 9));
+  max-width: 540px;
+  max-height: 960px;
+  background: #0d2238;
+  overflow: hidden;
+  box-shadow: 0 0 0 1px rgba(212, 163, 72, 0.25), 0 18px 50px rgba(0, 0, 0, 0.72);
+}
+
+/* 도트 픽셀 선명하게 유지 */
+#game-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+  touch-action: none;
+}
+
+/* ==================== 상단 HUD ==================== */
+.hud {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 10;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  padding: 10px 10px 6px;
+  background: linear-gradient(180deg, rgba(6, 12, 20, 0.78) 0%, rgba(6, 12, 20, 0) 100%);
+  pointer-events: none;
+}
+
+.hud-left {
+  min-width: 112px;
+}
+
+.hud-label {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: var(--accent-gold);
+}
+
+.hud-value {
+  font-family: "Courier New", ui-monospace, monospace;
+  font-size: 20px;
+  font-weight: 900;
+  line-height: 1.05;
+  color: #ffffff;
+  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.85);
+}
+
+.hud-sub {
+  margin-top: 2px;
+  font-family: "Courier New", ui-monospace, monospace;
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--text-sub);
+}
+
+.hud-center {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.stage-badge {
+  padding: 3px 9px;
+  border: 1px solid rgba(245, 185, 66, 0.55);
+  background: rgba(15, 23, 42, 0.72);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  color: var(--accent-gold);
+  border-radius: 3px;
+}
+
+.medal-badge {
+  padding: 2px 8px;
+  background: rgba(245, 185, 66, 0.92);
+  color: #1e1404;
+  font-size: 10px;
+  font-weight: 900;
+  border-radius: 999px;
+  box-shadow: 0 0 10px rgba(245, 185, 66, 0.7);
+  animation: medalPop 0.35s ease-out;
+}
+
+.hud-right {
+  display: flex;
+  gap: 6px;
+  pointer-events: auto;
+}
+
+.icon-btn {
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+  background: rgba(15, 23, 42, 0.75);
+  color: var(--text-main);
+  font-size: 13px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.icon-btn:active {
+  transform: scale(0.93);
+  border-color: var(--accent-gold);
+}
+
+/* ==================== 보스 체력바 & 경고 ==================== */
+.boss-bar-wrap {
+  position: absolute;
+  top: 56px;
+  left: 14px;
+  right: 14px;
+  z-index: 11;
+  pointer-events: none;
+}
+
+.boss-bar-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 4px;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9);
+}
+
+#boss-name {
+  color: #fecaca;
+}
+
+#boss-phase {
+  color: var(--accent-gold);
+}
+
+.boss-bar-track {
+  width: 100%;
+  height: 9px;
+  background: rgba(15, 23, 42, 0.85);
+  border: 1px solid rgba(239, 68, 68, 0.7);
+  border-radius: 2px;
+  overflow: hidden;
+}
+
+.boss-bar-fill {
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(90deg, #dc2626 0%, #f97316 55%, #facc15 100%);
+  transition: width 0.08s linear;
+}
+
+.boss-warning {
+  position: absolute;
+  top: 34%;
+  left: 0;
+  right: 0;
+  z-index: 15;
+  padding: 14px 10px;
+  text-align: center;
+  background: rgba(127, 29, 29, 0.82);
+  border-top: 2px solid var(--accent-danger);
+  border-bottom: 2px solid var(--accent-danger);
+  pointer-events: none;
+  animation: warningPulse 0.45s ease-in-out infinite alternate;
+}
+
+.warning-title {
+  font-size: 28px;
+  font-weight: 900;
+  letter-spacing: 0.24em;
+  color: #fef08a;
+  text-shadow: 0 0 12px rgba(239, 68, 68, 0.9);
+}
+
+.warning-sub {
+  margin-top: 4px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: #fecaca;
+}
+
+/* ==================== 하단 HUD & 특수기 버튼 ==================== */
+.hud-bottom {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 10;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px 10px;
+  background: linear-gradient(0deg, rgba(6, 12, 20, 0.86) 0%, rgba(6, 12, 20, 0) 100%);
+  pointer-events: none;
+}
+
+.status-panel {
+  flex: 1;
+  max-width: 58%;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.status-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 800;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9);
+}
+
+.status-tag {
+  font-size: 9px;
+  letter-spacing: 0.08em;
+  color: var(--text-sub);
+}
+
+.status-icons {
+  font-size: 13px;
+  letter-spacing: 2px;
+  color: var(--accent-gold);
+}
+
+.status-num {
+  font-family: "Courier New", ui-monospace, monospace;
+  font-size: 12px;
+  color: #ffffff;
+  margin-right: 4px;
+}
+
+.charge-wrap {
+  margin-top: 2px;
+}
+
+.charge-head {
+  display: flex;
+  justify-content: space-between;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #bae6fd;
+  margin-bottom: 3px;
+}
+
+.charge-track {
+  width: 100%;
+  height: 7px;
+  background: rgba(15, 23, 42, 0.88);
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  border-radius: 2px;
+  overflow: hidden;
+}
+
+.charge-fill {
+  width: 0%;
+  height: 100%;
+  background: linear-gradient(90deg, #0284c7, #38bdf8);
+  transition: width 0.08s linear;
+}
+
+.charge-fill.ready {
+  background: linear-gradient(90deg, #38bdf8, #fef08a);
+  box-shadow: 0 0 10px rgba(56, 189, 248, 0.9);
+}
+
+.action-buttons {
+  display: flex;
+  gap: 7px;
+  pointer-events: auto;
+}
+
+.action-btn {
+  width: 60px;
+  height: 50px;
+  border-radius: 8px;
+  border: 1.5px solid var(--border-subtle);
+  background: rgba(15, 23, 42, 0.82);
+  color: var(--text-main);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  cursor: pointer;
+  transition: transform 0.08s ease, border-color 0.15s ease, opacity 0.15s ease;
+}
+
+.action-btn:active:not(:disabled) {
+  transform: scale(0.92);
+}
+
+.action-btn:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+.btn-main {
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.05em;
+}
+
+.btn-key {
+  font-size: 8px;
+  font-weight: 700;
+  color: var(--text-sub);
+}
+
+.charge-btn:not(:disabled) {
+  border-color: var(--accent-charge);
+  background: rgba(14, 116, 144, 0.45);
+  color: #e0f2fe;
+  animation: chargeReady 1s ease-in-out infinite alternate;
+}
+
+.bomb-btn:not(:disabled) {
+  border-color: var(--accent-amber);
+  background: rgba(154, 52, 18, 0.48);
+  color: #ffedd5;
+}
+
+/* ==================== 오버레이 공통 ==================== */
+.overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 20px 16px;
+  background: linear-gradient(180deg, rgba(7, 13, 22, 0.92) 0%, rgba(11, 20, 34, 0.88) 100%);
+  backdrop-filter: blur(3px);
+}
+
+/* ==================== 타이틀 & 기체 선택 ==================== */
+.title-header {
+  text-align: center;
+  margin-top: 6px;
+}
+
+.title-kicker {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.22em;
+  color: var(--accent-gold);
+}
+
+.game-title {
+  margin-top: 4px;
+  font-size: 32px;
+  font-weight: 900;
+  line-height: 1.05;
+  letter-spacing: 0.04em;
+  color: #f8fafc;
+  text-shadow: 0 3px 0 #1e293b, 0 0 18px rgba(245, 185, 66, 0.28);
+}
+
+.game-title span {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 7px;
+  font-size: 20px;
+  vertical-align: middle;
+  background: var(--accent-gold);
+  color: #14181f;
+  border-radius: 3px;
+  text-shadow: none;
+}
+
+.title-best {
+  margin-top: 8px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--text-sub);
+}
+
+.title-best strong {
+  color: var(--accent-gold);
+  font-family: "Courier New", ui-monospace, monospace;
+}
+
+.select-section {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 10px;
+  margin: 10px 0;
+}
+
+.section-label {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+  color: var(--text-sub);
+  text-align: center;
+}
+
+/* 기체 3종 카드 그리드 */
+.ship-list {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.ship-card {
+  padding: 10px 6px 8px;
+  border: 1.5px solid var(--border-subtle);
+  border-radius: 8px;
+  background: var(--bg-card);
+  color: var(--text-main);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  transition: border-color 0.15s ease, transform 0.12s ease, background 0.15s ease;
+}
+
+.ship-card:active {
+  transform: scale(0.96);
+}
+
+.ship-card.selected {
+  border-color: var(--accent-gold);
+  background: rgba(45, 36, 18, 0.72);
+  box-shadow: 0 0 14px rgba(245, 185, 66, 0.25);
+}
+
+.ship-preview {
+  width: 44px;
+  height: 44px;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+.ship-name {
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+
+.ship-role {
+  font-size: 9px;
+  font-weight: 700;
+  color: var(--text-sub);
+}
+
+.ship-card.selected .ship-role {
+  color: var(--accent-gold);
+}
+
+/* 선택된 기체 상세 패널 */
+.ship-detail {
+  padding: 12px;
+  border: 1px solid var(--border-subtle);
+  border-left: 3px solid var(--accent-gold);
+  border-radius: 8px;
+  background: var(--bg-panel);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.detail-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+}
+
+.detail-title {
+  font-size: 14px;
+  font-weight: 900;
+  color: #ffffff;
+}
+
+.detail-tag {
+  font-size: 10px;
+  font-weight: 800;
+  color: var(--accent-gold);
+}
+
+.detail-desc {
+  font-size: 11px;
+  line-height: 1.45;
+  color: #cbd5e1;
+}
+
+.detail-weapons {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 4px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(148, 163, 184, 0.16);
+  font-size: 10.5px;
+  color: #e2e8f0;
+}
+
+.detail-weapons strong {
+  color: var(--accent-gold);
+  margin-right: 4px;
+}
+
+.detail-specs {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 2px;
+}
+
+.spec-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--text-sub);
+}
+
+.spec-label {
+  width: 44px;
+}
+
+.spec-bar {
+  flex: 1;
+  height: 6px;
+  background: rgba(15, 23, 42, 0.9);
+  border-radius: 2px;
+  overflow: hidden;
+}
+
+.spec-fill {
+  height: 100%;
+  background: linear-gradient(90deg, var(--accent-olive), var(--accent-gold));
+}
+
+.title-footer {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.controls-hint {
+  text-align: center;
+  font-size: 10.5px;
+  line-height: 1.5;
+  color: var(--text-sub);
+}
+
+/* ==================== 모달 (일시정지 / 클리어 / 게임오버) ==================== */
+#screen-pause,
+#screen-clear,
+#screen-gameover {
+  justify-content: center;
+  align-items: center;
+}
+
+.modal-card {
+  width: 100%;
+  max-width: 300px;
+  padding: 20px 18px;
+  border: 1.5px solid rgba(212, 163, 72, 0.5);
+  border-radius: 10px;
+  background: rgba(12, 19, 30, 0.96);
+  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.7);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  text-align: center;
+}
+
+.modal-kicker {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+  color: var(--accent-gold);
+}
+
+.modal-title {
+  font-size: 24px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  color: #ffffff;
+}
+
+.modal-title.danger {
+  color: #fca5a5;
+}
+
+.record-badge {
+  align-self: center;
+  padding: 3px 10px;
+  background: var(--accent-gold);
+  color: #1c1304;
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.1em;
+  border-radius: 999px;
+}
+
+.modal-stats {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  border-radius: 6px;
+}
+
+.stat-line {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--text-sub);
+}
+
+.stat-line strong {
+  font-family: "Courier New", ui-monospace, monospace;
+  color: #f8fafc;
+}
+
+.modal-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* ==================== 공통 버튼 ==================== */
+.primary-btn,
+.secondary-btn,
+.ghost-btn {
+  width: 100%;
+  padding: 12px 14px;
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  transition: transform 0.08s ease, filter 0.12s ease;
+}
+
+.primary-btn {
+  border: 1px solid #fde68a;
+  background: linear-gradient(180deg, #f59e0b 0%, #c2410c 100%);
+  color: #ffffff;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
+  box-shadow: 0 4px 14px rgba(245, 158, 11, 0.3);
+}
+
+.secondary-btn {
+  border: 1px solid var(--border-brass);
+  background: rgba(30, 41, 59, 0.9);
+  color: #fef3c7;
+}
+
+.ghost-btn {
+  border: 1px solid var(--border-subtle);
+  background: transparent;
+  color: var(--text-sub);
+}
+
+.primary-btn:active,
+.secondary-btn:active,
+.ghost-btn:active {
+  transform: scale(0.97);
+}
+
+/* ==================== 애니메이션 ==================== */
+@keyframes warningPulse {
+  from {
+    opacity: 0.72;
+    transform: scaleY(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: scaleY(1.02);
+  }
+}
+
+@keyframes chargeReady {
+  from {
+    box-shadow: 0 0 6px rgba(56, 189, 248, 0.4);
+  }
+  to {
+    box-shadow: 0 0 16px rgba(56, 189, 248, 0.95);
+  }
+}
+
+@keyframes medalPop {
+  0% {
+    opacity: 0;
+    transform: translateY(6px) scale(0.85);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
