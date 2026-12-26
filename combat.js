@@ -113,6 +113,7 @@ const COMBAT = (() => {
       bossDyingTimer: 0,
 
       score: carry ? carry.score : 0,
+      continues: carry ? (carry.continues || 0) : 0,
       kills: carry ? carry.kills : 0,
       medalsCollected: carry ? carry.medalsCollected : 0,
       maxMedals: carry ? carry.maxMedals : 0,
@@ -2002,8 +2003,45 @@ const COMBAT = (() => {
     }
   }
 
+  // 오락실 컨티뉴(이어하기): 현재 스테이지·진행도 유지, 제자리 부활 + 정통 1CC 구분 점수 리셋
+  function continueGame(state) {
+    if (!state) return false;
+    const cfg = GAME_DATA.CONFIG;
+    const p = state.player;
+
+    state.continues = (state.continues || 0) + 1;
+    state.score = state.continues; // 정통 오락실 규칙: 1의 자리로 이어하기 횟수 표기
+    state.result = null;
+    state.medalChain = 0;
+
+    p.alive = true;
+    p.lives = p.shipDef.stats.maxLives;
+    p.bombs = Math.max(p.bombs, p.shipDef.stats.startBombs);
+    p.invuln = 3.0;
+    p.x = cfg.width * 0.5;
+    p.y = cfg.height - 96;
+    p.bank = 0;
+    p.trails.left.length = 0;
+    p.trails.right.length = 0;
+
+    clearEnemyBullets(state, { x: cfg.width * 0.5, y: cfg.height * 0.5 }, 999);
+    addFlash(state, "#38bdf8", 0.55);
+    addShake(state, 5, 0.28);
+    spawnFloatingText(state, p.x, p.y - 28, "CONTINUE!", "#fde047");
+
+    if (AUDIO.playContinue) AUDIO.playContinue();
+    if (AUDIO.playBgm) {
+      const track = state.boss
+        ? state.stageDef.bossBgm || "boss"
+        : state.stageDef.bgm || "stage1";
+      AUDIO.playBgm(track);
+    }
+    return true;
+  }
+
   return {
     createState,
+    continueGame,
     update,
     triggerChargeShot,
     triggerBomb,

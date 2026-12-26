@@ -2941,20 +2941,66 @@ const RENDERER = (() => {
 
   // ==================== 10. 타이틀 기체 프리뷰 렌더링 ====================
 
-  function drawShipPreview(previewCanvas, shipId) {
+  function drawShipPreview(previewCanvas, shipId, opts = {}) {
     const pctx = previewCanvas.getContext("2d");
     const pdpr = Math.min(window.devicePixelRatio || 1, 2);
-    const cssSize = 48;
-    previewCanvas.width = cssSize * pdpr;
-    previewCanvas.height = cssSize * pdpr;
+    const cssSize = opts.size || 52;
+    if (previewCanvas.width !== cssSize * pdpr || previewCanvas.height !== cssSize * pdpr) {
+      previewCanvas.width = cssSize * pdpr;
+      previewCanvas.height = cssSize * pdpr;
+    }
     pctx.setTransform(pdpr, 0, 0, pdpr, 0, 0);
     pctx.clearRect(0, 0, cssSize, cssSize);
 
     drawPlayerAircraft(pctx, shipId, cssSize * 0.5, cssSize * 0.52, {
-      bank: 0,
-      propPhase: 0.7,
-      timeSec: 0.2,
-      scale: 0.98,
+      bank: opts.bank || 0,
+      propPhase: opts.propPhase !== undefined ? opts.propPhase : 0.7,
+      timeSec: opts.timeSec !== undefined ? opts.timeSec : 0.2,
+      boost: opts.boost || 1.15,
+      scale: opts.scale || 1.05,
+    });
+  }
+
+  // 어트랙트 타이틀 화면용 3기체 V자 편대 라이브 비행 데모
+  function drawAttractFormation(timeSec) {
+    const swayX = Math.sin(timeSec * 0.9) * 34;
+    const bank = Math.cos(timeSec * 0.9) * 0.55;
+    const baseY = 365 + Math.sin(timeSec * 1.4) * 14;
+
+    const formation = [
+      { id: "falcon", x: CFG.width * 0.5 + swayX, y: baseY - 26, scale: 1.02 },
+      { id: "spit", x: CFG.width * 0.5 - 64 + swayX * 0.92, y: baseY + 22, scale: 0.96 },
+      { id: "fortress", x: CFG.width * 0.5 + 64 + swayX * 0.92, y: baseY + 26, scale: 0.96 },
+    ];
+
+    // 그림자 레이어
+    formation.forEach((f) => {
+      drawPlayerAircraft(ctx, f.id, f.x + 16, f.y + 22, {
+        bank,
+        shadow: true,
+        scale: f.scale * 0.88,
+      });
+    });
+
+    // 아군 편대기 본체 + 은은한 예광탄 연출
+    formation.forEach((f, idx) => {
+      const pulse = (timeSec * 2.2 + idx * 0.35) % 1;
+      if (pulse < 0.28) {
+        const travel = pulse * 320;
+        ctx.save();
+        ctx.fillStyle = "rgba(254, 240, 138, 0.55)";
+        ctx.fillRect(f.x - 5, f.y - 26 - travel, 2.2, 14);
+        ctx.fillRect(f.x + 3, f.y - 26 - travel, 2.2, 14);
+        ctx.restore();
+      }
+
+      drawPlayerAircraft(ctx, f.id, f.x, f.y, {
+        bank,
+        propPhase: timeSec * 40 + idx * 1.3,
+        timeSec,
+        boost: 1.25,
+        scale: f.scale,
+      });
     });
   }
 
@@ -2981,6 +3027,7 @@ const RENDERER = (() => {
 
     if (!state) {
       updateAndDrawLowerClouds(dt);
+      drawAttractFormation(timeSec);
       updateAndDrawUpperClouds(dt);
       ctx.restore();
       return;

@@ -435,7 +435,27 @@ const AUDIO = (() => {
     ],
   };
 
+  // 격납고 / 기체 선택 전용 BGM (128 BPM, 경쾌한 90년대 아케이드 브리핑 테마, 32스텝 루프)
+  const SELECT_TRACK = {
+    bpm: 128,
+    steps: 32,
+    style: "stage1",
+    bass: [
+      45, 0, 57, 45, 45, 0, 57, 48, 43, 0, 55, 43, 43, 0, 55, 45,
+      41, 0, 53, 41, 41, 0, 53, 43, 40, 0, 52, 40, 43, 45, 47, 52,
+    ],
+    lead: [
+      69, 0, 72, 0, 76, 0, 72, 74, 71, 0, 67, 0, 71, 0, 74, 0,
+      69, 0, 65, 0, 69, 0, 72, 0, 71, 0, 74, 0, 76, 0, 0, 0,
+    ],
+    arp: [
+      57, 60, 64, 60, 57, 60, 64, 60, 55, 59, 62, 59, 55, 59, 62, 59,
+      53, 57, 60, 57, 53, 57, 60, 57, 52, 56, 59, 64, 59, 56, 52, 59,
+    ],
+  };
+
   const TRACKS = {
+    select: SELECT_TRACK,
     stage1: STAGE1_TRACK,
     stage2: STAGE2_TRACK,
     stage3: STAGE3_TRACK,
@@ -744,6 +764,53 @@ const AUDIO = (() => {
     });
   }
 
+  // 오락실 코인 투입음 (클래식 2음 B5 -> E6 차임)
+  function playCoin() {
+    if (!canPlaySfx("coin", 70)) return;
+    tone("square", 987.77, 987.77, 0.075, 0.24, 0.0);
+    tone("triangle", 1975.53, 1975.53, 0.07, 0.12, 0.0);
+    tone("square", 1318.51, 1318.51, 0.36, 0.24, 0.075);
+    tone("triangle", 2637.02, 2637.02, 0.32, 0.11, 0.075);
+  }
+
+  // 아케이드 커서 이동 틱음
+  function playCursor() {
+    if (!canPlaySfx("cursor", 35)) return;
+    tone("square", 740, 920, 0.045, 0.14, 0.0);
+  }
+
+  // 아케이드 출격/확정 팡파레 톤
+  function playConfirm() {
+    if (!canPlaySfx("confirm", 90)) return;
+    tone("square", 523.25, 523.25, 0.06, 0.18, 0.0);
+    tone("square", 659.25, 659.25, 0.06, 0.18, 0.055);
+    tone("square", 1046.5, 1046.5, 0.18, 0.22, 0.11);
+    tone("triangle", 523.25, 1046.5, 0.18, 0.14, 0.11);
+  }
+
+  // CONTINUE? 카운트다운 초당 경고음
+  function playTick() {
+    if (!canPlaySfx("tick", 120)) return;
+    tone("sawtooth", 330, 220, 0.11, 0.2, 0.0);
+    tone("square", 660, 440, 0.07, 0.12, 0.0);
+  }
+
+  // 스테이지 클리어 보너스 점수 정산 틱음
+  function playTally() {
+    if (!canPlaySfx("tally", 40)) return;
+    tone("square", 1180, 1480, 0.032, 0.11, 0.0);
+  }
+
+  // 이어하기(CONTINUE) 부활 상승 아르페지오
+  function playContinue() {
+    if (!canPlaySfx("continue", 200)) return;
+    const notes = [440, 554.37, 659.25, 880, 1108.73];
+    notes.forEach((f, idx) => {
+      tone("square", f, f * 1.01, 0.09, 0.2, idx * 0.055);
+      tone("triangle", f / 2, f / 2, 0.09, 0.14, idx * 0.055);
+    });
+  }
+
   return {
     unlock,
     isMuted,
@@ -757,6 +824,12 @@ const AUDIO = (() => {
     pauseBgm,
     resumeBgm,
     playUi,
+    playCoin,
+    playCursor,
+    playConfirm,
+    playTick,
+    playTally,
+    playContinue,
     playShoot,
     playHit,
     playExplosion,
