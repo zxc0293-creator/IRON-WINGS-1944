@@ -39,12 +39,14 @@ const COMBAT = (() => {
       hpMult: 1.0,
       bulletSpeedMult: 1.0,
       cooldownMult: 1.0,
+      extraBullets: 0,
       scoreMult: 1.0,
     };
     const loopScale = {
       hp: (1 + loop * cfg.loopScaling.hpPerLoop) * diffDef.hpMult,
       bulletSpeed: (1 + loop * cfg.loopScaling.bulletSpeedPerLoop) * diffDef.bulletSpeedMult,
-      cooldown: diffDef.cooldownMult,
+      cooldown: Math.max(0.62, diffDef.cooldownMult * (1 - loop * (cfg.loopScaling.cooldownPerLoop || 0.08))),
+      extraBullets: (diffDef.extraBullets || 0) + loop * (cfg.loopScaling.extraBulletsPerLoop || 2),
       score: (1 + loop * cfg.loopScaling.scorePerLoop) * diffDef.scoreMult,
     };
 
@@ -107,6 +109,8 @@ const COMBAT = (() => {
         skinId,
         x: startX,
         y: cfg.height + 46,
+        vx: 0,
+        vy: 0,
         bank: 0, // -1(좌) ~ 1(우) 기체 기울기 연출용
         focused: false,
         propPhase: 0,
@@ -120,6 +124,7 @@ const COMBAT = (() => {
           : shipDef.stats.startBombs,
         power: initPower,
         charge: carry ? carry.charge : 0,
+        chargeHitCd: 0,
         chargeReadyNotified: carry ? carry.charge >= cfg.chargeMax : false,
         hyperReadyNotified: carry ? carry.charge >= (cfg.hyperMax || 200) : false,
         hyperTimer: 0,
@@ -215,11 +220,16 @@ const COMBAT = (() => {
     }
   }
 
-  function addCharge(state, amount) {
+  function addCharge(state, amount, isHit = false) {
     const p = state.player;
     if (p.hyperTimer > 0) return; // 하이퍼 중에는 게이지 재충전 중지
-    const cMax = GAME_DATA.CONFIG.chargeMax || 100;
-    const hMax = GAME_DATA.CONFIG.hyperMax || 200;
+    const cfg = GAME_DATA.CONFIG;
+    if (isHit) {
+      if ((p.chargeHitCd || 0) > 0) return;
+      p.chargeHitCd = cfg.chargeHitCooldown || 0.075;
+    }
+    const cMax = cfg.chargeMax || 100;
+    const hMax = cfg.hyperMax || 200;
     if (p.charge >= hMax) return;
     p.charge = Math.min(hMax, p.charge + amount);
     if (p.charge >= cMax && !p.chargeReadyNotified) {
@@ -468,6 +478,7 @@ const COMBAT = (() => {
     const cfg = GAME_DATA.CONFIG;
     p.propPhase += dt * (p.hyperTimer > 0 ? 58 : 38);
     if (p.invuln > 0) p.invuln = Math.max(0, p.invuln - dt);
+    if (p.chargeHitCd > 0) p.chargeHitCd = Math.max(0, p.chargeHitCd - dt);
 
     // v2.0 하이퍼 오버드라이브 지속시간 및 잔상(애프터이미지) 업데이트
     if (p.hyperTimer > 0) {
@@ -519,8 +530,18 @@ const COMBAT = (() => {
         dy += input.dragDy * cfg.playerDragGain;
       }
 
+      const prevX = p.x;
+      const prevY = p.y;
       p.x = clamp(p.x + dx, 18, cfg.width - 18);
       p.y = clamp(p.y + dy, 38, cfg.height - 48);
+
+      // 약한 리드샷(예측 조준)용 플레이어 이동 속도 보간 추적
+      const invDt = dt > 0.001 ? 1 / dt : 60;
+      const rawVx = clamp((p.x - prevX) * invDt, -340, 340);
+      const rawVy = clamp((p.y - prevY) * invDt, -340, 340);
+      const velLerp = Math.min(1, dt * 10);
+      p.vx = (p.vx || 0) + (rawVx - (p.vx || 0)) * velLerp;
+      p.vy = (p.vy || 0) + (rawVy - (p.vy || 0)) * velLerp;
 
       // 좌우 이동량에 따른 뱅킹(기체 기울기) 부드럽게 보간
       const targetBank = clamp(dx / Math.max(0.001, speed * dt * 0.65), -1, 1);
@@ -1004,7 +1025,7 @@ const COMBAT = (() => {
       radius: def.radius,
       age: 0,
       hitFlash: 0,
-      fireTimer: def.attack ? (0.55 + Math.random() * 0.45) * state.loopScale.cooldown : 99,
+      fireTimer: def.attack ? (0.28 + Math.random() * 0.24) * state.loopScale.cooldown : 99,
       burstLeft: 0,
       burstTimer: 0,
       attackToggle: 0,
@@ -1207,12 +1228,54 @@ const COMBAT = (() => {
     state.enemyBullets.push({ x, y, vx, vy, radius, color, shape });
   }
 
+  // 직접 조준 + 약한 리드샷(최대 ±20도 제한으로 공정성 유지)
+  function getAimAngle(srcX, srcY, p, bulletSpeed, leadFactor = 0) {
+    const direct = Math.atan2(p.y - srcY, p.x - srcX);
+    if (!leadFactor || (!p.vx && !p.vy)) return direct;
+    const dist = Math.hypot(p.x - srcX, p.y - srcY);
+    const t = Math.min(0.45, dist / Math.max(120, bulletSpeed)) * leadFactor;
+    const predX = clamp(p.x + (p.vx || 0) * t, 18, GAME_DATA.CONFIG.width - 18);
+    const predY = clamp(p.y + (p.vy || 0) * t, 38, GAME_DATA.CONFIG.height - 48);
+    const leadAng = Math.atan2(predY - srcY, predX - srcX);
+    let diff = leadAng - direct;
+    while (diff > Math.PI) diff -= Math.PI * 2;
+    while (diff < -Math.PI) diff += Math.PI * 2;
+    const maxLead = 20 * DEG2RAD;
+    return direct + clamp(diff, -maxLead, maxLead);
+  }
+
+  // 짝수/홀수 교대 조준탄 및 ACE/2회차 추가 탄수 확장
+  function buildSpreadAngles(baseAngles, toggle, alternateEvenOdd, extraBullets = 0) {
+    if (!baseAngles || baseAngles.length === 0) return [0];
+    let arr = baseAngles.slice();
+    const step = arr.length >= 2 ? Math.abs(arr[1] - arr[0]) : 14;
+    if (alternateEvenOdd && toggle % 2 === 1) {
+      const half = step * 0.5;
+      const shifted = [];
+      for (let i = 0; i < arr.length; i++) {
+        shifted.push(arr[i] - half);
+      }
+      shifted.push(arr[arr.length - 1] + half);
+      arr = shifted;
+    }
+    const extraPairs = Math.floor(Math.max(0, extraBullets) / 2);
+    for (let k = 1; k <= extraPairs; k++) {
+      arr.unshift(arr[0] - step);
+      arr.push(arr[arr.length - 1] + step);
+    }
+    return arr;
+  }
+
   function fireEnemyAttack(state, e) {
     const atk = e.def.attack;
     if (!atk) return;
     const p = state.player;
     const spd = atk.speed * state.loopScale.bulletSpeed;
-    const aimAngle = Math.atan2(p.y - e.y, p.x - e.x);
+    const extra = state.loopScale.extraBullets || 0;
+    const toggle = e.attackToggle || 0;
+    e.attackToggle = toggle + 1;
+    const useLead = atk.lead && toggle % 2 === 1 ? atk.lead : 0;
+    const aimAngle = getAimAngle(e.x, e.y + 8, p, spd, useLead);
 
     if (atk.type === "aimed_single" || atk.type === "aimed_burst") {
       spawnEnemyBullet(
@@ -1226,39 +1289,48 @@ const COMBAT = (() => {
         "needle"
       );
     } else if (atk.type === "aimed_spread") {
-      atk.angles.forEach((deg) => {
+      const angs = buildSpreadAngles(atk.angles, toggle, atk.alternateEvenOdd, extra);
+      angs.forEach((deg) => {
         const a = aimAngle + deg * DEG2RAD;
         spawnEnemyBullet(state, e.x, e.y + 6, Math.cos(a) * spd, Math.sin(a) * spd, atk.radius, atk.color, "plasma");
       });
     } else if (atk.type === "fan_spread") {
-      atk.angles.forEach((deg) => {
+      const angs = buildSpreadAngles(atk.angles, toggle, atk.alternateEvenOdd, extra);
+      angs.forEach((deg) => {
         const a = Math.PI * 0.5 + deg * DEG2RAD;
         spawnEnemyBullet(state, e.x, e.y + 12, Math.cos(a) * spd, Math.sin(a) * spd, atk.radius, atk.color, "plasma");
       });
     } else if (atk.type === "straight_burst") {
       spawnEnemyBullet(state, e.x, e.y + 12, 0, spd, atk.radius, atk.color, "needle");
+      if (extra >= 2 && toggle % 2 === 1) {
+        [-10, 10].forEach((deg) => {
+          const a = Math.PI * 0.5 + deg * DEG2RAD;
+          spawnEnemyBullet(state, e.x, e.y + 12, Math.cos(a) * (spd * 0.92), Math.sin(a) * (spd * 0.92), atk.radius, atk.color, "needle");
+        });
+      }
     } else if (atk.type === "aimed_needle_spread") {
-      atk.angles.forEach((deg) => {
+      const angs = buildSpreadAngles(atk.angles, toggle, atk.alternateEvenOdd, extra);
+      angs.forEach((deg) => {
         const a = aimAngle + deg * DEG2RAD;
         spawnEnemyBullet(state, e.x, e.y + 8, Math.cos(a) * spd, Math.sin(a) * spd, atk.radius, atk.color, "needle");
       });
     } else if (atk.type === "ring_and_fan") {
-      e.attackToggle = (e.attackToggle || 0) + 1;
       if (e.attackToggle % 2 === 1) {
-        const count = atk.ringCount || 10;
+        const count = (atk.ringCount || 10) + extra;
         const offset = e.age * 0.8;
         for (let i = 0; i < count; i++) {
           const a = offset + (Math.PI * 2 * i) / count;
-          spawnEnemyBullet(state, e.x, e.y + 4, Math.cos(a) * (spd * 0.9), Math.sin(a) * (spd * 0.9), atk.radius, atk.color, "diamond");
+          spawnEnemyBullet(state, e.x, e.y + 4, Math.cos(a) * (spd * 0.92), Math.sin(a) * (spd * 0.92), atk.radius, atk.color, "diamond");
         }
       } else {
-        atk.angles.forEach((deg) => {
+        const angs = buildSpreadAngles(atk.angles, Math.floor(toggle / 2), atk.alternateEvenOdd, extra);
+        angs.forEach((deg) => {
           const a = Math.PI * 0.5 + deg * DEG2RAD;
           spawnEnemyBullet(state, e.x, e.y + 14, Math.cos(a) * spd, Math.sin(a) * spd, atk.radius, "#facc15", "plasma");
         });
       }
     } else if (atk.type === "ring_and_aim") {
-      const count = atk.ringCount || 8;
+      const count = (atk.ringCount || 8) + extra;
       const offset = e.age * 0.7;
       for (let i = 0; i < count; i++) {
         const a = offset + (Math.PI * 2 * i) / count;
@@ -1268,8 +1340,8 @@ const COMBAT = (() => {
         state,
         e.x,
         e.y,
-        Math.cos(aimAngle) * (spd * 1.18),
-        Math.sin(aimAngle) * (spd * 1.18),
+        Math.cos(aimAngle) * (spd * 1.2),
+        Math.sin(aimAngle) * (spd * 1.2),
         atk.radius + 1.2,
         "#facc15",
         "orb"
@@ -1280,7 +1352,7 @@ const COMBAT = (() => {
   function damageEnemy(state, e, index, dmg, giveCharge = true) {
     e.hp -= dmg;
     e.hitFlash = 0.08;
-    if (giveCharge) addCharge(state, GAME_DATA.CONFIG.chargePerHit);
+    if (giveCharge) addCharge(state, GAME_DATA.CONFIG.chargePerHit, true);
 
     if (e.hp <= 0) {
       killEnemy(state, e, index, giveCharge);
@@ -1505,7 +1577,7 @@ const COMBAT = (() => {
     const boss = state.boss;
     if (!boss || boss.state !== "fight" || boss.invuln > 0 || boss.submerged) return;
 
-    if (giveCharge) addCharge(state, GAME_DATA.CONFIG.chargePerHit * 0.8);
+    if (giveCharge) addCharge(state, GAME_DATA.CONFIG.chargePerHit * 0.8, true);
 
     // 1페이즈 부위 주포 피격 처리
     if (partIndex >= 0 && boss.parts[partIndex] && boss.parts[partIndex].alive) {
@@ -1682,23 +1754,26 @@ const COMBAT = (() => {
           pt.fireTimer += atk.cooldown * state.loopScale.cooldown;
           const aim = Math.atan2(p.y - (oy + 10), p.x - ox);
           const spd = atk.speed * state.loopScale.bulletSpeed;
+          const extra = state.loopScale.extraBullets || 0;
+          pt.attackToggle = (pt.attackToggle || 0) + 1;
           if (atk.type === "car_barrage" || atk.type === "engine_barrage") {
-            pt.attackToggle = (pt.attackToggle || 0) + 1;
             if (pt.attackToggle % 2 === 1) {
-              const count = atk.ringCount || 6;
+              const count = (atk.ringCount || 6) + extra;
               const baseAng = boss.spinAngle + (pt.def.offsetX < 0 ? 0 : 0.4);
               for (let k = 0; k < count; k++) {
                 const a = baseAng + (Math.PI * 2 * k) / count;
-                spawnEnemyBullet(state, ox, oy + 6, Math.cos(a) * (spd * 0.85), Math.sin(a) * (spd * 0.85), atk.radius, atk.color, "diamond");
+                spawnEnemyBullet(state, ox, oy + 6, Math.cos(a) * (spd * 0.88), Math.sin(a) * (spd * 0.88), atk.radius, atk.color, "diamond");
               }
             } else {
-              atk.angles.forEach((deg) => {
+              const angs = buildSpreadAngles(atk.angles, Math.floor(pt.attackToggle / 2), atk.alternateEvenOdd, extra);
+              angs.forEach((deg) => {
                 const a = aim + deg * DEG2RAD;
                 spawnEnemyBullet(state, ox, oy + 10, Math.cos(a) * spd, Math.sin(a) * spd, atk.radius, "#facc15", "plasma");
               });
             }
           } else {
-            atk.angles.forEach((deg) => {
+            const angs = buildSpreadAngles(atk.angles, pt.attackToggle, atk.alternateEvenOdd, extra);
+            angs.forEach((deg) => {
               const a = aim + deg * DEG2RAD;
               spawnEnemyBullet(state, ox, oy + 10, Math.cos(a) * spd, Math.sin(a) * spd, atk.radius, atk.color, "plasma");
             });
@@ -1780,38 +1855,49 @@ const COMBAT = (() => {
     const pat = active.def;
     const p = state.player;
     const spd = (pat.speed || 200) * state.loopScale.bulletSpeed;
+    const extra = state.loopScale.extraBullets || 0;
+    active.stepIdx = (active.stepIdx || 0) + 1;
+    const stepToggle = active.stepIdx - 1;
 
     if (pat.type === "twin_stream") {
       pat.offsetsX.forEach((ox) => {
         spawnEnemyBullet(state, boss.x + ox, boss.y + 34, 0, spd, pat.radius, pat.color, "needle");
       });
+      if (extra >= 2 && stepToggle % 2 === 1) {
+        const aim = getAimAngle(boss.x, boss.y + 26, p, spd * 0.95, 0.2);
+        spawnEnemyBullet(state, boss.x, boss.y + 26, Math.cos(aim) * (spd * 0.95), Math.sin(aim) * (spd * 0.95), pat.radius, "#facc15", "needle");
+      }
     } else if (pat.type === "wide_fan") {
-      pat.angles.forEach((deg) => {
+      const angs = buildSpreadAngles(pat.angles, stepToggle, pat.alternateEvenOdd, extra);
+      angs.forEach((deg) => {
         const a = Math.PI * 0.5 + deg * DEG2RAD;
         spawnEnemyBullet(state, boss.x, boss.y + 24, Math.cos(a) * spd, Math.sin(a) * spd, pat.radius + 0.8, pat.color, "orb");
       });
     } else if (pat.type === "spiral_burst") {
-      const count = pat.count || 12;
+      const count = (pat.count || 12) + extra;
       for (let i = 0; i < count; i++) {
         const a = boss.spinAngle + (Math.PI * 2 * i) / count;
         spawnEnemyBullet(state, boss.x, boss.y + 12, Math.cos(a) * spd, Math.sin(a) * spd, pat.radius, pat.color, "diamond");
       }
       boss.spinAngle += (pat.spinDeg || 14) * DEG2RAD;
     } else if (pat.type === "aimed_barrage" || pat.type === "ace_barrage") {
-      const aim = Math.atan2(p.y - (boss.y + 20), p.x - boss.x);
-      pat.angles.forEach((deg) => {
+      const useLead = pat.lead && stepToggle % 2 === 1 ? pat.lead : 0;
+      const aim = getAimAngle(boss.x, boss.y + 20, p, spd, useLead);
+      const angs = buildSpreadAngles(pat.angles, stepToggle, pat.alternateEvenOdd, extra);
+      angs.forEach((deg) => {
         const a = aim + deg * DEG2RAD;
         spawnEnemyBullet(state, boss.x, boss.y + 20, Math.cos(a) * spd, Math.sin(a) * spd, pat.radius, pat.color, "needle");
       });
     } else if (pat.type === "side_fans") {
+      const angs = buildSpreadAngles(pat.angles, stepToggle, pat.alternateEvenOdd, extra);
       pat.offsetsX.forEach((ox) => {
-        pat.angles.forEach((deg) => {
+        angs.forEach((deg) => {
           const a = Math.PI * 0.5 + deg * DEG2RAD;
           spawnEnemyBullet(state, boss.x + ox, boss.y + 20, Math.cos(a) * spd, Math.sin(a) * spd, pat.radius, pat.color, "plasma");
         });
       });
     } else if (pat.type === "cross_spiral") {
-      const count = pat.count || 10;
+      const count = (pat.count || 10) + extra;
       for (let i = 0; i < count; i++) {
         const a1 = boss.spinAngle + (Math.PI * 2 * i) / count;
         const a2 = -boss.spinAngle + (Math.PI * 2 * i) / count;
@@ -2132,8 +2218,8 @@ const COMBAT = (() => {
       spawnItem(state, "power", p.x, p.y - 10, true);
     }
 
-    // 억울한 연속 피격 방지를 위해 주변 적탄 소거
-    clearEnemyBullets(state, { x: p.x, y: p.y }, 115);
+    // 억울한 연속 피격 방지를 위해 기체 주변 85~95px 적탄만 소거
+    clearEnemyBullets(state, { x: p.x, y: p.y }, GAME_DATA.CONFIG.hitClearBulletRadius || 90);
 
     if (p.lives <= 0) {
       p.alive = false;
@@ -2220,7 +2306,7 @@ const COMBAT = (() => {
         addFloatingText(state, p.x, p.y - 20, `POWER LV.${p.power}!`, "#facc15");
       } else {
         addScore(state, cfg.powerOverflowScore);
-        addCharge(state, 18);
+        addCharge(state, 12);
         addFloatingText(state, p.x, p.y - 20, `MAX +${cfg.powerOverflowScore}`, "#fde047");
       }
     } else if (it.type === "bomb") {
@@ -2229,7 +2315,7 @@ const COMBAT = (() => {
       addFloatingText(state, p.x, p.y - 20, "BOMB +1!", "#38bdf8");
     } else if (it.type === "star") {
       addScore(state, cfg.cancelStarScore || 250);
-      addCharge(state, 0.7);
+      addCharge(state, 0.4);
       if (AUDIO.playStarPickup) AUDIO.playStarPickup();
     } else if (it.type === "medal") {
       const tier = getMedalTier(it.age);
@@ -2369,7 +2455,7 @@ const COMBAT = (() => {
         const medalBonus = state.stageMaxMedals * 1000 + chainBonus;
         const noMissBonus = state.stageHitsTaken === 0 ? 10000 : 0;
         const noBombBonus = state.stageBombsUsed === 0 ? 5000 : 0;
-        const speedKillBonus = state.bossFightTime > 0 && state.bossFightTime <= 35 ? 5000 : 0;
+        const speedKillBonus = state.bossFightTime > 0 && state.bossFightTime <= 45 ? 5000 : 0;
         const grazeBonus = state.stageGrazeCount * 100;
         const totalBonus =
           clearBonus +
