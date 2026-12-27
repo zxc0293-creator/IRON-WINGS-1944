@@ -55,11 +55,12 @@ const COMBAT = (() => {
     const isBossRush = gameMode === "boss_rush";
     const isPractice = gameMode === "practice";
     const skinId = options.skinId || (carry && carry.skinId) || "default";
+    const defaultPracticePower = stageDef.number >= 3 ? 3 : stageDef.number === 2 ? 2 : 1;
     const initPower =
       carry
         ? carry.power
-        : isPractice && options.startPower
-        ? clamp(options.startPower, 1, cfg.maxPowerLevel)
+        : isPractice
+        ? clamp(options.startPower || defaultPracticePower, 1, cfg.maxPowerLevel)
         : isBossRush
         ? 3
         : 1;
@@ -102,6 +103,13 @@ const COMBAT = (() => {
         startY: cfg.height + 46,
         targetY: startY,
       },
+      stageOutro: {
+        active: false,
+        timer: 0,
+        phase: 0,
+        startX: startX,
+        startY: startY,
+      },
       hitstop: 0,
 
       player: {
@@ -133,6 +141,9 @@ const COMBAT = (() => {
         invuln: 2.2,
         fireTimer: 0.1,
         wingTimer: 0.2,
+        wingShotCount: 0,
+        respawnState: "active", // "active" | "dead" | "entering"
+        respawnTimer: 0,
         wingmen: [
           { x: startX - shipDef.wingman.offsetX, y: cfg.height + 54 },
           { x: startX + shipDef.wingman.offsetX, y: cfg.height + 54 },
@@ -227,6 +238,7 @@ const COMBAT = (() => {
     if (isHit) {
       if ((p.chargeHitCd || 0) > 0) return;
       p.chargeHitCd = cfg.chargeHitCooldown || 0.075;
+      amount *= p.shipDef.chargeMult || 1.0;
     }
     const cMax = cfg.chargeMax || 100;
     const hMax = cfg.hyperMax || 200;
@@ -366,6 +378,71 @@ const COMBAT = (() => {
     }
   }
 
+  // 기체별 고유 피격 이펙트 (파티클 상한선 maxParticles=150 준수)
+  function spawnHitEffect(state, x, y, style, blastRadius = 0) {
+    if (style === "spit_bolt" || style === "spit_core_bolt" || style === "spit_wing") {
+      pushParticle(state, {
+        kind: "cross_flash",
+        x,
+        y,
+        vx: 0,
+        vy: 0,
+        size: style === "spit_core_bolt" ? 12 : 9,
+        color: "#38bdf8",
+        age: 0,
+        life: 0.13,
+      });
+      for (let i = 0; i < 2; i++) {
+        const ang = Math.random() * Math.PI * 2;
+        const spd = 95 + Math.random() * 110;
+        pushParticle(state, {
+          kind: "spark",
+          x,
+          y,
+          vx: Math.cos(ang) * spd,
+          vy: Math.sin(ang) * spd,
+          size: 1.8,
+          color: i === 0 ? "#ffffff" : "#7dd3fc",
+          age: 0,
+          life: 0.11,
+        });
+      }
+      return;
+    }
+    if (style === "fortress_rocket" || style === "fortress_incendiary") {
+      const ringR = blastRadius > 0 ? blastRadius : 16;
+      pushParticle(state, {
+        kind: "shock_ring",
+        x,
+        y,
+        vx: 0,
+        vy: 0,
+        size: ringR,
+        color: "#f97316",
+        age: 0,
+        life: 0.22,
+      });
+      spawnHitSparks(state, x, y, "#fb923c");
+      return;
+    }
+    if (style === "valkyrie_spear" || style === "valkyrie_crescent" || style === "valkyrie_ring") {
+      pushParticle(state, {
+        kind: "energy_ring",
+        x,
+        y,
+        vx: 0,
+        vy: 0,
+        size: style === "valkyrie_spear" ? 19 : 15,
+        color: style === "valkyrie_crescent" ? "#38bdf8" : "#c084fc",
+        age: 0,
+        life: 0.19,
+      });
+      return;
+    }
+    // falcon 기본: 날카로운 황금 불꽃 스파크
+    spawnHitSparks(state, x, y, "#facc15");
+  }
+
   function emitDamageSmoke(state, x, y, dt, rate = 18) {
     if (Math.random() < dt * rate) {
       pushParticle(state, {
@@ -438,7 +515,7 @@ const COMBAT = (() => {
 
   // ==================== 아이템 스폰 & 이동 ====================
 
-  function spawnItem(state, type, x, y, popUp = false) {
+  function spawnItem(state, type, x, y, popUp = false, extraOpts = null) {
     const cfg = GAME_DATA.CONFIG;
     const clampedX = clamp(x, 22, cfg.width - 22);
     const clampedY = clamp(y, 20, cfg.height - 40);
@@ -458,15 +535,68 @@ const COMBAT = (() => {
 
     // P / B 아이템: 화면 가장자리를 통통 튀며 떠다님
     const dirX = Math.random() < 0.5 ? -1 : 1;
-    state.items.push({
+    const item = {
       type,
       x: clampedX,
       y: clampedY,
-      vx: dirX * (68 + Math.random() * 24),
-      vy: popUp ? -115 : -55,
+      vx: extraOpts && extraOpts.vx !== undefined ? extraOpts.vx : dirX * (68 + Math.random() * 24),
+      vy: extraOpts && extraOpts.vy !== undefined ? extraOpts.vy : popUp ? -115 : -55,
       bounces: 0,
+      bounceLimit: extraOpts && extraOpts.bounceLimit ? extraOpts.bounceLimit : cfg.powerBounceLimit,
+      isRecovery: !!(extraOpts && extraOpts.isRecovery),
       age: 0,
-    });
+    };
+    state.items.push(item);
+  }
+
+  // 정통 오락실 피격 격추 시 P 아이템 산개 드롭 (구석 갇힘 방지 & 1.4초 재출격 공백 유예)
+  function spawnRecoveryPowerItems(state, x, y, count) {
+    if (count <= 0) return;
+    const cfg = GAME_DATA.CONFIG;
+    const bounceLimit = (cfg.powerBounceLimit || 5) + 3;
+    const nearLeft = x < 60;
+    const nearRight = x > cfg.width - 60;
+    const nearTop = y < 140;
+    const inwardDir = nearLeft ? 1 : nearRight ? -1 : x < cfg.width * 0.5 ? 1 : -1;
+
+    if (count === 1) {
+      spawnItem(state, "power", x, y - 6, true, {
+        vx: inwardDir * 74,
+        vy: nearTop ? 36 : -118,
+        isRecovery: true,
+        bounceLimit,
+      });
+      return;
+    }
+
+    // 2개 드롭: 구석이면 둘 다 중앙 방향으로 각도/속도 분리, 중앙부면 좌우 대칭 산개
+    if (nearLeft || nearRight) {
+      spawnItem(state, "power", x + inwardDir * 6, y - 8, true, {
+        vx: inwardDir * 64,
+        vy: nearTop ? 32 : -128,
+        isRecovery: true,
+        bounceLimit,
+      });
+      spawnItem(state, "power", x + inwardDir * 18, y - 4, true, {
+        vx: inwardDir * 108,
+        vy: nearTop ? 58 : -94,
+        isRecovery: true,
+        bounceLimit,
+      });
+    } else {
+      spawnItem(state, "power", x - 10, y - 8, true, {
+        vx: -78,
+        vy: nearTop ? 36 : -120,
+        isRecovery: true,
+        bounceLimit,
+      });
+      spawnItem(state, "power", x + 10, y - 8, true, {
+        vx: 78,
+        vy: nearTop ? 36 : -120,
+        isRecovery: true,
+        bounceLimit,
+      });
+    }
   }
 
   // ==================== 플레이어 조작 & 사격 ====================
@@ -479,6 +609,105 @@ const COMBAT = (() => {
     p.propPhase += dt * (p.hyperTimer > 0 ? 58 : 38);
     if (p.invuln > 0) p.invuln = Math.max(0, p.invuln - dt);
     if (p.chargeHitCd > 0) p.chargeHitCd = Math.max(0, p.chargeHitCd - dt);
+
+    // 1) 오락실 피격 격추 공백("dead", 0.75s): 기체 부재, 사격·이동·충돌·획득 비활성화
+    if (p.respawnState === "dead") {
+      p.respawnTimer -= dt;
+      if (p.respawnTimer <= 0) {
+        if (p.lives > 0) {
+          p.respawnState = "entering";
+          p.respawnTimer = 0.65;
+          p.x = cfg.width * 0.5;
+          p.y = cfg.height + 44;
+          p.vx = 0;
+          p.vy = 0;
+          p.bank = 0;
+          p.invuln = 2.65;
+          // 오락실 재보급 규칙: 폭탄이 기본 보유량(최소 2개)보다 적으면 2개까지 재보급
+          const minBombs = Math.min(p.shipDef.stats.startBombs || 2, 2);
+          if (p.bombs < minBombs) p.bombs = minBombs;
+          const wm = p.shipDef.wingman;
+          p.wingmen[0].x = p.x - wm.offsetX;
+          p.wingmen[0].y = p.y + wm.offsetY + 12;
+          p.wingmen[1].x = p.x + wm.offsetX;
+          p.wingmen[1].y = p.y + wm.offsetY + 12;
+          p.trails.left.length = 0;
+          p.trails.right.length = 0;
+          if (AUDIO.playRespawn) AUDIO.playRespawn();
+        } else {
+          p.alive = false;
+          state.result = "gameover";
+          if (AUDIO.stopBgm) AUDIO.stopBgm();
+          AUDIO.playGameOver();
+        }
+      }
+      return;
+    }
+
+    // 2) 새 기체 하단 출격 진입("entering", 0.65s): 무적, 조작/사격 잠금, 진입 경로 아이템 획득 가능
+    if (p.respawnState === "entering") {
+      p.respawnTimer -= dt;
+      const prog = clamp(1 - p.respawnTimer / 0.65, 0, 1);
+      const easeOut = 1 - Math.pow(1 - prog, 3);
+      const startY = cfg.height + 44;
+      const targetY = cfg.height - 115;
+      p.x = cfg.width * 0.5;
+      p.y = startY + (targetY - startY) * easeOut;
+      p.bank *= 0.85;
+      p.invuln = Math.max(p.invuln, 0.2);
+
+      // 양 날개 끝 비행운 및 윙맨 추종
+      const wingSpan = p.shipDef.id === "fortress" ? 21 : 18;
+      if (p.trails) {
+        for (let i = 0; i < p.trails.left.length; i++) p.trails.left[i].y += cfg.scrollSpeed * 2.4 * dt;
+        for (let i = 0; i < p.trails.right.length; i++) p.trails.right[i].y += cfg.scrollSpeed * 2.4 * dt;
+        p.trails.left.push({ x: p.x - wingSpan, y: p.y + 4 });
+        p.trails.right.push({ x: p.x + wingSpan, y: p.y + 4 });
+        if (p.trails.left.length > 10) p.trails.left.shift();
+        if (p.trails.right.length > 10) p.trails.right.shift();
+      }
+      const wm = p.shipDef.wingman;
+      p.wingmen[0].x += (p.x - wm.offsetX - p.wingmen[0].x) * Math.min(1, dt * 14);
+      p.wingmen[0].y += (p.y + wm.offsetY - p.wingmen[0].y) * Math.min(1, dt * 14);
+      p.wingmen[1].x += (p.x + wm.offsetX - p.wingmen[1].x) * Math.min(1, dt * 14);
+      p.wingmen[1].y += (p.y + wm.offsetY - p.wingmen[1].y) * Math.min(1, dt * 14);
+
+      if (p.respawnTimer <= 0) {
+        p.respawnState = "active";
+        p.respawnTimer = 0;
+        p.y = targetY;
+        p.invuln = cfg.invulnDuration || 2.0; // 진입 완료 직후 2.0초 추가 깜빡임 무적
+      }
+      return;
+    }
+
+    // 3) 스테이지 클리어 전진 가속 이탈 연출 (Phase 2: 0.65s ~ 1.85s)
+    if (state.stageOutro && state.stageOutro.active && state.stageOutro.phase === 2) {
+      const p2t = Math.max(0, state.stageOutro.timer - 0.65);
+      const targetX = cfg.width * 0.5;
+      const dx = (targetX - p.x) * Math.min(1, dt * 7.5);
+      p.x += dx;
+      const flySpeed = 220 + p2t * p2t * 1050;
+      p.y -= flySpeed * dt;
+      p.bank += (clamp(dx * 12, -0.7, 0.7) - p.bank) * Math.min(1, dt * 10);
+      p.focused = false;
+
+      const wingSpan = p.shipDef.id === "fortress" ? 21 : 18;
+      if (p.trails) {
+        for (let i = 0; i < p.trails.left.length; i++) p.trails.left[i].y += cfg.scrollSpeed * 3.2 * dt;
+        for (let i = 0; i < p.trails.right.length; i++) p.trails.right[i].y += cfg.scrollSpeed * 3.2 * dt;
+        p.trails.left.push({ x: p.x - wingSpan, y: p.y + 4 });
+        p.trails.right.push({ x: p.x + wingSpan, y: p.y + 4 });
+        if (p.trails.left.length > 14) p.trails.left.shift();
+        if (p.trails.right.length > 14) p.trails.right.shift();
+      }
+      const wm = p.shipDef.wingman;
+      p.wingmen[0].x += (p.x - wm.offsetX * 0.85 - p.wingmen[0].x) * Math.min(1, dt * 12);
+      p.wingmen[0].y += (p.y + wm.offsetY + 6 - p.wingmen[0].y) * Math.min(1, dt * 12);
+      p.wingmen[1].x += (p.x + wm.offsetX * 0.85 - p.wingmen[1].x) * Math.min(1, dt * 12);
+      p.wingmen[1].y += (p.y + wm.offsetY + 6 - p.wingmen[1].y) * Math.min(1, dt * 12);
+      return;
+    }
 
     // v2.0 하이퍼 오버드라이브 지속시간 및 잔상(애프터이미지) 업데이트
     if (p.hyperTimer > 0) {
@@ -615,17 +844,32 @@ const COMBAT = (() => {
       p.wingTimer -= dt;
       if (p.wingTimer <= 0) {
         p.wingTimer += wm.fireRate * (p.hyperTimer > 0 ? 0.68 : p.focused ? 0.85 : 1.0);
+        p.wingShotCount = (p.wingShotCount || 0) + 1;
+        const shipId = p.shipDef.id;
+        const isFalconMiniRocket = shipId === "falcon" && p.wingShotCount % 3 === 0;
+        const wingStyle = isFalconMiniRocket
+          ? "falcon_mini_rocket"
+          : p.shipDef.wingStyle || "falcon_wing";
+
         for (let i = 0; i < 2; i++) {
+          const wx = p.wingmen[i].x;
+          const wy = p.wingmen[i].y - 8;
           state.playerBullets.push({
             kind: "wing",
-            x: p.wingmen[i].x,
-            y: p.wingmen[i].y - 8,
+            style: wingStyle,
+            x: wx,
+            y: wy,
+            baseX: wx,
+            wavePhase: i * Math.PI,
+            waveAmp: shipId === "valkyrie" ? 7 : 0,
+            waveFreq: 16,
+            age: 0,
             vx: 0,
-            vy: -wm.speed,
+            vy: -(isFalconMiniRocket ? wm.speed * 0.92 : wm.speed),
             dmg: p.hyperTimer > 0 ? Math.round(wm.dmg * 1.35) : wm.dmg,
-            radius: p.hyperTimer > 0 ? 4 : 3,
+            radius: isFalconMiniRocket ? 4.5 : p.hyperTimer > 0 ? 4 : 3,
             color: p.hyperTimer > 0 ? "#fde047" : p.shipDef.accent,
-            blastRadius: 0,
+            blastRadius: isFalconMiniRocket ? 14 : 0,
           });
         }
       }
@@ -654,14 +898,33 @@ const COMBAT = (() => {
       }
     }
 
+    const shipId = p.shipDef.id;
     const isExplosive = !!lvl.blastRadius;
     const isHyper = p.hyperTimer > 0;
+    const muzzleStyle =
+      shipId === "spit"
+        ? "spit_spark"
+        : shipId === "fortress"
+        ? "fortress_blast"
+        : shipId === "valkyrie"
+        ? "valkyrie_muzzle"
+        : "falcon_muzzle";
+
     for (let i = 0; i < pairs.length; i++) {
       const rad = pairs[i].ang * DEG2RAD;
       const bx = p.x + pairs[i].ox;
       const by = p.y - 16;
+
+      let bulletStyle = p.shipDef.bulletStyle || "falcon_tracer";
+      if (shipId === "spit" && p.power >= 4 && pairs[i].ang === 0 && pairs[i].ox === 0) {
+        bulletStyle = "spit_core_bolt";
+      } else if (shipId === "valkyrie") {
+        bulletStyle = Math.abs(pairs[i].ang) <= 3.5 ? "valkyrie_spear" : "valkyrie_crescent";
+      }
+
       state.playerBullets.push({
         kind: isExplosive ? "shell" : "normal",
+        style: bulletStyle,
         x: bx,
         y: by,
         vx: Math.sin(rad) * lvl.speed,
@@ -672,15 +935,42 @@ const COMBAT = (() => {
         blastRadius: lvl.blastRadius || 0,
       });
 
-      // 포구 총구 화염 (Muzzle Flash)
+      // 포구 총구 화염 (기체별 고유 머즐 플래시)
       if (i < 3) {
         state.muzzleFlashes.push({
+          style: muzzleStyle,
           x: bx,
           y: by - 1,
-          size: isExplosive ? 7.5 : 5.2,
-          color: isExplosive ? "#fb923c" : "#fef08a",
+          size: isExplosive ? 8.2 : shipId === "spit" ? 6.4 : 5.4,
+          color:
+            shipId === "spit"
+              ? "#7dd3fc"
+              : shipId === "valkyrie"
+              ? "#e879f9"
+              : isExplosive
+              ? "#fb923c"
+              : "#fef08a",
           age: 0,
           life: 0.055,
+        });
+      }
+    }
+
+    // 팔콘-P 개성 연출: 기체 양옆으로 아주 작은 금색 탄피가 포물선으로 튕겨 나감 (과밀 시 생략)
+    if (shipId === "falcon" && state.particles.length < (GAME_DATA.CONFIG.maxParticles || 150) - 24) {
+      for (let side = -1; side <= 1; side += 2) {
+        pushParticle(state, {
+          kind: "casing",
+          x: p.x + side * 8,
+          y: p.y - 2,
+          vx: side * (52 + Math.random() * 28),
+          vy: -(24 + Math.random() * 20),
+          size: 2.2,
+          color: "#facc15",
+          rot: Math.random() * Math.PI,
+          vrot: side * (12 + Math.random() * 8),
+          age: 0,
+          life: 0.34,
         });
       }
     }
@@ -693,7 +983,8 @@ const COMBAT = (() => {
   function triggerChargeShot(state) {
     const p = state.player;
     const cfg = GAME_DATA.CONFIG;
-    if (!p.alive || state.result) return false;
+    if (!p.alive || p.respawnState !== "active" || state.result) return false;
+    if (state.stageOutro && state.stageOutro.active && state.stageOutro.phase >= 2) return false;
     if (p.charge < cfg.chargeMax) return false;
 
     // v2.0: 200% MAX 과충전 상태에서는 하이퍼 오버드라이브 발동!
@@ -808,7 +1099,8 @@ const COMBAT = (() => {
 
   function triggerBomb(state) {
     const p = state.player;
-    if (!p.alive || state.result) return false;
+    if (!p.alive || p.respawnState !== "active" || state.result) return false;
+    if (state.stageOutro && state.stageOutro.active && state.stageOutro.phase >= 2) return false;
     if (p.bombs <= 0) return false;
     // 이미 폭탄 연출 중이면 중복 발동 방지
     if (state.bombs.length > 0) return false;
@@ -863,6 +1155,7 @@ const COMBAT = (() => {
       age: 0,
       tickTimer: 0,
       tickInterval: 0.25,
+      ticksDone: 0,
       planes,
     });
 
@@ -887,10 +1180,11 @@ const COMBAT = (() => {
         pl.y += (pl.vy || 0) * dt;
       }
 
+      const ticks = Math.max(1, Math.floor(b.duration / b.tickInterval));
       b.tickTimer -= dt;
-      if (b.tickTimer <= 0) {
+      if (b.tickTimer <= 0 && b.ticksDone < ticks) {
         b.tickTimer += b.tickInterval;
-        const ticks = Math.max(1, Math.floor(b.duration / b.tickInterval));
+        b.ticksDone += 1;
         const tickDmg = b.totalDmg / ticks;
 
         // 화면 곳곳에 폭격 화염 생성
@@ -902,8 +1196,8 @@ const COMBAT = (() => {
         }
         addShake(state, 5, 0.16);
 
-        // 모든 적 및 보스에 광역 피해 적용
-        damageAllEnemiesInArea(state, cfg.width * 0.5, cfg.height * 0.5, 999, tickDmg, false);
+        // 모든 적 및 보스에 광역 피해 적용 (보스 대상 0.65 저항 배율 적용)
+        damageAllEnemiesInArea(state, cfg.width * 0.5, cfg.height * 0.5, 999, tickDmg, false, 0.65);
       }
 
       if (b.age >= b.duration) {
@@ -1195,8 +1489,9 @@ const COMBAT = (() => {
         emitDamageSmoke(state, e.x, e.y, dt, e.maxHp >= 200 ? 22 : 14);
       }
 
-      // 일반 사격 처리 (dive_burst / side_swoop 제외)
-      if (def.attack && def.ai !== "dive_burst" && def.ai !== "side_swoop" && e.y > 16 && e.y < cfg.height - 130) {
+      // 일반 사격 처리 (dive_burst / side_swoop 제외, 긴 화면 기기 난이도 편차 방지 Y 하한 적용)
+      const fireMaxY = Math.min(cfg.height - 130, 560);
+      if (def.attack && def.ai !== "dive_burst" && def.ai !== "side_swoop" && e.y > 16 && e.y < fireMaxY) {
         if (e.burstLeft > 0) {
           e.burstTimer -= dt;
           if (e.burstTimer <= 0) {
@@ -1232,7 +1527,7 @@ const COMBAT = (() => {
       }
 
       // 공중 적과 플레이어 기체 충돌 판정 (지상/해상 적은 상공 통과 가능)
-      if (p.alive && p.invuln <= 0 && e.layer === "air" && !e.dead) {
+      if (p.alive && p.respawnState === "active" && p.invuln <= 0 && e.layer === "air" && !e.dead) {
         const hitR = e.radius * 0.72 + p.shipDef.stats.hitboxRadius;
         if (distSq(e.x, e.y, p.x, p.y) <= hitR * hitR) {
           damagePlayer(state);
@@ -1441,14 +1736,14 @@ const COMBAT = (() => {
       if (Math.random() <= def.drop.chance) {
         let dropType = def.drop.type;
         if (dropType === "power_or_bomb") {
-          dropType = state.player.power >= GAME_DATA.CONFIG.maxPowerLevel ? "bomb" : Math.random() < 0.5 ? "power" : "bomb";
+          dropType = state.player.power < GAME_DATA.CONFIG.maxPowerLevel ? "power" : "bomb";
         }
         spawnItem(state, dropType, e.x, e.y);
       }
       if (def.drop.extraDrop) {
         let extraType = def.drop.extraDrop;
         if (extraType === "power_or_bomb") {
-          extraType = state.player.power >= GAME_DATA.CONFIG.maxPowerLevel ? "bomb" : Math.random() < 0.5 ? "power" : "bomb";
+          extraType = state.player.power < GAME_DATA.CONFIG.maxPowerLevel ? "power" : "bomb";
         }
         spawnItem(state, extraType, e.x + 12, e.y - 8);
       }
@@ -1532,6 +1827,8 @@ const COMBAT = (() => {
     if (!boss || boss.phase >= 2) return;
 
     boss.phase = 2;
+    // 양 부위 파괴로 2페이즈 조기 개방 시 HP를 2페이즈 기준 비율 이하로 보정
+    boss.hp = Math.min(boss.hp, Math.round(boss.maxHp * boss.def.phase2HpRatio));
     boss.phase2Anim = 0;
     boss.invuln = 1.25;
     boss.submerged = false;
@@ -1724,8 +2021,16 @@ const COMBAT = (() => {
       }
       if (state.bossDyingTimer <= 0) {
         spawnExplosion(state, boss.x, boss.y, 58, "#fef08a");
+        state.lastBossSpeedKillTime = boss.def.speedKillTime || 45;
         state.boss = null;
-        state.clearDelay = 1.2;
+        clearEnemyBullets(state);
+        state.stageOutro = {
+          active: true,
+          timer: 0,
+          phase: 1,
+          startX: p.x,
+          startY: p.y,
+        };
       }
       return;
     }
@@ -1804,18 +2109,49 @@ const COMBAT = (() => {
       });
     }
 
-    // 5) 2페이즈 중앙/쌍둥이 레이저(center_cannon / twin_cannon) 진행
+    // 5) 2페이즈 중앙/쌍둥이 레이저(center_cannon / twin_cannon) 진행 + 측면 느린 견제탄
     if (boss.cannon) {
       boss.cannon.age += dt;
       const isFiring = boss.cannon.age >= boss.cannon.telegraph;
-      if (isFiring && p.alive && p.invuln <= 0) {
-        const halfW = boss.cannon.width * 0.5 + p.shipDef.stats.hitboxRadius - 2;
-        const offsets = boss.cannon.offsetsX || [0];
-        for (let cIdx = 0; cIdx < offsets.length; cIdx++) {
-          const beamX = boss.x + offsets[cIdx];
-          if (Math.abs(p.x - beamX) <= halfW && p.y > boss.y + 10) {
-            damagePlayer(state);
-            break;
+      if (isFiring) {
+        // 레이저 발사 구간 동안 보스 좌우에서 느린 측면 견제탄(2~3발, speed 175) 2회 발사
+        const firingElapsed = boss.cannon.age - boss.cannon.telegraph;
+        const flankShotsDone = boss.cannon.flankShotsDone || 0;
+        const nextFlankTime = flankShotsDone === 0 ? 0.14 : 0.54;
+        if (flankShotsDone < 2 && firingElapsed >= nextFlankTime) {
+          boss.cannon.flankShotsDone = flankShotsDone + 1;
+          const flankSpd = 175 * state.loopScale.bulletSpeed;
+          const flankOffsets = boss.cannon.kind === "twin_cannon" ? [-24, 24] : [-72, 72];
+          const spreadDegs = flankShotsDone === 0 ? [-18, 0, 18] : [-12, 12];
+          flankOffsets.forEach((ox) => {
+            const sx = boss.x + ox;
+            const sy = boss.y + 22;
+            const baseAng = Math.PI * 0.5 + (ox < 0 ? -0.18 : 0.18);
+            spreadDegs.forEach((deg) => {
+              const a = baseAng + deg * DEG2RAD;
+              spawnEnemyBullet(
+                state,
+                sx,
+                sy,
+                Math.cos(a) * flankSpd,
+                Math.sin(a) * flankSpd,
+                3.8,
+                "#facc15",
+                "orb"
+              );
+            });
+          });
+        }
+
+        if (p.alive && p.respawnState === "active" && p.invuln <= 0) {
+          const halfW = boss.cannon.width * 0.5 + p.shipDef.stats.hitboxRadius - 2;
+          const offsets = boss.cannon.offsetsX || [0];
+          for (let cIdx = 0; cIdx < offsets.length; cIdx++) {
+            const beamX = boss.x + offsets[cIdx];
+            if (Math.abs(p.x - beamX) <= halfW && p.y > boss.y + 10) {
+              damagePlayer(state);
+              break;
+            }
           }
         }
       }
@@ -1864,7 +2200,7 @@ const COMBAT = (() => {
     }
 
     // 7) 보스 선체와 플레이어 직접 충돌 체크
-    if (p.alive && p.invuln <= 0) {
+    if (p.alive && p.respawnState === "active" && p.invuln <= 0) {
       const hitX = Math.abs(p.x - boss.x) < def.width * 0.36;
       const hitY = Math.abs(p.y - boss.y) < def.height * 0.36;
       if (hitX && hitY) {
@@ -1956,7 +2292,7 @@ const COMBAT = (() => {
     return best;
   }
 
-  function damageAllEnemiesInArea(state, cx, cy, radius, dmg, giveCharge = true) {
+  function damageAllEnemiesInArea(state, cx, cy, radius, dmg, giveCharge = true, bossMult = 1.0) {
     const rSq = radius * radius;
     const snapshot = state.enemies.slice();
     for (let i = snapshot.length - 1; i >= 0; i--) {
@@ -1969,6 +2305,7 @@ const COMBAT = (() => {
 
     const boss = state.boss;
     if (boss && boss.state === "fight") {
+      const bossDmg = dmg * bossMult;
       let hitPart = false;
       if (boss.phase === 1) {
         for (let k = 0; k < boss.parts.length; k++) {
@@ -1977,13 +2314,13 @@ const COMBAT = (() => {
           const px = boss.x + pt.def.offsetX;
           const py = boss.y + pt.def.offsetY;
           if (distSq(cx, cy, px, py) <= (radius + pt.def.radius) * (radius + pt.def.radius)) {
-            damageBoss(state, dmg * 0.8, k, giveCharge);
+            damageBoss(state, bossDmg * 0.8, k, giveCharge);
             hitPart = true;
           }
         }
       }
       if (!hitPart && distSq(cx, cy, boss.x, boss.y) <= rSq + 65 * 65) {
-        damageBoss(state, dmg, -1, giveCharge);
+        damageBoss(state, bossDmg, -1, giveCharge);
       }
     }
   }
@@ -2043,8 +2380,34 @@ const COMBAT = (() => {
         }
       }
 
-      b.x += b.vx * dt;
-      b.y += b.vy * dt;
+      // 포트리스 중구경 로켓 & 팔콘 윙맨 미니 로켓: 짧은 회색 연기 꼬리 (과밀 시 생략)
+      if (
+        (b.style === "fortress_rocket" || b.style === "falcon_mini_rocket") &&
+        state.particles.length < (cfg.maxParticles || 150) - 24 &&
+        Math.random() < (b.style === "fortress_rocket" ? 0.32 : 0.4)
+      ) {
+        pushParticle(state, {
+          kind: "smoke",
+          x: b.x + (Math.random() - 0.5) * 2,
+          y: b.y + 7,
+          vx: (Math.random() - 0.5) * 10,
+          vy: 26,
+          size: b.style === "fortress_rocket" ? 3.2 : 2.3,
+          color: "#64748b",
+          age: 0,
+          life: 0.16,
+        });
+      }
+
+      // 발키리 윙맨 트윈 에너지 링: 사인파 좌우 진동 궤적
+      if (b.style === "valkyrie_ring" && b.waveAmp) {
+        b.age = (b.age || 0) + dt;
+        b.y += b.vy * dt;
+        b.x = b.baseX + Math.sin(b.age * (b.waveFreq || 16) + (b.wavePhase || 0)) * b.waveAmp;
+      } else {
+        b.x += b.vx * dt;
+        b.y += b.vy * dt;
+      }
 
       if (b.y < -30 || b.y > cfg.height + 30 || b.x < -30 || b.x > cfg.width + 30) {
         state.playerBullets.splice(i, 1);
@@ -2064,9 +2427,10 @@ const COMBAT = (() => {
             detonateFlak(state, b);
           } else if (b.blastRadius > 0) {
             spawnExplosion(state, b.x, b.y, b.blastRadius * 0.65, b.color);
+            spawnHitEffect(state, b.x, b.y, b.style, b.blastRadius);
             damageAllEnemiesInArea(state, b.x, b.y, b.blastRadius, b.dmg, b.kind !== "rocket");
           } else {
-            spawnHitSparks(state, b.x, b.y);
+            spawnHitEffect(state, b.x, b.y, b.style, 0);
             damageEnemy(state, e, j, b.dmg, true);
           }
           break;
@@ -2102,7 +2466,10 @@ const COMBAT = (() => {
           if (b.kind === "flak") {
             detonateFlak(state, b);
           } else {
-            spawnHitSparks(state, b.x, b.y, "#fde68a");
+            if (b.blastRadius > 0) {
+              spawnExplosion(state, b.x, b.y, b.blastRadius * 0.58, b.color);
+            }
+            spawnHitEffect(state, b.x, b.y, b.style, b.blastRadius);
             damageBoss(state, b.dmg, hitPartIdx, b.kind !== "rocket");
           }
         }
@@ -2179,7 +2546,7 @@ const COMBAT = (() => {
         continue;
       }
 
-      if (p.alive && p.invuln <= 0) {
+      if (p.alive && p.respawnState === "active" && p.invuln <= 0) {
         const dSq = distSq(b.x, b.y, p.x, p.y);
         const hitR = b.radius * 0.8 + p.shipDef.stats.hitboxRadius;
         if (dSq <= hitR * hitR) {
@@ -2221,7 +2588,9 @@ const COMBAT = (() => {
 
   function damagePlayer(state) {
     const p = state.player;
-    if (!p.alive || p.invuln > 0) return;
+    const cfg = GAME_DATA.CONFIG;
+    if (!p.alive || p.respawnState !== "active" || p.invuln > 0) return;
+    if (state.stageOutro && state.stageOutro.active) return;
 
     // AUTO-BOMB DIP 스위치 ON: 폭탄이 남아있으면 잔기 대신 자동 폭격 발동
     if (state.autoBombEnabled && p.bombs > 0 && state.bombs.length === 0) {
@@ -2230,31 +2599,40 @@ const COMBAT = (() => {
       return;
     }
 
+    const prevPower = p.power;
     state.stageHitsTaken += 1;
     p.lives -= 1;
-    p.invuln = GAME_DATA.CONFIG.invulnDuration;
     state.medalChain = 0;
+    p.power = 1; // 정통 오락실 규칙: 피격 즉시 LV.1 초기화
+    p.hyperTimer = 0;
+    if (p.afterimages) p.afterimages.length = 0;
+    if (p.trails) {
+      p.trails.left.length = 0;
+      p.trails.right.length = 0;
+    }
+
+    // 정통 오락실 격추 상태("dead", 0.75초): 화면에서 즉시 사라지고 대형 4단계 폭발
+    p.respawnState = "dead";
+    p.respawnTimer = 0.75;
+    p.invuln = 0;
+
     AUDIO.playPlayerHit();
-    addShake(state, 8, 0.4);
-    addFlash(state, "#ef4444", 0.4);
-    spawnExplosion(state, p.x, p.y, 24, "#ef4444");
+    AUDIO.playExplosion("large");
+    addShake(state, 10, 0.45);
+    addFlash(state, "#ef4444", 0.45);
+    spawnExplosion(state, p.x, p.y, 44, "#ef4444");
+    spawnExplosion(state, p.x - 10, p.y - 6, 22, "#f97316");
+    spawnExplosion(state, p.x + 10, p.y + 6, 20, "#fef08a");
 
-    // 1945 감성: 파워가 Lv.2 이상일 때 피격 시 1단계 하락 + 회수 가능한 P 아이템 1개 튕겨 나옴
-    if (p.power > 1) {
-      p.power -= 1;
-      spawnItem(state, "power", p.x, p.y - 10, true);
+    // 아케이드 1945식 파워 산개 드롭: LV.2~3 -> 1개, LV.4 -> 2개
+    if (prevPower >= 4) {
+      spawnRecoveryPowerItems(state, p.x, p.y, 2);
+    } else if (prevPower >= 2) {
+      spawnRecoveryPowerItems(state, p.x, p.y, 1);
     }
 
-    // 억울한 연속 피격 방지를 위해 기체 주변 85~95px 적탄만 소거
-    clearEnemyBullets(state, { x: p.x, y: p.y }, GAME_DATA.CONFIG.hitClearBulletRadius || 90);
-
-    if (p.lives <= 0) {
-      p.alive = false;
-      spawnExplosion(state, p.x, p.y, 44, "#f97316");
-      state.result = "gameover";
-      if (AUDIO.stopBgm) AUDIO.stopBgm();
-      AUDIO.playGameOver();
-    }
+    // 격추 지점 반경 95px 적탄만 소거 (화면 위 P/B 아이템은 절대 지우지 않음)
+    clearEnemyBullets(state, { x: p.x, y: p.y }, cfg.hitClearBulletRadius || 95);
   }
 
   // ==================== 아이템 업데이트 & 획득 ====================
@@ -2262,14 +2640,24 @@ const COMBAT = (() => {
   function updateItems(state, dt) {
     const cfg = GAME_DATA.CONFIG;
     const p = state.player;
+    const inOutroCollect =
+      state.stageOutro && state.stageOutro.active && state.stageOutro.phase === 1 && p.alive && p.respawnState !== "dead";
 
     for (let i = state.items.length - 1; i >= 0; i--) {
       const it = state.items[i];
       it.age += dt;
 
-      if (it.type === "star") {
+      if (inOutroCollect && (it.type === "medal" || it.type === "star" || it.type === "power")) {
+        // 스테이지 클리어 Phase 1 (0.0~0.65s): 남은 금괴·별·P 아이템 고속 자석 흡수
+        const ang = Math.atan2(p.y - it.y, p.x - it.x);
+        const magSpd = 920;
+        it.vx = Math.cos(ang) * magSpd;
+        it.vy = Math.sin(ang) * magSpd;
+        it.x += it.vx * dt;
+        it.y += it.vy * dt;
+      } else if (it.type === "star") {
         // 탄 소거 황금 별: 생성 직후 살짝 튀었다가 플레이어에게 고속 자석 흡인
-        if (p.alive && it.age > 0.1) {
+        if (p.alive && p.respawnState !== "dead" && it.age > 0.1) {
           const ang = Math.atan2(p.y - it.y, p.x - it.x);
           const magSpd = Math.min(480, 210 + it.age * 520);
           it.vx += (Math.cos(ang) * magSpd - it.vx) * Math.min(1, dt * 11);
@@ -2281,12 +2669,16 @@ const COMBAT = (() => {
         it.x += it.vx * dt;
         it.y += it.vy * dt;
       } else {
-        // P / B 아이템 중력 + 벽면 통통 튕김
-        it.vy = Math.min(115, it.vy + 75 * dt);
+        // P / B 아이템 중력 + 벽면 통통 튕김 (피격 산개 P는 초반 0.95초 하강 가속 완화 & +3회 튕김 유예)
+        const softFall = it.isRecovery && it.age < 0.95;
+        const grav = softFall ? 28 : 75;
+        const maxVy = softFall ? 58 : 115;
+        it.vy = Math.min(maxVy, it.vy + grav * dt);
         it.x += it.vx * dt;
         it.y += it.vy * dt;
 
-        if (it.bounces < cfg.powerBounceLimit) {
+        const maxBounces = it.bounceLimit || cfg.powerBounceLimit;
+        if (it.bounces < maxBounces) {
           if (it.x < 18) {
             it.x = 18;
             it.vx = Math.abs(it.vx);
@@ -2308,9 +2700,9 @@ const COMBAT = (() => {
         }
       }
 
-      // 플레이어 획득 판정 (넉넉한 24px / 별은 28px 판정)
+      // 플레이어 획득 판정 ("dead" 중에는 비활성화, "active" / "entering" 상태에서는 허용)
       const pickR = it.type === "star" ? 28 : 24;
-      if (p.alive && distSq(it.x, it.y, p.x, p.y) <= pickR * pickR) {
+      if (p.alive && p.respawnState !== "dead" && distSq(it.x, it.y, p.x, p.y) <= pickR * pickR) {
         collectItem(state, it);
         state.items.splice(i, 1);
         continue;
@@ -2406,6 +2798,9 @@ const COMBAT = (() => {
     for (let i = state.particles.length - 1; i >= 0; i--) {
       const pt = state.particles[i];
       pt.age += dt;
+      if (pt.kind === "casing") {
+        pt.vy += 260 * dt;
+      }
       pt.x += pt.vx * dt;
       pt.y += pt.vy * dt;
       if (pt.age >= pt.life) state.particles.splice(i, 1);
@@ -2452,16 +2847,20 @@ const COMBAT = (() => {
     }
 
     const introFlyLocked = state.intro && state.intro.active && state.intro.timer > state.intro.duration - 0.9;
-    if (!introFlyLocked) {
+    const outroPhase2 = state.stageOutro && state.stageOutro.active && state.stageOutro.phase === 2;
+    if (!introFlyLocked && !(state.stageOutro && state.stageOutro.active)) {
       state.stageTime += safeDt;
       if (state.gameMode === "boss_rush") {
         state.rushTotalTime += safeDt;
       }
     }
-    state.scrollY += GAME_DATA.CONFIG.scrollSpeed * (introFlyLocked ? 1.5 : 1) * safeDt;
+    const scrollMult = outroPhase2 ? 2.4 : introFlyLocked ? 1.5 : 1;
+    state.scrollY += GAME_DATA.CONFIG.scrollSpeed * scrollMult * safeDt;
 
     updatePlayer(state, safeDt, input);
-    if (!introFlyLocked) updateStageTimeline(state, safeDt);
+    if (!introFlyLocked && !(state.stageOutro && state.stageOutro.active)) {
+      updateStageTimeline(state, safeDt);
+    }
     updateBombs(state, safeDt);
     updateEnemies(state, safeDt);
     updateBoss(state, safeDt);
@@ -2471,47 +2870,72 @@ const COMBAT = (() => {
     updateItems(state, safeDt);
     updateEffects(state, safeDt);
 
-    // 보스 격파 후 짧은 여운 뒤 스테이지 클리어 정산 및 전환
+    // 스테이지 클리어 오락실식 전진 비행 연출 (Phase 1: 0~0.65s 회수, Phase 2: 0.65~1.85s 전진 가속 이탈)
+    if (state.stageOutro && state.stageOutro.active && !state.result) {
+      state.stageOutro.timer += safeDt;
+      if (state.stageOutro.phase === 1) {
+        if (state.enemyBullets.length > 0) clearEnemyBullets(state);
+        if (state.stageOutro.timer >= 0.65) {
+          state.stageOutro.phase = 2;
+          if (AUDIO.playRespawn) AUDIO.playRespawn();
+        }
+      } else if (state.stageOutro.phase === 2) {
+        if (state.player.y < -70 || state.stageOutro.timer >= 1.85) {
+          state.stageOutro.active = false;
+          finalizeStageClear(state);
+        }
+      }
+    }
+
+    // 하위 호환용 clearDelay 처리
     if (state.clearDelay > 0) {
       state.clearDelay -= safeDt;
       if (state.clearDelay <= 0 && !state.result) {
-        const clearBonus = state.stageDef.number * 5000;
-        const lifeBonus = state.player.lives * 3000;
-        const bombBonus = state.player.bombs * 1500;
-        const chainBonus = state.stageMaxMedalChain >= 2 ? state.stageMaxMedalChain * 500 : 0;
-        const medalBonus = state.stageMaxMedals * 1000 + chainBonus;
-        const noMissBonus = state.stageHitsTaken === 0 ? 10000 : 0;
-        const noBombBonus = state.stageBombsUsed === 0 ? 5000 : 0;
-        const speedKillBonus = state.bossFightTime > 0 && state.bossFightTime <= 45 ? 5000 : 0;
-        const grazeBonus = state.stageGrazeCount * 100;
-        const totalBonus =
-          clearBonus +
-          lifeBonus +
-          bombBonus +
-          medalBonus +
-          noMissBonus +
-          noBombBonus +
-          speedKillBonus +
-          grazeBonus;
-
-        state.stageBonus = {
-          clearBonus,
-          lifeBonus,
-          bombBonus,
-          medalBonus,
-          chainBonus,
-          noMissBonus,
-          noBombBonus,
-          speedKillBonus,
-          grazeBonus,
-          totalBonus,
-        };
-        state.score += totalBonus;
-        state.result = "clear";
-        if (AUDIO.stopBgm) AUDIO.stopBgm();
-        AUDIO.playStageClear();
+        finalizeStageClear(state);
       }
     }
+  }
+
+  function finalizeStageClear(state) {
+    if (state.result) return;
+    const bossDef = GAME_DATA.BOSSES && GAME_DATA.BOSSES[state.stageDef.bossId];
+    const speedLimit = state.lastBossSpeedKillTime || (bossDef && bossDef.speedKillTime) || 45;
+    const clearBonus = state.stageDef.number * 5000;
+    const lifeBonus = state.player.lives * 3000;
+    const bombBonus = state.player.bombs * 1500;
+    const chainBonus = state.stageMaxMedalChain >= 2 ? state.stageMaxMedalChain * 500 : 0;
+    const medalBonus = state.stageMaxMedals * 1000 + chainBonus;
+    const noMissBonus = state.stageHitsTaken === 0 ? 10000 : 0;
+    const noBombBonus = state.stageBombsUsed === 0 ? 5000 : 0;
+    const speedKillBonus = state.bossFightTime > 0 && state.bossFightTime <= speedLimit ? 5000 : 0;
+    const grazeBonus = state.stageGrazeCount * 100;
+    const totalBonus =
+      clearBonus +
+      lifeBonus +
+      bombBonus +
+      medalBonus +
+      noMissBonus +
+      noBombBonus +
+      speedKillBonus +
+      grazeBonus;
+
+    state.stageBonus = {
+      clearBonus,
+      lifeBonus,
+      bombBonus,
+      medalBonus,
+      chainBonus,
+      noMissBonus,
+      noBombBonus,
+      speedKillBonus,
+      speedLimit,
+      grazeBonus,
+      totalBonus,
+    };
+    state.score += totalBonus;
+    state.result = "clear";
+    if (AUDIO.stopBgm) AUDIO.stopBgm();
+    AUDIO.playStageClear();
   }
 
   // 오락실 컨티뉴(이어하기): 현재 스테이지·진행도 유지, 제자리 부활 + 정통 1CC 구분 점수 리셋
@@ -2526,6 +2950,8 @@ const COMBAT = (() => {
     state.medalChain = 0;
 
     p.alive = true;
+    p.respawnState = "active";
+    p.respawnTimer = 0;
     p.lives = p.shipDef.stats.maxLives;
     p.bombs = Math.max(p.bombs, p.shipDef.stats.startBombs);
     p.invuln = 3.0;

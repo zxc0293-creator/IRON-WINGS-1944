@@ -177,8 +177,12 @@
   let selectedDiffId = loadDifficultySetting();
   let selectedGameMode = loadGameModeSetting();
   let selectedSkinId = loadSkinSetting();
+  function getRecommendedPracticePower(stageIdx) {
+    return stageIdx >= 2 ? 3 : stageIdx === 1 ? 2 : 1;
+  }
+
   let practiceStageIdx = 0;
-  let practicePower = 2;
+  let practicePower = getRecommendedPracticePower(practiceStageIdx);
   let radioEnabled = loadRadioSetting();
   let autoBombEnabled = loadAutoBombSetting();
   let touchMode = loadTouchModeSetting(); // "relative" | "offset"
@@ -1758,6 +1762,7 @@
       AUDIO.unlock();
       if (AUDIO.playCursor) AUDIO.playCursor();
       practiceStageIdx = (practiceStageIdx + 1) % GAME_DATA.STAGES.length;
+      practicePower = getRecommendedPracticePower(practiceStageIdx);
       updatePracticeUi();
     });
     el.btnPracPower?.addEventListener("click", () => {

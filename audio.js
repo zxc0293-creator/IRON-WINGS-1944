@@ -955,6 +955,13 @@ const AUDIO = (() => {
     });
   }
 
+  // 새 기체 하단 재출격 & 스테이지 클리어 애프터버너 가속음
+  function playRespawn() {
+    if (!canPlaySfx("respawn", 180)) return;
+    noise("bandpass", 420, 1900, 0.36, 0.24);
+    tone("triangle", 190, 560, 0.32, 0.18);
+  }
+
   return {
     unlock,
     isMuted,
@@ -981,6 +988,7 @@ const AUDIO = (() => {
     playBossTransform,
     playRadioBeep,
     playMedalUnlock,
+    playRespawn,
     playShoot,
     playHit,
     playExplosion,

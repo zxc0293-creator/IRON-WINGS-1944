@@ -1,4 +1,4 @@
-// data.js - IRON WINGS 1944 전역 밸런스, 스테이지, 도트 스프라이트 데이터
+// data.js - IRON WINGS 1944 v1.9 전역 밸런스, 스테이지, 기체/보스 데이터
 const GAME_DATA = {
   // 1. 기본 게임 규칙 및 아케이드 파라미터
   CONFIG: {
@@ -7,9 +7,9 @@ const GAME_DATA = {
     scrollSpeed: 54,          // 바다·섬·지상 적 공통 스크롤 속도 (px/s)
     playerDragGain: 1.15,     // 모바일 상대 드래그 감도
     slowMoveRatio: 0.48,      // PC Shift 정밀 저속 이동 배율
-    invulnDuration: 1.6,      // 피격 후 무적 시간 (초)
+    invulnDuration: 2.0,      // 재출격 후 무적 시간 (초)
     bombInvulnDuration: 2.1,  // 폭탄 사용 시 무적 시간 (초)
-    hitClearBulletRadius: 90, // 피격 시 기체 주변 적탄 소거 반경 (px)
+    hitClearBulletRadius: 95, // 피격 격추 시 기체 주변 적탄 소거 반경 (px)
     chargeMax: 100,           // 차지 샷 게이지 최대치
     chargePerHit: 0.72,       // 일반 사격 적중당 게이지 충전량 (내부 쿨타임 적용)
     chargeHitCooldown: 0.075, // 타격당 차지 충전 내부 쿨타임 (초)
@@ -153,349 +153,9 @@ const GAME_DATA = {
     },
   },
 
-  // 2. 16비트 밀리터리 도트 공용 팔레트 (문자 1개 = 픽셀 색상 1개)
-  PALETTE: {
-    ".": null,       // 투명
-    "K": "#0f172a",  // 짙은 외곽선
-    "W": "#f8fafc",  // 흰색 하이라이트 / 프로펠러 빛
-    "G": "#94a3b8",  // 밝은 강철 회색
-    "S": "#475569",  // 어두운 장갑 회색
-    "D": "#1e293b",  // 심철/그림자
-    "O": "#4d7c0f",  // 올리브 밀리터리 그린
-    "L": "#84cc16",  // 밝은 그린 하이라이트
-    "B": "#2563eb",  // 연합군 네이비 블루
-    "C": "#38bdf8",  // 콕핏 유리 / 에너지 블루
-    "R": "#dc2626",  // 적군 크림슨 레드 / 경고
-    "P": "#f97316",  // 오렌지 화염 / 도색 포인트
-    "Y": "#facc15",  // 금괴 / 노란 마킹
-    "H": "#fef08a",  // 밝은 황금 빛
-    "T": "#a16207",  // 황토/브라운 장갑
-    "M": "#ef4444",  // 코어 발광 레드
-  },
-
-  // 3. 추후 외부 PNG 도트 이미지로 교체할 때 쓰는 매핑 훅
-  // 예: { falcon: "assets/falcon.png" } 형태로 경로만 넣으면 도트 배열 대신 PNG 사용
+  // 2. 추후 외부 PNG 도트 이미지로 교체할 때 쓰는 매핑 훅
+  // 예: { falcon: "assets/falcon.png" } 형태로 경로만 넣으면 프로시저럴 렌더링 대신 PNG 사용
   EXTERNAL_SPRITES: {},
-
-  // 4. 코드 내장 도트 스프라이트 설계도 (모두 좌우 대칭 격자)
-  SPRITES: {
-    // 팔콘-P (쌍발 밸런스형, 15x15)
-    falcon: {
-      scale: 2,
-      grid: [
-        ".......K.......",
-        "......KCK......",
-        "..K...KCK...K..",
-        "..GK..KCK..KG..",
-        "..GGK.KCK.KGG..",
-        ".KGGGGGGGGGGGK.",
-        "KGGYGGGGGGGYGGK",
-        "KGGGK.KCK.KGGGK",
-        ".K.GK.KSK.KG.K.",
-        "...GK..K..KG...",
-        "...GK.....KG...",
-        "..KGGK...KGGK..",
-        "..KGGGGGGGGGK..",
-        "...KK.....KK...",
-        "...............",
-      ],
-    },
-    // 스핏-Z (고속 요격형, 15x15)
-    spit: {
-      scale: 2,
-      grid: [
-        ".......K.......",
-        "......KPK......",
-        "......KBK......",
-        ".....KBCBK.....",
-        ".....KBCBK.....",
-        "...KKBBBBBK....",
-        ".KKBBWBBBWBBKK.",
-        "KBBBBBBBBBBBBBK",
-        "KBBKBBBBBBBKBBK",
-        ".KK..KBBBK..KK.",
-        ".....KBBBK.....",
-        "......KBK......",
-        "....KKBBBKK....",
-        "....KBBBBBK....",
-        ".....KKKKK.....",
-      ],
-    },
-    // 포트리스-B (중장갑 폭격형, 17x15)
-    fortress: {
-      scale: 2,
-      grid: [
-        "........K........",
-        ".......KOK.......",
-        "....K..KCK..K....",
-        "....OK.KCK.KO....",
-        "..K.OOKKCKKOO.K..",
-        ".KOKOOOOOOOOOKOK.",
-        "KOOOLOOOOOOOLOOOK",
-        "KOOYOOOOOOOOOYOOK",
-        "KOOOOOOOOOOOOOOOK",
-        ".KKKOOOKOKOOOKKK.",
-        "....KK.KOK.KK....",
-        ".......KOK.......",
-        ".....KKOOOKK.....",
-        ".....KOOOOOK.....",
-        "......KKKKK......",
-      ],
-    },
-    // 아군 보조 편대기 (윙맨, 7x7)
-    wingman: {
-      scale: 2,
-      grid: [
-        "...K...",
-        "..KCK..",
-        ".KGGGK.",
-        "KGGGGGK",
-        ".K.K.K.",
-        "..K.K..",
-        ".......",
-      ],
-    },
-    // 적 정찰 전투기 (11x11, 아래를 향함)
-    enemy_fighter: {
-      scale: 2,
-      grid: [
-        "...KKKKK...",
-        "....KDK....",
-        "....KSK....",
-        "K..KSSSK..K",
-        "KKKSSRSSKKK",
-        "KSSSSSSSSSK",
-        ".KKSSSSSKK.",
-        "...KSSSK...",
-        "....KRK....",
-        "....KSK....",
-        ".....K.....",
-      ],
-    },
-    // 적 고속 요격기 (11x13, 붉은 돌격형)
-    enemy_interceptor: {
-      scale: 2,
-      grid: [
-        "....KKK....",
-        "....KRK....",
-        "...KRRRK...",
-        "..KRRRRRK..",
-        ".KRRKYKRRK.",
-        "KRRRRRRRRRK",
-        "KRKRRRRRKRK",
-        ".K..KRK..K.",
-        "...KRRRK...",
-        "...KRCKR...",
-        "....KRK....",
-        "....KPK....",
-        ".....K.....",
-      ],
-    },
-    // 적 쌍발 중형 폭격기 (17x15)
-    enemy_bomber: {
-      scale: 2,
-      grid: [
-        ".....KKKKKKK.....",
-        "......KSSSK......",
-        "....KKSSSSSKK....",
-        "...KSSSKSSSKSS...",
-        "..KSSSSSSSSSSSK..",
-        "KKSSSRSSSSSRSSSKK",
-        "KSSSSSSSSSSSSSSSK",
-        "KSSYSSSKCKSSSYSSK",
-        "KKSSSKSSSSSKSSSKK",
-        "..KKK.KSSSK.KKK..",
-        "......KSSSK......",
-        "......KSRSK......",
-        ".......KSK.......",
-        ".......KDK.......",
-        "........K........",
-      ],
-    },
-    // 보급 수송기 (황금/카키색, 격파 시 P 확정, 15x13)
-    enemy_transport: {
-      scale: 2,
-      grid: [
-        "....KKKKKKK....",
-        ".....KTTTK.....",
-        "...KKTTTTTKK...",
-        "..KTTTYTYTTTK..",
-        "KKTTTTTTTTTTTKK",
-        "KTTTHHTTTTHHTTK",
-        "KTTTTTTTTTTTTTK",
-        "KKTTTKKKKKTTTKK",
-        "..KKK.KTK.KKK..",
-        "......KCK......",
-        "......KTK......",
-        ".......K.......",
-        "...............",
-      ],
-    },
-    // 지상 연안 대공 포대 (11x11)
-    ground_turret: {
-      scale: 2,
-      grid: [
-        "..KKKKKKK..",
-        ".KSSSSSSSK.",
-        "KSSDDDDDSSK",
-        "KSDGGGGGGSK",
-        "KSDGYRGGDSK",
-        "KSDGGGGGGSK",
-        "KSSDDDDDSSK",
-        ".KSSKKKSSK.",
-        "..KK.K.KK..",
-        ".....K.....",
-        ".....K.....",
-      ],
-    },
-    // 해상 경비정 (11x17)
-    sea_gunboat: {
-      scale: 2,
-      grid: [
-        "....KKK....",
-        "...KSSSK...",
-        "..KSSSSSK..",
-        "..KSGGGSK..",
-        "..KSGDGSK..",
-        "..KSSSSSK..",
-        "..KSKRKSK..",
-        "..KSSSSSK..",
-        "..KSGGGSK..",
-        "..KSGGGSK..",
-        "..KSSSSSK..",
-        "..KSDDDSK..",
-        "..KSSSSSK..",
-        "...KSSSK...",
-        "...KSSSK...",
-        "....KSK....",
-        ".....K.....",
-      ],
-    },
-    // 해상 호위 구축함 (15x23)
-    sea_destroyer: {
-      scale: 2,
-      grid: [
-        "......KKK......",
-        ".....KSSSK.....",
-        "....KSSSSSK....",
-        "...KSSGGSSSK...",
-        "...KSSDDSSSK...",
-        "..KSSSSSSSSSK..",
-        "..KSSGKRGSSSK..",
-        "..KSSGGGGSSSK..",
-        "..KSSSSSSSSSK..",
-        "..KSGDDDDDGSK..",
-        "..KSGDGGGDGSK..",
-        "..KSGDGRGDGSK..",
-        "..KSGDDDDDGSK..",
-        "..KSSSSSSSSSK..",
-        "..KSSGKRGSSSK..",
-        "..KSSSSSSSSSK..",
-        "...KSSDDSSSK...",
-        "...KSSGGSSSK...",
-        "....KSSSSSK....",
-        "....KSSSSSK....",
-        ".....KSSSK.....",
-        "......KSK......",
-        ".......K.......",
-      ],
-    },
-    // 파워업 P 아이템 (11x11)
-    item_power: {
-      scale: 2,
-      grid: [
-        ".KKKKKKKKK.",
-        "KRRRRRRRRRK",
-        "KRWWWWWWWRK",
-        "KRWRRRWWWRK",
-        "KRWRRWRWWRK",
-        "KRWRRRWWWRK",
-        "KRWRWWWWWRK",
-        "KRWRWWWWWRK",
-        "KRWWWWWWWRK",
-        "KRRRRRRRRRK",
-        ".KKKKKKKKK.",
-      ],
-    },
-    // 폭탄 B 아이템 (11x11)
-    item_bomb: {
-      scale: 2,
-      grid: [
-        ".KKKKKKKKK.",
-        "KBBBBBBBBBK",
-        "KBWWWWWWWBK",
-        "KBWBBBWWWBK",
-        "KBWBBWBWWBK",
-        "KBWBBBWWWBK",
-        "KBWBBWBWWBK",
-        "KBWBBBWWWBK",
-        "KBWWWWWWWBK",
-        "KBBBBBBBBBK",
-        ".KKKKKKKKK.",
-      ],
-    },
-    // 금괴 메달 (9x11)
-    item_medal: {
-      scale: 2,
-      grid: [
-        "..KKKKK..",
-        ".KYYYYYK.",
-        "KYHHHHHYK",
-        "KYHYYYHYK",
-        "KYHYTYHYK",
-        "KYHYTYHYK",
-        "KYHYTYHYK",
-        "KYHYYYHYK",
-        "KYTTTTTYK",
-        ".KTTTTTK.",
-        "..KKKKK..",
-      ],
-    },
-    // 보스 부위 파괴용 주포 (13x15)
-    boss_turret: {
-      scale: 2,
-      grid: [
-        "..KKKKKKKKK..",
-        ".KSSSSSSSSSK.",
-        "KSSGGGGGGGSSK",
-        "KSGDDDDDDGGSK",
-        "KSGDRRRRRDGSK",
-        "KSGDDDDDDGGSK",
-        "KSSGGGGGGGSSK",
-        ".KSSSDDDSSSK.",
-        "..KKKDKDKKK..",
-        "...KDK.KDK...",
-        "...KDK.KDK...",
-        "...KDK.KDK...",
-        "...KDK.KDK...",
-        "...KPK.KPK...",
-        "....K...K....",
-      ],
-    },
-    // 보스 2페이즈 노출 코어 (17x17)
-    boss_core: {
-      scale: 2,
-      grid: [
-        "....KKKKKKKKK....",
-        "..KKSSSSSSSSSKK..",
-        ".KSSGGGGGGGGGSSK.",
-        ".KSGDDDDDDDDDGSK.",
-        "KSGDDMMMMMMMDDGSK",
-        "KSGDMMHHHHHMMDG SK".replace(/\s/g, ""),
-        "KSGDMHWWWWWHMDGSK",
-        "KSGDMHWWWWWHMDGSK",
-        "KSGDMHWWWWWHMDGSK",
-        "KSGDMMHHHHHMMDGSK",
-        "KSGDDMMMMMMMDDGSK",
-        ".KSGDDDDDDDDDGSK.",
-        ".KSSGGGGGGGGGSSK.",
-        "..KKSSSSSSSSSKK..",
-        "....KKKDDKKKK....",
-        "......KKKKK......",
-        ".................",
-      ],
-    },
-  },
 
   // 5. 플레이어 선택 기체 3종 (오리지널 2차 대전풍)
   SHIPS: [
@@ -505,6 +165,9 @@ const GAME_DATA = {
       role: "쌍발 밸런스형",
       sprite: "falcon",
       accent: "#f5b942",
+      chargeMult: 1.12,
+      bulletStyle: "falcon_tracer",
+      wingStyle: "falcon_wing",
       desc: "넓은 확산 기관포와 적 추적 로켓으로 어떤 전장에서도 안정적인 표준 기체",
       weaponText: "부채꼴 쌍발 기관포 + 윙맨 2기",
       chargeText: "유도 로켓 8발 일제 사격",
@@ -533,6 +196,9 @@ const GAME_DATA = {
       role: "고속 요격형",
       sprite: "spit",
       accent: "#38bdf8",
+      chargeMult: 1.0,
+      bulletStyle: "spit_bolt",
+      wingStyle: "spit_wing",
       desc: "최고 수준의 기동력과 집중 연사, 정면을 뚫는 고속 철갑 빔으로 보스전에 특화",
       weaponText: "초고속 직선 집중 연사 + 윙맨 2기",
       chargeText: "정면 관통 고속 철갑 빔",
@@ -560,6 +226,9 @@ const GAME_DATA = {
       role: "중장갑 폭격형",
       sprite: "fortress",
       accent: "#84cc16",
+      chargeMult: 1.45,
+      bulletStyle: "fortress_rocket",
+      wingStyle: "fortress_incendiary",
       desc: "이동은 묵직하지만 광역 폭발탄과 적탄을 지우는 대형 폭뢰로 탄막을 밀어내는 기체",
       weaponText: "광역 폭발 철갑탄 + 윙맨 2기",
       chargeText: "적탄 소거 대형 공중 폭뢰",
@@ -587,6 +256,9 @@ const GAME_DATA = {
       role: "실험용 스텔스 제트기",
       sprite: "valkyrie",
       accent: "#c084fc",
+      chargeMult: 0.96,
+      bulletStyle: "valkyrie_spear",
+      wingStyle: "valkyrie_ring",
       secret: true,
       unlockHint: "올클리어 또는 보스 러시 클리어 시 해금",
       desc: "전진익 차세대 실험 제트기. 초고속 플라즈마 펄스와 기체 중심 노바 충격파, 궤도 레이저 폭격을 장비",
@@ -984,6 +656,7 @@ const GAME_DATA = {
       entryY: 118,
       moveBoundsX: [130, 230],
       score: 12000,
+      speedKillTime: 42,
       phase2HpRatio: 0.55, // 체력 55% 이하 또는 주포 2기 모두 파괴 시 2페이즈 변신
       // 1페이즈 부위 파괴 주포 2기
       parts: [
@@ -1043,6 +716,7 @@ const GAME_DATA = {
       entryY: 112,
       moveBoundsX: [142, 218],
       score: 16000,
+      speedKillTime: 46,
       phase2HpRatio: 0.55,
       parts: [
         {
@@ -1100,6 +774,7 @@ const GAME_DATA = {
       entryY: 116,
       moveBoundsX: [144, 216],
       score: 25000,
+      speedKillTime: 50,
       phase2HpRatio: 0.50,
       parts: [
         {
@@ -1157,6 +832,7 @@ const GAME_DATA = {
       entryY: 118,
       moveBoundsX: [140, 220],
       score: 32000,
+      speedKillTime: 52,
       phase2HpRatio: 0.52,
       canSubmerge: true,
       parts: [
@@ -1216,6 +892,7 @@ const GAME_DATA = {
       entryY: 116,
       moveBoundsX: [144, 216],
       score: 50000,
+      speedKillTime: 58,
       phase2HpRatio: 0.62,
       phase3HpRatio: 0.28,
       parts: [

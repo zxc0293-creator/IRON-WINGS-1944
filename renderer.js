@@ -3264,8 +3264,12 @@ const RENDERER = (() => {
 
     if (it.type === "power" || it.type === "bomb") {
       const isP = it.type === "power";
+      const maxBounces = it.bounceLimit || CFG.powerBounceLimit || 5;
+      const remBounces = maxBounces - (it.bounces || 0);
+      const lowBounceBlink = isP && remBounces <= 2 && Math.floor(timeSec * 16) % 2 === 0;
       const pulse = 1 + Math.sin(timeSec * 10 + it.age * 4) * 0.06;
       ctx.save();
+      if (lowBounceBlink) ctx.globalAlpha = 0.3;
       ctx.translate(x, y);
       ctx.scale(pulse, pulse);
 
@@ -3402,71 +3406,255 @@ const RENDERER = (() => {
         ctx.fillStyle = "#ffffff";
         ctx.fillRect(-1, -5, 2, 7);
         ctx.restore();
-      } else if (b.kind === "shell") {
-        // 포트리스 중구경 철갑 폭발탄 (뾰족한 포탄 + 꼬리 잔상)
+      } else if (b.style === "fortress_rocket" || b.kind === "shell") {
+        // 포트리스-B: 굵은 철갑 로켓 탄두 + 뒤쪽 붉은 추진 화염
         const ang = Math.atan2(b.vy, b.vx) + Math.PI * 0.5;
         ctx.save();
         ctx.translate(b.x, b.y);
         ctx.rotate(ang);
 
-        const tg = ctx.createLinearGradient(0, 0, 0, 22);
-        tg.addColorStop(0, "rgba(249, 115, 22, 0.7)");
-        tg.addColorStop(1, "rgba(249, 115, 22, 0)");
+        const flicker = 0.85 + Math.sin(timeSec * 55 + i) * 0.2;
+        const tg = ctx.createLinearGradient(0, 4, 0, 22 * flicker);
+        tg.addColorStop(0, "rgba(254, 240, 138, 0.92)");
+        tg.addColorStop(0.4, "rgba(239, 68, 68, 0.85)");
+        tg.addColorStop(1, "rgba(239, 68, 68, 0)");
         ctx.fillStyle = tg;
-        ctx.fillRect(-3, 2, 6, 20);
-
-        ctx.fillStyle = "#0f172a";
         ctx.beginPath();
-        ctx.moveTo(0, -10);
-        ctx.quadraticCurveTo(5, -4, 4.5, 6);
-        ctx.lineTo(-4.5, 6);
-        ctx.quadraticCurveTo(-5, -4, 0, -10);
+        ctx.moveTo(-3.4, 5);
+        ctx.lineTo(3.4, 5);
+        ctx.lineTo(0, 22 * flicker);
         ctx.closePath();
         ctx.fill();
 
+        ctx.fillStyle = "#0f172a";
+        ctx.beginPath();
+        ctx.moveTo(0, -11);
+        ctx.quadraticCurveTo(5.4, -4, 4.8, 6.2);
+        ctx.lineTo(-4.8, 6.2);
+        ctx.quadraticCurveTo(-5.4, -4, 0, -11);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.fillStyle = "#64748b";
+        ctx.beginPath();
+        ctx.moveTo(0, -9.2);
+        ctx.quadraticCurveTo(3.8, -3, 3.5, 5);
+        ctx.lineTo(-3.5, 5);
+        ctx.quadraticCurveTo(-3.8, -3, 0, -9.2);
+        ctx.closePath();
+        ctx.fill();
+
+        // 붉은 고폭 탄두 팁 + 하이라이트
         ctx.fillStyle = "#f97316";
         ctx.beginPath();
-        ctx.moveTo(0, -8.2);
-        ctx.quadraticCurveTo(3.4, -3, 3.2, 4.8);
-        ctx.lineTo(-3.2, 4.8);
-        ctx.quadraticCurveTo(-3.4, -3, 0, -8.2);
+        ctx.moveTo(0, -9.2);
+        ctx.lineTo(2.7, -3.5);
+        ctx.lineTo(-2.7, -3.5);
         ctx.closePath();
         ctx.fill();
 
         ctx.fillStyle = "#fef9c3";
         ctx.beginPath();
-        ctx.ellipse(0, -2, 1.4, 4.2, 0, 0, TWO_PI);
+        ctx.ellipse(0, -1.5, 1.3, 4.0, 0, 0, TWO_PI);
         ctx.fill();
         ctx.restore();
-      } else {
-        // 고속 예광탄 (끝이 뾰족한 트레이서 + 반투명 꼬리 잔상)
+      } else if (b.style === "fortress_incendiary") {
+        // 포트리스-B 윙맨: 작은 주황 소이탄
         const ang = Math.atan2(b.vy, b.vx) + Math.PI * 0.5;
-        const isWing = b.kind === "wing";
-        const len = isWing ? 13 : 17;
-        const w = isWing ? 2.2 : 2.8;
+        ctx.save();
+        ctx.translate(b.x, b.y);
+        ctx.rotate(ang);
+        ctx.fillStyle = "rgba(249, 115, 22, 0.35)";
+        ctx.beginPath();
+        ctx.ellipse(0, 4, 3.6, 8, 0, 0, TWO_PI);
+        ctx.fill();
+        ctx.fillStyle = "#f97316";
+        ctx.beginPath();
+        ctx.arc(0, -1, 3.6, 0, TWO_PI);
+        ctx.fill();
+        ctx.fillStyle = "#fef08a";
+        ctx.beginPath();
+        ctx.arc(0, -1.5, 1.9, 0, TWO_PI);
+        ctx.fill();
+        ctx.restore();
+      } else if (b.style === "falcon_mini_rocket") {
+        // 팔콘-P 윙맨 3발마다 발사되는 미니 로켓
+        const ang = Math.atan2(b.vy, b.vx) + Math.PI * 0.5;
+        ctx.save();
+        ctx.translate(b.x, b.y);
+        ctx.rotate(ang);
+        drawAfterburner(ctx, 0, 4.5, 8, 3, timeSec, 0.9);
+        ctx.fillStyle = "#0f172a";
+        ctx.beginPath();
+        ctx.moveTo(0, -7.5);
+        ctx.lineTo(3.2, -1);
+        ctx.lineTo(2.8, 5);
+        ctx.lineTo(-2.8, 5);
+        ctx.lineTo(-3.2, -1);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = "#f59e0b";
+        ctx.beginPath();
+        ctx.moveTo(0, -6.2);
+        ctx.lineTo(2.1, -1);
+        ctx.lineTo(1.9, 4);
+        ctx.lineTo(-1.9, 4);
+        ctx.lineTo(-2.1, -1);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = "#fef9c3";
+        ctx.fillRect(-0.8, -4.2, 1.6, 5.2);
+        ctx.restore();
+      } else if (b.style === "spit_bolt" || b.style === "spit_core_bolt" || b.style === "spit_wing") {
+        // 스핏-Z: 길고 날렵한 청백색 고속 광선 볼트 (LV.4 중앙 강화 광선 지원)
+        const ang = Math.atan2(b.vy, b.vx) + Math.PI * 0.5;
+        const isCore = b.style === "spit_core_bolt";
+        const isWing = b.style === "spit_wing";
+        const len = isCore ? 29 : isWing ? 16 : 22;
+        const w = isCore ? 3.2 : isWing ? 1.8 : 2.3;
 
         ctx.save();
         ctx.translate(b.x, b.y);
         ctx.rotate(ang);
 
-        // 반투명 꼬리 잔상
-        const tail = ctx.createLinearGradient(0, 0, 0, len + 10);
-        tail.addColorStop(0, b.color);
-        tail.addColorStop(1, "rgba(255, 255, 255, 0)");
-        ctx.globalAlpha = 0.55;
+        // 반투명 청색 잔상 레이어 (shadowBlur 대체)
+        const tail = ctx.createLinearGradient(0, -len * 0.45, 0, len + 12);
+        tail.addColorStop(0, isCore ? "rgba(125, 211, 252, 0.92)" : "rgba(56, 189, 248, 0.78)");
+        tail.addColorStop(0.45, "rgba(56, 189, 248, 0.35)");
+        tail.addColorStop(1, "rgba(56, 189, 248, 0)");
         ctx.fillStyle = tail;
         ctx.beginPath();
-        ctx.moveTo(-w * 0.85, 1);
-        ctx.lineTo(w * 0.85, 1);
-        ctx.lineTo(0, len + 10);
+        ctx.moveTo(0, -len * 0.65);
+        ctx.lineTo(w * 1.45, 2);
+        ctx.lineTo(0, len + 12);
+        ctx.lineTo(-w * 1.45, 2);
         ctx.closePath();
         ctx.fill();
 
-        // 뾰족한 탄두 + 밝은 흰색 코어
-        ctx.globalAlpha = 1;
-        ctx.fillStyle = b.color;
+        // 선명한 청백색 코어
+        ctx.fillStyle = "#e0f2fe";
         ctx.beginPath();
-        ctx.moveTo(0, -len * 0.62);
+        ctx.moveTo(0, -len * 0.6);
+        ctx.lineTo(w * 0.8, 2);
+        ctx.lineTo(0, len * 0.45);
+        ctx.lineTo(-w * 0.8, 2);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(-w * 0.32, -len * 0.48, w * 0.64, len * 0.72);
+        ctx.restore();
+      } else if (b.style === "valkyrie_spear") {
+        // 발키리-X 중앙: 날카로운 마젠타 에너지 창
+        const ang = Math.atan2(b.vy, b.vx) + Math.PI * 0.5;
+        ctx.save();
+        ctx.translate(b.x, b.y);
+        ctx.rotate(ang);
+
+        const sg = ctx.createLinearGradient(0, -14, 0, 20);
+        sg.addColorStop(0, "rgba(232, 121, 249, 0.92)");
+        sg.addColorStop(0.55, "rgba(192, 132, 252, 0.5)");
+        sg.addColorStop(1, "rgba(56, 189, 248, 0)");
+        ctx.fillStyle = sg;
+        ctx.beginPath();
+        ctx.moveTo(0, -15);
+        ctx.lineTo(4.2, -1);
+        ctx.lineTo(0, 20);
+        ctx.lineTo(-4.2, -1);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.fillStyle = "#f0abfc";
+        ctx.beginPath();
+        ctx.moveTo(0, -13);
+        ctx.lineTo(2.4, 0);
+        ctx.lineTo(0, 9);
+        ctx.lineTo(-2.4, 0);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.fillStyle = "#ffffff";
+        ctx.beginPath();
+        ctx.moveTo(0, -10.5);
+        ctx.lineTo(1.1, 0);
+        ctx.lineTo(0, 6);
+        ctx.lineTo(-1.1, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      } else if (b.style === "valkyrie_crescent") {
+        // 발키리-X 외곽: 진행 방향으로 휘어진 보라/시안 초승달 에너지파
+        const ang = Math.atan2(b.vy, b.vx) + Math.PI * 0.5;
+        ctx.save();
+        ctx.translate(b.x, b.y);
+        ctx.rotate(ang);
+
+        ctx.strokeStyle = "rgba(56, 189, 248, 0.45)";
+        ctx.lineWidth = 4.6;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.arc(0, 5, 9, -Math.PI * 0.82, -Math.PI * 0.18);
+        ctx.stroke();
+
+        ctx.strokeStyle = "#c084fc";
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.arc(0, 5, 9, -Math.PI * 0.8, -Math.PI * 0.2);
+        ctx.stroke();
+
+        ctx.strokeStyle = "#ffffff";
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.arc(0, 4.5, 9, -Math.PI * 0.72, -Math.PI * 0.28);
+        ctx.stroke();
+        ctx.restore();
+      } else if (b.style === "valkyrie_ring") {
+        // 발키리-X 윙맨: 사인파 궤적 트윈 에너지 링
+        ctx.save();
+        ctx.translate(b.x, b.y);
+        ctx.strokeStyle = "rgba(56, 189, 248, 0.45)";
+        ctx.lineWidth = 3.2;
+        ctx.beginPath();
+        ctx.arc(0, 0, 4.8, 0, TWO_PI);
+        ctx.stroke();
+        ctx.strokeStyle = "#e879f9";
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(0, 0, 4.4, 0, TWO_PI);
+        ctx.stroke();
+        ctx.fillStyle = "#ffffff";
+        ctx.beginPath();
+        ctx.arc(0, 0, 1.6, 0, TWO_PI);
+        ctx.fill();
+        ctx.restore();
+      } else {
+        // 팔콘-P 기본: 뾰족한 황금색 예광탄 + 주황/노랑 화염 꼬리 잔상
+        const ang = Math.atan2(b.vy, b.vx) + Math.PI * 0.5;
+        const isWing = b.kind === "wing";
+        const len = isWing ? 13 : 18;
+        const w = isWing ? 2.2 : 2.9;
+
+        ctx.save();
+        ctx.translate(b.x, b.y);
+        ctx.rotate(ang);
+
+        // 주황/노랑 화염 꼬리 잔상
+        const tail = ctx.createLinearGradient(0, 0, 0, len + 11);
+        tail.addColorStop(0, "#fde047");
+        tail.addColorStop(0.45, "rgba(249, 115, 22, 0.7)");
+        tail.addColorStop(1, "rgba(249, 115, 22, 0)");
+        ctx.fillStyle = tail;
+        ctx.beginPath();
+        ctx.moveTo(-w * 0.9, 1);
+        ctx.lineTo(w * 0.9, 1);
+        ctx.lineTo(0, len + 11);
+        ctx.closePath();
+        ctx.fill();
+
+        // 뾰족한 황금 탄두 + 밝은 흰색 코어
+        ctx.fillStyle = b.color || "#f5b942";
+        ctx.beginPath();
+        ctx.moveTo(0, -len * 0.65);
         ctx.lineTo(w, 2);
         ctx.lineTo(0, 6);
         ctx.lineTo(-w, 2);
@@ -3475,7 +3663,7 @@ const RENDERER = (() => {
 
         ctx.fillStyle = "#ffffff";
         ctx.beginPath();
-        ctx.moveTo(0, -len * 0.5);
+        ctx.moveTo(0, -len * 0.52);
         ctx.lineTo(w * 0.48, 1.5);
         ctx.lineTo(0, 4.5);
         ctx.lineTo(-w * 0.48, 1.5);
@@ -3495,15 +3683,64 @@ const RENDERER = (() => {
       ctx.globalAlpha = alpha;
       ctx.translate(mf.x, mf.y);
 
-      ctx.fillStyle = mf.color;
-      ctx.beginPath();
-      ctx.ellipse(0, -r * 0.35, r * 0.75, r * 1.15, 0, 0, TWO_PI);
-      ctx.fill();
+      if (mf.style === "spit_spark") {
+        // 스핏-Z: 날카로운 청백색 전기 스파크 머즐 플래시
+        ctx.strokeStyle = "#38bdf8";
+        ctx.lineWidth = 2.0;
+        ctx.beginPath();
+        ctx.moveTo(-r * 1.3, 0);
+        ctx.lineTo(r * 1.3, 0);
+        ctx.moveTo(0, -r * 1.6);
+        ctx.lineTo(0, r * 0.7);
+        ctx.stroke();
 
-      ctx.fillStyle = "#ffffff";
-      ctx.beginPath();
-      ctx.arc(0, -r * 0.2, r * 0.48, 0, TWO_PI);
-      ctx.fill();
+        ctx.strokeStyle = "#ffffff";
+        ctx.lineWidth = 1.1;
+        ctx.beginPath();
+        ctx.moveTo(-r * 0.85, -r * 0.45);
+        ctx.lineTo(r * 0.85, r * 0.25);
+        ctx.moveTo(r * 0.85, -r * 0.45);
+        ctx.lineTo(-r * 0.85, r * 0.25);
+        ctx.stroke();
+      } else if (mf.style === "fortress_blast") {
+        // 포트리스-B: 묵직한 주황 원형 포염
+        ctx.fillStyle = "rgba(249, 115, 22, 0.55)";
+        ctx.beginPath();
+        ctx.arc(0, -r * 0.25, r * 1.25, 0, TWO_PI);
+        ctx.fill();
+        ctx.fillStyle = "#fb923c";
+        ctx.beginPath();
+        ctx.arc(0, -r * 0.2, r * 0.85, 0, TWO_PI);
+        ctx.fill();
+        ctx.fillStyle = "#fef9c3";
+        ctx.beginPath();
+        ctx.arc(0, -r * 0.15, r * 0.45, 0, TWO_PI);
+        ctx.fill();
+      } else if (mf.style === "valkyrie_muzzle") {
+        // 발키리-X: 마젠타/시안 에너지 다이아몬드 섬광
+        ctx.fillStyle = "rgba(192, 132, 252, 0.65)";
+        ctx.beginPath();
+        ctx.moveTo(0, -r * 1.45);
+        ctx.lineTo(r * 0.9, -r * 0.2);
+        ctx.lineTo(0, r * 0.65);
+        ctx.lineTo(-r * 0.9, -r * 0.2);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = "#ffffff";
+        ctx.beginPath();
+        ctx.arc(0, -r * 0.2, r * 0.42, 0, TWO_PI);
+        ctx.fill();
+      } else {
+        ctx.fillStyle = mf.color;
+        ctx.beginPath();
+        ctx.ellipse(0, -r * 0.35, r * 0.75, r * 1.15, 0, 0, TWO_PI);
+        ctx.fill();
+
+        ctx.fillStyle = "#ffffff";
+        ctx.beginPath();
+        ctx.arc(0, -r * 0.2, r * 0.48, 0, TWO_PI);
+        ctx.fill();
+      }
       ctx.restore();
     }
   }
@@ -3751,6 +3988,72 @@ const RENDERER = (() => {
         ctx.lineTo(pt.x - pt.vx * 0.035, pt.y - pt.vy * 0.035);
         ctx.stroke();
         ctx.restore();
+      } else if (pt.kind === "casing") {
+        // 팔콘-P 금색 탄피 파티클
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.translate(pt.x, pt.y);
+        ctx.rotate((pt.rot || 0) + pt.age * (pt.vrot || 14));
+        ctx.fillStyle = "#d97706";
+        ctx.fillRect(-2.1, -0.9, 4.2, 1.8);
+        ctx.fillStyle = "#fef08a";
+        ctx.fillRect(-1.4, -0.5, 2.8, 0.9);
+        ctx.restore();
+      } else if (pt.kind === "cross_flash") {
+        // 스핏-Z 피격 십자(+) 전기 섬광
+        const s = pt.size * (0.6 + frac * 0.9);
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.translate(pt.x, pt.y);
+        ctx.strokeStyle = pt.color || "#38bdf8";
+        ctx.lineWidth = 2.6 * (1 - frac * 0.6);
+        ctx.beginPath();
+        ctx.moveTo(-s, 0);
+        ctx.lineTo(s, 0);
+        ctx.moveTo(0, -s);
+        ctx.lineTo(0, s);
+        ctx.stroke();
+        ctx.strokeStyle = "#ffffff";
+        ctx.lineWidth = 1.2 * (1 - frac * 0.5);
+        ctx.beginPath();
+        ctx.moveTo(-s * 0.7, 0);
+        ctx.lineTo(s * 0.7, 0);
+        ctx.moveTo(0, -s * 0.7);
+        ctx.lineTo(0, s * 0.7);
+        ctx.stroke();
+        ctx.restore();
+      } else if (pt.kind === "shock_ring") {
+        // 포트리스-B 광역 충격파 링
+        const r = pt.size * (0.35 + frac * 0.78);
+        ctx.save();
+        ctx.globalAlpha = alpha * 0.9;
+        ctx.strokeStyle = pt.color || "#f97316";
+        ctx.lineWidth = Math.max(1.2, (1 - frac) * 3.8);
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, r, 0, TWO_PI);
+        ctx.stroke();
+        ctx.strokeStyle = "rgba(254, 240, 138, 0.85)";
+        ctx.lineWidth = Math.max(0.8, (1 - frac) * 1.6);
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, r * 0.86, 0, TWO_PI);
+        ctx.stroke();
+        ctx.restore();
+      } else if (pt.kind === "energy_ring") {
+        // 발키리-X 보라/시안 에너지 링 피격 이펙트
+        const r = pt.size * (0.28 + frac * 0.95);
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.strokeStyle = pt.color || "#c084fc";
+        ctx.lineWidth = Math.max(1.1, (1 - frac) * 3.0);
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, r, 0, TWO_PI);
+        ctx.stroke();
+        ctx.strokeStyle = "#38bdf8";
+        ctx.lineWidth = Math.max(0.8, (1 - frac) * 1.4);
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, r * 0.72, 0, TWO_PI);
+        ctx.stroke();
+        ctx.restore();
       } else if (pt.kind === "debris") {
         ctx.save();
         ctx.globalAlpha = alpha;
@@ -3828,6 +4131,46 @@ const RENDERER = (() => {
     ctx.fillText("READY!", CFG.width * 0.5 + slideX + 2, cy + 13);
     ctx.fillStyle = readyBlink ? "#ffffff" : "#fef08a";
     ctx.fillText("READY!", CFG.width * 0.5 + slideX, cy + 11);
+
+    ctx.restore();
+  }
+
+  // 스테이지 클리어 전진 이탈(Phase 2) 아케이드 배너
+  function drawStageOutroBanner(state) {
+    const outro = state.stageOutro;
+    if (!outro || !outro.active || outro.phase < 2) return;
+
+    const p2t = Math.max(0, outro.timer - 0.65);
+    const alpha = Math.min(1, p2t / 0.22);
+    const cy = CFG.height * 0.42;
+
+    ctx.save();
+    ctx.globalAlpha = alpha;
+
+    const bg = ctx.createLinearGradient(0, cy - 36, 0, cy + 38);
+    bg.addColorStop(0, "rgba(7, 13, 24, 0)");
+    bg.addColorStop(0.2, "rgba(7, 13, 24, 0.86)");
+    bg.addColorStop(0.8, "rgba(7, 13, 24, 0.86)");
+    bg.addColorStop(1, "rgba(7, 13, 24, 0)");
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, cy - 36, CFG.width, 74);
+
+    ctx.fillStyle = "#facc15";
+    ctx.fillRect(24, cy - 28, CFG.width - 48, 2);
+    ctx.fillRect(24, cy + 30, CFG.width - 48, 2);
+
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.font = '800 11px "Courier New", monospace';
+    ctx.fillStyle = "#38bdf8";
+    ctx.fillText("MISSION ACCOMPLISHED", CFG.width * 0.5, cy - 12);
+
+    const flashOn = Math.floor(p2t * 10) % 2 === 0;
+    ctx.font = '900 22px "Arial Black", Impact, sans-serif';
+    ctx.fillStyle = "#020617";
+    ctx.fillText("STAGE CLEAR", CFG.width * 0.5 + 2, cy + 13);
+    ctx.fillStyle = flashOn ? "#fef08a" : "#ffffff";
+    ctx.fillText("STAGE CLEAR", CFG.width * 0.5, cy + 11);
 
     ctx.restore();
   }
@@ -4109,12 +4452,19 @@ const RENDERER = (() => {
       }
     }
 
-    // 11) 플레이어 윙팁 비행운 + 윙맨 + 아군 기체
+    // 11) 플레이어 윙팁 비행운 + 윙맨 + 아군 기체 ("dead" 구간에는 화면에서 완전히 숨김)
     const p = state.player;
-    if (p.alive) {
+    if (p.alive && p.respawnState !== "dead") {
       drawWingtipTrails(p.trails);
 
-      const blinkHide = p.invuln > 0 && !(state.intro && state.intro.active) && Math.floor(p.invuln * 18) % 2 === 0;
+      const isEntering = p.respawnState === "entering";
+      const isOutroFly = state.stageOutro && state.stageOutro.active && state.stageOutro.phase === 2;
+      const blinkHide =
+        p.invuln > 0 &&
+        !isEntering &&
+        !isOutroFly &&
+        !(state.intro && state.intro.active) &&
+        Math.floor(p.invuln * 18) % 2 === 0;
       const lvl = p.shipDef.levels[Math.min(p.power - 1, p.shipDef.levels.length - 1)];
 
       // v2.0 하이퍼 오버드라이브 잔상(애프터이미지) & 황금 에너지 오라
@@ -4154,12 +4504,15 @@ const RENDERER = (() => {
         });
       }
 
-      const introBoost =
-        state.intro && state.intro.active && state.intro.timer > state.intro.duration - 1.1
-          ? 2.1
-          : p.hyperTimer > 0
-          ? 1.75
-          : 1;
+      const introBoost = isOutroFly
+        ? 2.8
+        : isEntering
+        ? 2.15
+        : state.intro && state.intro.active && state.intro.timer > state.intro.duration - 1.1
+        ? 2.1
+        : p.hyperTimer > 0
+        ? 1.75
+        : 1;
 
       drawPlayerAircraft(ctx, p.shipDef.id, p.x + 14, p.y + 18, {
         bank: p.bank,
@@ -4178,7 +4531,7 @@ const RENDERER = (() => {
       }
 
       // SHIFT 정밀 저속 이동 또는 모바일 터치 드래그 시 피탄 판정 코어 & 그레이즈/위험 감지 링 시각화
-      if (p.focused || p.touchActive) {
+      if (!isEntering && !isOutroFly && (p.focused || p.touchActive)) {
         const hitR = p.shipDef.stats.hitboxRadius;
         const grazeR = CFG.grazeRadius || 22;
         let nearDanger = false;
@@ -4261,8 +4614,9 @@ const RENDERER = (() => {
     }
     ctx.globalAlpha = 1;
 
-    // 16) 스테이지 출격 인트로 배너
+    // 16) 스테이지 출격 인트로 & 클리어 전진 이탈 배너
     drawStageIntroBanner(state);
+    drawStageOutroBanner(state);
 
     // 17) 화면 플래시
     if (state.flash.alpha > 0.01) {

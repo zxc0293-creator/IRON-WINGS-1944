@@ -1,22 +1,22 @@
 # IRON WINGS 1944 — 현황 리포트 (`GAME_STATUS.md`)
 
-> 본 문서는 `c:/Users/admin/Desktop/game2` 실제 소스 코드 전수 조사 및 Node.js 수식 계산 결과를 바탕으로 작성되었습니다.
-> (모바일 세로 전체화면 레이아웃 및 동적 논리 높이 스케일링 반영 기준)
+> 본 문서는 `c:/Users/admin/Desktop/game2` 실제 소스 코드 전수 조사 및 Node.js 수식·시뮬레이션 검증 결과를 바탕으로 작성되었습니다.
+> (**v1.9 업데이트** — 오락실 연출·기체 개성·재출격 개편 + v2.1 밸런스·최적화 패치 반영 기준)
 
 ## 1. 프로젝트 개요 & 파일 구성
 
 ### 1.1 전체 파일 목록
 | 파일 경로 | 크기(bytes) | 역할 요약 |
 |---|---:|---|
-| `index.html` | 26,194 | 메인 HTML 셸, 데스크톱 아케이드 캐비닛 프레임, 인게임 HUD 및 각종 오버레이 DOM |
+| `index.html` | 26,194 | 메인 HTML 셸(v1.9 마키·타이틀·업데이트 엠블럼), 데스크톱 캐비닛 프레임, 인게임 HUD 및 오버레이 DOM |
 | `style.css` | 45,155 | 90년대 아케이드 캐비닛/CRT 스타일, 모바일 세로 전체화면(`100vw × 100dvh`) 및 Safe Area 대응 CSS |
-| `data.js` | 70,484 | 전역 `CONFIG`, 난이도, 스킨 3종, 업적 12종, 무전 대사, 기체 4종, 적 24종, 보스 5종, 스테이지 5종 데이터 |
-| `combat.js` | 88,610 | 플레이어 이동/사격/차지/하이퍼/폭탄, 적 AI/탄막, 보스 페이즈/부위 파괴, 그레이즈·메달·정산 전투 엔진 |
-| `renderer.js` | 134,961 | HiDPI Canvas 2D 렌더러 (동적 세로 논리 높이 `360 × 640~900`, 기체·적·보스·배경·탄환·폭발·피격점 렌더링) |
-| `engine.js` | 74,877 | 아케이드 상태 머신(ATTRACT/SELECT/PLAYING/PAUSED/CLEAR/CONTINUE/NAME_ENTRY/GAMEOVER), 코인/랭킹/입력/HUD 바인딩 |
-| `audio.js` | 33,878 | Web Audio API 기반 FM 신스 BGM 8트랙 및 프로시저럴 아케이드 SFX 28종 합성기 |
+| `data.js` | 62,653 | 전역 `CONFIG`, 난이도, 스킨 3종, 업적 12종, 무전 대사, 기체 4종(`chargeMult`·`bulletStyle`), 적 24종, 보스 5종(`speedKillTime`), 스테이지 5종 (미사용 `PALETTE`/`SPRITES` 제거 완료) |
+| `combat.js` | 105,662 | 플레이어 이동/사격/차지/하이퍼/폭탄, 기체별 피격 이펙트, `stageOutro` 클리어 비행, `respawnState` 격추·재출격·산개 P 회수, 보스 레이저 견제탄·부위 파괴 HP 보정 |
+| `renderer.js` | 147,633 | HiDPI Canvas 2D 렌더러 (`shadowBlur` 미사용 최적화, 기체 4종별 탄환/머즐/피격 이펙트, `STAGE CLEAR` 배너, `P` 저잔여 점멸 경고) |
+| `engine.js` | 75,101 | 아케이드 상태 머신(ATTRACT/SELECT/PLAYING/PAUSED/CLEAR/CONTINUE/NAME_ENTRY/GAMEOVER), 연습 모드 스테이지별 권장 시작 파워 연동, 코인/랭킹/입력/HUD 바인딩 |
+| `audio.js` | 34,146 | Web Audio API 기반 FM 신스 BGM 9트랙 및 프로시저럴 아케이드 SFX 29종 합성기(`playRespawn` 추가) |
 | `manifest.webmanifest` | 729 | PWA 매니페스트 (`display: standalone`, `display_override: [fullscreen, standalone]`, `portrait`) |
-| `sw.js` | 1,661 | 오프라인 실행용 Service Worker (`CACHE_NAME = iron-wings-1944-v1.8`, Cache-First + 백그라운드 갱신) |
+| `sw.js` | 1,661 | 오프라인 실행용 Service Worker (`CACHE_NAME = iron-wings-1944-v1.9`, Cache-First + 백그라운드 갱신) |
 | `assets/keyart.jpg` | 255,041 | 스플래시 및 어트랙트 타이틀 화면 배경 키아트 이미지 |
 | `assets/icon-192.png` | 115,206 | PWA 192×192 앱 아이콘 (any maskable) |
 | `assets/icon-512.png` | 767,367 | PWA 512×512 앱 아이콘 (any maskable) |
@@ -57,9 +57,9 @@
 | 스크롤 속도 | `CONFIG.scrollSpeed` | `54 px/s` (출격 인트로 중 1.5배) |
 | 드래그 감도 | `CONFIG.playerDragGain` / `TOUCH_SENS_STEPS` | 기본 `1.15`, 인게임 옵션 `[1.15, 1.35, 1.6]` (오프셋 모드 Y오프셋 `58px`) |
 | 저속 이동 배율 | `CONFIG.slowMoveRatio` | `0.48` (48%) |
-| 피격 무적 시간 | `CONFIG.invulnDuration` / `bombInvulnDuration` | 피격 `1.6s` / 폭탄 `2.1s` / 컨티뉴 `3.0s` / 하이퍼 `0.9s` |
-| 피격 시 적탄 소거 반경 | `CONFIG.hitClearBulletRadius` | `90 px` |
-| 피격 시 파워 하락 규칙 | `combat.js` `damagePlayer` | `p.power > 1`이면 `p.power -= 1` 하락 후 회수 가능한 `power` 아이템 1개 드롭 (`autoBombEnabled` ON & 폭탄 ≥1이면 피격 대신 자동 폭탄 발동) |
+| 피격 무적 시간 | `CONFIG.invulnDuration` / `bombInvulnDuration` | 재출격 진입(`0.65s`) 후 `2.0s` / 폭탄 `2.1s` / 컨티뉴 `3.0s` / 하이퍼 `0.9s` |
+| 피격 시 적탄 소거 반경 | `CONFIG.hitClearBulletRadius` | `95 px` (화면 위 기존 P/B 아이템 유지) |
+| 피격 시 격추·재출격 & 파워 규칙 | `combat.js` `damagePlayer` / `respawnState` | `autoBombEnabled` ON & 폭탄 ≥1이면 자동 폭탄 생존. 그 외 즉시 격추(`"dead"` `0.75s`, 대형 폭발) + `p.power = 1` 리셋 + 직전 파워 기준 `LV.2~3 → P 1개`, `LV.4 → P 2개` 화면 중앙 방향 산개(`isRecovery`, `8회` 튕김, 초반 `0.95s` 하강 완화). 잔기 남으면 하단 출격(`"entering"` `0.65s`, 폭탄 최소 `2개` 재보급, 진입 중 획득 허용) → `2.0s` 무적 |
 | 최대 파워 레벨 / 튕김 / 오버플로우 | `maxPowerLevel` / `powerBounceLimit` / `powerOverflowScore` | `LV.4` / 벽면 튕김 `5회` / MAX 추가 P 획득 시 `+2000점` + 차지 `+12` |
 | 차지 게이지 & 하이퍼 | `chargeMax` / `hyperMax` / `chargePerHit` / `chargePerKill` / `chargeHitCooldown` | 일반 차지 `100`, 하이퍼 `200` / 적중 `+0.72` (보스 `×0.8 = 0.576`) / 격파 `+1.8` / 내부 쿨타임 **있음** (`0.075s`) |
 | 그레이즈 / 탄 소거 별 / 1UP | `grazeRadius` / `grazeCharge` / `grazeScore` / `cancelStarScore` / `extendScores` | 반경 `22px`, 차지 `+2.2`, `+150점` / 별 `+250점` + 차지 `+0.4` / 1UP: `50000, 150000, 300000, 500000` (최대 잔기 `6`) |
@@ -102,25 +102,25 @@
 - **기체 간 MAX(LV.4) 합산 DPS 편차:** 최저 `spit` (**388.6**) ~ 최고 `valkyrie` (**429.5**, 해금 기체) → **10.5%** (초기 3기체 기준: `spit` 388.6 ~ `falcon` 401.7, 편차 **3.4%**로 매우 균일).
 - 참고: 집중(SHIFT) 시 윙맨 연사 `×0.85` 가속, 하이퍼(200%) 시 주무기 연사 `×0.72`·데미지 `×1.32` + 윙맨 연사 `×0.68`·데미지 `×1.35` 적용.
 
-### 3.2 차지 샷 분석 & 0% → 100% 실제 충전 시간
-> 계산 근거: `chargePerHit = 0.72` (보스 타격 시 `×0.8 = 0.576`), 내부 쿨타임 `chargeHitCooldown = 0.075s` (초당 최대 13.33회 발동). 주무기 일제 사격 탄환들은 동일 시점에 적중하면 내부 쿨타임으로 1회만 충전되며, 윙맨의 별도 발사 주기가 추가 충전 기회를 제공합니다(격파 보너스 `+1.8` 및 그레이즈 `+2.2` 제외 순수 사격 기준, MAX LV.4 기준).
+### 3.2 차지 샷 분석 & 0% → 100% 실제 충전 시간 (v1.9 `chargeMult` 평준화 반영)
+> 계산 근거: `chargePerHit = 0.72 × ship.chargeMult` (보스 타격 시 `×0.8`), 내부 쿨타임 `chargeHitCooldown = 0.075s`. Node.js 60FPS 시뮬레이션 실측값(격파 보너스 `+1.8` 및 그레이즈 `+2.2` 제외 순수 사격, MAX LV.4 기준).
 
-| 기체 | 타입 | 데미지 | 범위/발수/지속 | 일반 적 100% 명중 | 일반 적 70% 명중 | 보스전 100% 명중 | 보스전 70% 명중 |
+| 기체 (`chargeMult`) | 타입 | 데미지 | 범위/발수/지속 | 일반 적 100% 명중 | 일반 적 70% 명중 | 보스전 100% 명중 | 보스전 70% 명중 |
 |---|---|---:|---|---:|---:|---:|---:|
-| **팔콘-P** (`falcon`) | `homing_rockets` | 78×8=624 | 8발 유도, 탄속 440, 폭발반경 28px (총 624) | 12s | 17.2s | 15s | 21.5s |
-| **스핏-Z** (`spit`) | `rail_pierce` | 660 | 관통 빔 폭 26px, 지속 0.75s (0.075s/틱) | 10.4s | 14.5s | 13s | 18.1s |
-| **포트리스-B** (`fortress`) | `flak_shell` | 580 | 반경 115px, 적탄 소거=true, 0.42s 후 기폭 | 15.5s | 22.1s | 19.3s | 27.6s |
-| **발키리-X** (`valkyrie`) | `nova_burst` | 680 | 기체 중심 반경 155px, 적탄 별변환(178px) | 10.4s | 14.3s | 13s | 17.9s |
+| **팔콘-P** (`1.12`) | `homing_rockets` | 78×8=624 | 8발 유도, 탄속 440, 폭발반경 28px (총 624) | 15.5s | 18.0s | 19.4s | 22.8s |
+| **스핏-Z** (`1.00`) | `rail_pierce` | 660 | 관통 빔 폭 26px, 지속 0.75s (0.075s/틱) | 14.1s | 18.0s | 17.7s | 22.5s |
+| **포트리스-B** (`1.45`) | `flak_shell` | 580 | 반경 115px, 적탄 소거=true, 0.42s 후 기폭 | 15.4s | 18.7s | 18.9s | 23.8s |
+| **발키리-X** (`0.96`) | `nova_burst` | 680 | 기체 중심 반경 155px, 적탄 별변환(178px) | 14.4s | 18.5s | 18.0s | 23.4s |
 
-### 3.3 폭탄 분석 & 스테이지 보스 최대 체력 대비 피해 비율
-> 모든 폭탄은 발동 즉시 전체 적탄 소거(`clearEnemyBullets`) 및 지속시간 동안 연속 적탄 소거 + 무적 `2.1s` 적용. (주의: 8장 코드 점검 메모에 기록한 대로 `tickTimer=0` 시작 특성상 실제 틱이 1회 더 들어가 표기 `dmg` 대비 약 12.5~14.3% 추가 피해가 발생할 수 있음 — 아래 표는 `data.js` 표기 `bomb.dmg` 기준)
+### 3.3 폭탄 분석 & 스테이지 보스 최대 체력 대비 실제 피해 비율 (v1.9 틱 버그 수정 & 보스 0.65배 저항 반영)
+> `b.ticksDone < ticks` 카운터로 표기 `bomb.dmg`와 일반 적 실제 피해량이 **100% 일치**하며, 보스 대상 폭탄 피해에는 **`0.65` 배율**이 적용됩니다.
 
-| 기체 | 타입 | 표기 총 피해 | 지속시간 | 적탄 소거 | ST.1 보스(11,200) | ST.2 보스(12,200) | ST.3 보스(13,200) | ST.4 보스(13,800) | ST.5 보스(14,800) |
-|---|---|---:|---:|---|---:|---:|---:|---:|---:|
-| **팔콘-P** (`falcon`) | `ally_squadron` | 1250 | 2s | 전체 소거(지속) | 11.2% | 10.2% | 9.5% | 9.1% | 8.4% |
-| **스핏-Z** (`spit`) | `cross_strike` | 1350 | 1.9s | 전체 소거(지속) | 12.1% | 11.1% | 10.2% | 9.8% | 9.1% |
-| **포트리스-B** (`fortress`) | `carpet_bomb` | 1500 | 2.2s | 전체 소거(지속) | 13.4% | 12.3% | 11.4% | 10.9% | 10.1% |
-| **발키리-X** (`valkyrie`) | `orbital_beam` | 1550 | 2.1s | 전체 소거(지속) | 13.8% | 12.7% | 11.7% | 11.2% | 10.5% |
+| 기체 | 타입 | 일반 적 실제 피해 | 보스 실제 피해 (×0.65) | 지속시간 | ST.1 보스(11,200) | ST.2 보스(12,200) | ST.3 보스(13,200) | ST.4 보스(13,800) | ST.5 보스(14,800) |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| **팔콘-P** (`falcon`) | `ally_squadron` | 1250 | **813** | 2.0s | 7.3% | 6.7% | 6.2% | 5.9% | 5.5% |
+| **스핏-Z** (`spit`) | `cross_strike` | 1350 | **878** | 1.9s | 7.8% | 7.2% | 6.7% | 6.4% | 5.9% |
+| **포트리스-B** (`fortress`) | `carpet_bomb` | 1500 | **975** | 2.2s | 8.7% | 8.0% | 7.4% | 7.1% | 6.6% |
+| **발키리-X** (`valkyrie`) | `orbital_beam` | 1550 | **1008** | 2.1s | 9.0% | 8.3% | 7.6% | 7.3% | 6.8% |
 
 ## 4. 적 유닛 전체 스탯 & 탄막 / TTK 표
 
@@ -511,3 +511,20 @@
 3. **레이저 예고선 회피 여유가 모든 보스에서 과도하게 넉넉함:** 가장 느린 `포트리스-B`(`205 px/s`) 기준으로도 모든 보스 레이저(예고 `0.66~0.74s`, 폭 `42~52px`)에서 탈출 필요 거리(`26.2~31.2px`) 대비 이동 가능 거리(`135.3~151.7px`)가 **4.3~5.5배**에 달해, 레이저 위협도가 낮습니다.
 4. **`포트리스-B`의 차지 충전 속도가 타 기체 대비 크게 느림:** `fireRate=0.175s`와 `chargeHitCooldown=0.075s` 구조 때문에 MAX 레벨 일반 적 100% 명중 시 `스핏-Z`(`10.4s`) 대비 `포트리스-B`(`15.5s`)는 **약 49% 더 오래** 걸리며, 보스전 70% 명중 기준으로는 `27.6s`로 보스전 1페이즈 내내 차지 샷을 1번도 못 쏠 수 있습니다.
 5. **Stage 1~5 전 구간에서 `스피드 킬 보너스(≤45s)` 조건이 후반 보스 교전 시간과 아슬아슬하게 어긋남:** 명중률 75% 순수 사격 기준 ST.4 보스 예상 교전 시간은 `44.2~48.5s`, ST.5 최종 보스는 `48.6~53.4s`로, 폭탄/하이퍼 없이는 45초 컷 달성이 기체(`발키리-X` vs `스핏-Z`/`포트리스-B`)에 따라 불공정하게 갈립니다.
+
+## 9. v1.9 업데이트 적용 및 Node.js 검증 결과
+
+> **적용 범위:** PART A (기체 4종 고유 탄환·머즐·피격 이펙트, 스테이지 클리어 `stageOutro` 전진 이탈, 정통 오락실 격추/재출격 `respawnState` + 피격 산개 `P` 재회수) + PART B (v2.1 밸런스·최적화 패치). 전체 UI/캐시 버전 표기 `v1.9` (`iron-wings-1944-v1.9`) 통일, `maxParticles = 150` 유지.
+
+| 검증 항목 | 기대 동작 | Node.js 시뮬레이션 실측 결과 | 판정 |
+|---|---|---|---|
+| **전 파일 문법 검증** | `data.js`, `audio.js`, `combat.js`, `renderer.js`, `engine.js`, `sw.js` 무오류 | 6개 파일 모두 파싱 성공, `PALETTE`/`SPRITES` 제거 및 `EXTERNAL_SPRITES` 유지 확인 | PASS |
+| **4기체 차지 충전 평준화** | `chargeMult` (`1.12 / 1.00 / 1.45 / 0.96`) 적용으로 편차 축소 | LV.4 일반 70% 기준 `18.0~18.7s`, 보스 70% 기준 `22.5~23.8s` (기존 49% 편차 → ~6% 이내) | PASS |
+| **폭탄 틱 버그 수정 & 보스 저항** | `ticksDone < ticks` 일치 + 보스 `0.65` 배율 | 4기체 모두 일반 적 피해 = 표기 `dmg` 100% 일치, 보스 피해 = 정확히 `0.65배` (`813/878/975/1008`) | PASS |
+| **보스 부위 파괴 2페이즈 HP 보정** | 양 부위 파괴 시 `phase2HpRatio` 이하로 HP 보정 | ST.1 보스(`11,200`, `0.55`) 양 주포 파괴 시 `phase = 2`, `hp = 6,160` 정확 보정 | PASS |
+| **보스 레이저 측면 견제탄 & 스피드킬 기준** | 레이저 발사 중 측면 느린 탄(`speed: 175`) 2회 발사 + 보스별 `speedKillTime` (`42/46/50/52/58s`) | 레이저 1회 시전 중 측면 견제탄 생성 확인, ST.1 `41s` 격파 시 `speedLimit = 42`로 `speedKillBonus = +5000` | PASS |
+| **Stage 2~5 파워 복구 지원** | 연습 모드 기본 시작 파워(`ST.1→1, ST.2→2, ST.3~5→3`) + 중보스 `power_or_bomb` `LV.4` 미만 시 `power` 우선 | `PRAC_DEFAULT_PWR = [1, 2, 3, 3, 3]`, 중보스 `power_or_bomb` 로직 확정 적용 | PASS |
+| **`stageOutro` 클리어 전진 비행** | Phase 1(`0~0.65s`) 금괴·별·`P` 자석 흡수 + 적탄 소거 → Phase 2(`0.65~1.85s`) 2.4배 스크롤·가속 이탈(`y < -70`) → `clear` | Phase 1 종료 전 원거리 금괴+`P` 전원 흡수(`itemsCollectedP1 = true`, `power: 1→2`), Phase 2 `playerY = -86` 이탈 후 `result = "clear"` | PASS |
+| **구석(`x=25, y=520`) `LV.4` 피격 & `P` 2개 재회수** | ① `LV.1` 리셋 + `"dead"`(`0.75s`) ② `P` 2개 중앙 방향(`vx > 0`) 산개 & `bounceLimit = 8` ③ `"dead"` 중 미획득 ④ `1.4s` 재출격 완료 시점까지 생존 + 폭탄 최소 2개 재보급 + `2.0s` 무적 ⑤ 재회수 시 고유 탄환·윙맨 즉시 복원 | ① `power = 1`, `respawnState = "dead"` ② `pItemsCount = 2`, `vx = 64, 108`, `bounceLimit = 8` ③ `pickedDuringDead = false` ④ `1.4s` 후 `state = "active"`, `invuln = 2.00s`, `bombs = 2`, `P` 2개 `(122, 365)`·`(196, 417)` 생존 ⑤ 재회수 후 `power = 3`, `valkyrie_spear`/`valkyrie_crescent`/`valkyrie_ring` 즉시 복원 | PASS |
+| **잔기 0 격추 여운** | 마지막 잔기 피격 시 `0.75s` 폭발 여운 후 `gameover` 전환 | 피격 직후 `deadState = "dead"`, `result = null` → `0.75s` 후 `result = "gameover"`, `alive = false` | PASS |
+| **모바일 최적화 & 파티클 상한** | 적 사격 Y 하한 `Math.min(height-130, 560)`, `shadowBlur` 미사용, `maxParticles = 150` | `renderer.js` `shadowBlur` 0건, 격추 시뮬레이션 중 `maxParticles = 33 ≤ 150` | PASS |
