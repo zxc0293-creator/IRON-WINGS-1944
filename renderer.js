@@ -3510,66 +3510,76 @@ const RENDERER = (() => {
       ctx.translate(b.x, b.y);
 
       if (shape === "needle") {
-        // 침탄 (길쭉한 화살촉형)
+        // 침탄 (길쭉한 화살촉형 — 모바일 고대비 외곽 링 강화)
         const ang = Math.atan2(b.vy, b.vx) + Math.PI * 0.5;
         ctx.rotate(ang);
 
+        ctx.fillStyle = "rgba(2, 6, 23, 0.55)";
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 2.1, 0, TWO_PI);
+        ctx.fill();
+
         ctx.fillStyle = "#020617";
         ctx.beginPath();
-        ctx.moveTo(0, -r * 2.5);
-        ctx.lineTo(r * 1.15, r * 0.8);
-        ctx.lineTo(0, r * 1.6);
-        ctx.lineTo(-r * 1.15, r * 0.8);
+        ctx.moveTo(0, -r * 2.65);
+        ctx.lineTo(r * 1.3, r * 0.85);
+        ctx.lineTo(0, r * 1.75);
+        ctx.lineTo(-r * 1.3, r * 0.85);
         ctx.closePath();
         ctx.fill();
 
         ctx.fillStyle = b.color;
         ctx.beginPath();
-        ctx.moveTo(0, -r * 2.05);
-        ctx.lineTo(r * 0.85, r * 0.65);
-        ctx.lineTo(0, r * 1.25);
-        ctx.lineTo(-r * 0.85, r * 0.65);
+        ctx.moveTo(0, -r * 2.15);
+        ctx.lineTo(r * 0.92, r * 0.68);
+        ctx.lineTo(0, r * 1.32);
+        ctx.lineTo(-r * 0.92, r * 0.68);
         ctx.closePath();
         ctx.fill();
 
         ctx.fillStyle = "#ffffff";
         ctx.beginPath();
-        ctx.moveTo(0, -r * 1.35);
-        ctx.lineTo(r * 0.42, r * 0.45);
-        ctx.lineTo(0, r * 0.85);
-        ctx.lineTo(-r * 0.42, r * 0.45);
+        ctx.moveTo(0, -r * 1.45);
+        ctx.lineTo(r * 0.48, r * 0.48);
+        ctx.lineTo(0, r * 0.92);
+        ctx.lineTo(-r * 0.48, r * 0.48);
         ctx.closePath();
         ctx.fill();
       } else if (shape === "plasma") {
-        // 타원 플라즈마탄
+        // 타원 플라즈마탄 (고대비 외곽 강화)
         const ang = Math.atan2(b.vy, b.vx) + Math.PI * 0.5;
         ctx.rotate(ang);
 
+        ctx.fillStyle = "rgba(2, 6, 23, 0.5)";
+        ctx.beginPath();
+        ctx.ellipse(0, 0, r * 1.55, r * 2.1, 0, 0, TWO_PI);
+        ctx.fill();
+
         ctx.fillStyle = "#020617";
         ctx.beginPath();
-        ctx.ellipse(0, 0, r * 1.18, r * 1.75, 0, 0, TWO_PI);
+        ctx.ellipse(0, 0, r * 1.28, r * 1.88, 0, 0, TWO_PI);
         ctx.fill();
 
         ctx.fillStyle = b.color;
         ctx.beginPath();
-        ctx.ellipse(0, 0, r * 0.9, r * 1.42, 0, 0, TWO_PI);
+        ctx.ellipse(0, 0, r * 0.96, r * 1.48, 0, 0, TWO_PI);
         ctx.fill();
 
         ctx.fillStyle = "#ffffff";
         ctx.beginPath();
-        ctx.ellipse(0, -r * 0.15, r * 0.46, r * 0.88, 0, 0, TWO_PI);
+        ctx.ellipse(0, -r * 0.12, r * 0.52, r * 0.95, 0, 0, TWO_PI);
         ctx.fill();
       } else if (shape === "diamond") {
-        // 회전 다이아몬드탄
+        // 회전 다이아몬드탄 (고대비 외곽 강화)
         ctx.rotate(timeSec * 7 + i * 0.7);
-        const s = r * 1.38;
+        const s = r * 1.44;
 
         ctx.fillStyle = "#020617";
         ctx.beginPath();
-        ctx.moveTo(0, -s - 1.5);
-        ctx.lineTo(s + 1.5, 0);
-        ctx.lineTo(0, s + 1.5);
-        ctx.lineTo(-s - 1.5, 0);
+        ctx.moveTo(0, -s - 2.2);
+        ctx.lineTo(s + 2.2, 0);
+        ctx.lineTo(0, s + 2.2);
+        ctx.lineTo(-s - 2.2, 0);
         ctx.closePath();
         ctx.fill();
 
@@ -3584,30 +3594,35 @@ const RENDERER = (() => {
 
         ctx.fillStyle = "#ffffff";
         ctx.beginPath();
-        ctx.moveTo(0, -s * 0.55);
-        ctx.lineTo(s * 0.55, 0);
-        ctx.lineTo(0, s * 0.55);
-        ctx.lineTo(-s * 0.55, 0);
+        ctx.moveTo(0, -s * 0.6);
+        ctx.lineTo(s * 0.6, 0);
+        ctx.lineTo(0, s * 0.6);
+        ctx.lineTo(-s * 0.6, 0);
         ctx.closePath();
         ctx.fill();
       } else {
-        // 대형 에너지구 (어두운 외곽선 + 네온 테두리 + 흰색 발광 코어)
+        // 대형 에너지구 (고대비 어두운 외곽선 + 네온 테두리 + 흰색 발광 코어)
         const pulse = 1 + Math.sin(timeSec * 18 + i) * 0.08;
         ctx.scale(pulse, pulse);
 
+        ctx.fillStyle = "rgba(2, 6, 23, 0.52)";
+        ctx.beginPath();
+        ctx.arc(0, 0, r + 3.4, 0, TWO_PI);
+        ctx.fill();
+
         ctx.fillStyle = "#020617";
         ctx.beginPath();
-        ctx.arc(0, 0, r + 2, 0, TWO_PI);
+        ctx.arc(0, 0, r + 2.2, 0, TWO_PI);
         ctx.fill();
 
         ctx.fillStyle = b.color;
         ctx.beginPath();
-        ctx.arc(0, 0, r + 0.7, 0, TWO_PI);
+        ctx.arc(0, 0, r + 0.9, 0, TWO_PI);
         ctx.fill();
 
         ctx.fillStyle = "#ffffff";
         ctx.beginPath();
-        ctx.arc(0, 0, Math.max(2, r * 0.58), 0, TWO_PI);
+        ctx.arc(0, 0, Math.max(2.2, r * 0.62), 0, TWO_PI);
         ctx.fill();
       }
       ctx.restore();
@@ -4154,17 +4169,33 @@ const RENDERER = (() => {
         });
       }
 
-      // SHIFT 정밀 저속 이동 시 피탄 판정 코어 & 그레이즈 링 시각화
-      if (p.focused) {
+      // SHIFT 정밀 저속 이동 또는 모바일 터치 드래그 시 피탄 판정 코어 & 그레이즈/위험 감지 링 시각화
+      if (p.focused || p.touchActive) {
         const hitR = p.shipDef.stats.hitboxRadius;
         const grazeR = CFG.grazeRadius || 22;
+        let nearDanger = false;
+        const dangerRSq = 62 * 62;
+        for (let bi = 0; bi < state.enemyBullets.length; bi++) {
+          const eb = state.enemyBullets[bi];
+          const dx = eb.x - p.x;
+          const dy = eb.y - p.y;
+          if (dx * dx + dy * dy <= dangerRSq) {
+            nearDanger = true;
+            break;
+          }
+        }
+
         ctx.save();
         ctx.translate(p.x, p.y);
-        // 외곽 그레이즈 감지 링 (점선 회전)
+        // 외곽 그레이즈 / 근접 탄막 위험 감지 링 (점선 회전)
         ctx.save();
-        ctx.rotate(timeSec * 2.4);
-        ctx.strokeStyle = "rgba(56, 189, 248, 0.42)";
-        ctx.lineWidth = 1;
+        ctx.rotate(timeSec * (nearDanger ? 5.2 : 2.4));
+        ctx.strokeStyle = nearDanger
+          ? "rgba(248, 113, 113, 0.78)"
+          : p.focused
+          ? "rgba(56, 189, 248, 0.48)"
+          : "rgba(56, 189, 248, 0.28)";
+        ctx.lineWidth = nearDanger ? 1.5 : 1;
         ctx.setLineDash([4, 4]);
         ctx.beginPath();
         ctx.arc(0, 0, grazeR, 0, TWO_PI);
@@ -4172,7 +4203,7 @@ const RENDERER = (() => {
         ctx.restore();
 
         // 실제 피탄 코어 (붉은 글로우 + 선명한 흰색 중심점)
-        ctx.fillStyle = "rgba(239, 68, 68, 0.45)";
+        ctx.fillStyle = nearDanger ? "rgba(239, 68, 68, 0.65)" : "rgba(239, 68, 68, 0.42)";
         ctx.beginPath();
         ctx.arc(0, 0, hitR + 3, 0, TWO_PI);
         ctx.fill();

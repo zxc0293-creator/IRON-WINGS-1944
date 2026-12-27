@@ -12,6 +12,10 @@
   const SKIN_KEY = "iron_wings_1944_skin";
   const RADIO_KEY = "iron_wings_1944_radio";
   const ONECC_KEY = "iron_wings_1944_1cc";
+  const TOUCH_MODE_KEY = "iron_wings_1944_touch_mode";
+  const TOUCH_SENS_KEY = "iron_wings_1944_touch_sens";
+  const TOUCH_OFFSET_Y = 58; // 오프셋 추종 시 손가락 위쪽으로 기체를 띄우는 거리(논리 px)
+  const TOUCH_SENS_STEPS = [1.15, 1.35, 1.6];
   const CFG = GAME_DATA.CONFIG;
 
   const INITIAL_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-";
@@ -81,6 +85,9 @@
     btnCloseMedals: document.getElementById("btn-close-medals"),
 
     // 어트랙트 요소
+    appSplash: document.getElementById("app-splash"),
+    mobileThumbPad: document.getElementById("mobile-thumb-pad"),
+    btnInstallApp: document.getElementById("btn-install-app"),
     attract1up: document.getElementById("attract-1up"),
     attractHi: document.getElementById("attract-hi"),
     attractCredit: document.getElementById("attract-credit"),
@@ -119,6 +126,8 @@
     btnToggleCrt: document.getElementById("btn-toggle-crt"),
     btnToggleAutoBomb: document.getElementById("btn-toggle-autobomb"),
     btnToggleRadio: document.getElementById("btn-toggle-radio"),
+    btnToggleTouchMode: document.getElementById("btn-toggle-touchmode"),
+    btnToggleTouchSens: document.getElementById("btn-toggle-touchsens"),
     btnResume: document.getElementById("btn-resume"),
     btnRestartPause: document.getElementById("btn-restart-pause"),
     btnToTitlePause: document.getElementById("btn-to-title-pause"),
@@ -172,6 +181,9 @@
   let practicePower = 2;
   let radioEnabled = loadRadioSetting();
   let autoBombEnabled = loadAutoBombSetting();
+  let touchMode = loadTouchModeSetting(); // "relative" | "offset"
+  let touchSens = loadTouchSensSetting(); // 1.15 | 1.35 | 1.6
+  let deferredInstallPrompt = null;
   let unlockedShips = loadUnlockedShips();
   let unlockedMedals = loadUnlockedMedals();
   let has1ccClear = loadHas1cc();
@@ -219,7 +231,17 @@
 
   // 입력 상태
   const keys = {};
-  const drag = { active: false, pointerId: null, lastX: 0, lastY: 0, dx: 0, dy: 0 };
+  const drag = {
+    active: false,
+    pointerId: null,
+    fromPad: false,
+    lastX: 0,
+    lastY: 0,
+    dx: 0,
+    dy: 0,
+    targetX: null,
+    targetY: null,
+  };
   const queuedActions = { charge: false, bomb: false };
   const prevPadButtons = { charge: false, bomb: false, pause: false };
 
@@ -357,6 +379,51 @@
     } catch (_) {
       return true;
     }
+  }
+
+  function loadTouchModeSetting() {
+    try {
+      return localStorage.getItem(TOUCH_MODE_KEY) === "offset" ? "offset" : "relative";
+    } catch (_) {
+      return "relative";
+    }
+  }
+
+  function loadTouchSensSetting() {
+    try {
+      const val = parseFloat(localStorage.getItem(TOUCH_SENS_KEY) || "1.35");
+      return TOUCH_SENS_STEPS.includes(val) ? val : 1.35;
+    } catch (_) {
+      return 1.35;
+    }
+  }
+
+  function applyTouchUi() {
+    if (el.btnToggleTouchMode) {
+      el.btnToggleTouchMode.textContent = touchMode === "offset" ? "TOUCH: OFFSET" : "TOUCH: DRAG";
+      el.btnToggleTouchMode.classList.toggle("on", true);
+    }
+    if (el.btnToggleTouchSens) {
+      el.btnToggleTouchSens.textContent = `SENS: ${touchSens.toFixed(2).replace(/0$/, "")}x`;
+      el.btnToggleTouchSens.classList.toggle("on", touchMode === "relative");
+    }
+  }
+
+  function toggleTouchMode() {
+    AUDIO.unlock();
+    AUDIO.playUi();
+    touchMode = touchMode === "relative" ? "offset" : "relative";
+    try { localStorage.setItem(TOUCH_MODE_KEY, touchMode); } catch (_) {}
+    applyTouchUi();
+  }
+
+  function cycleTouchSens() {
+    AUDIO.unlock();
+    AUDIO.playUi();
+    const idx = TOUCH_SENS_STEPS.indexOf(touchSens);
+    touchSens = TOUCH_SENS_STEPS[(idx + 1) % TOUCH_SENS_STEPS.length];
+    try { localStorage.setItem(TOUCH_SENS_KEY, String(touchSens)); } catch (_) {}
+    applyTouchUi();
   }
 
   function loadUnlockedMedals() {
@@ -1013,6 +1080,16 @@
     const showHud = mode !== "ATTRACT" && mode !== "SELECT";
     el.hud.classList.toggle("hidden", !showHud);
     el.hudBottom.classList.toggle("hidden", !showHud);
+    if (el.mobileThumbPad) {
+      el.mobileThumbPad.classList.toggle("hidden", mode !== "PLAYING");
+    }
+    if (mode !== "PLAYING") {
+      drag.active = false;
+      drag.pointerId = null;
+      drag.targetX = null;
+      drag.targetY = null;
+      el.hudBottom.classList.remove("touch-dragging");
+    }
 
     syncCreditsUi();
 
@@ -1039,6 +1116,7 @@
       applyCrtSetting();
       applyAutoBombUi();
       applyRadioUi();
+      applyTouchUi();
     } else if (mode === "CLEAR" && state) {
       const isPractice = state.gameMode === "practice";
       if (!isPractice) {
@@ -1385,6 +1463,10 @@
       moveY,
       dragDx: drag.dx,
       dragDy: drag.dy,
+      dragGain: touchSens,
+      targetX: drag.active && touchMode === "offset" && !drag.fromPad ? drag.targetX : null,
+      targetY: drag.active && touchMode === "offset" && !drag.fromPad ? drag.targetY : null,
+      touchActive: drag.active,
       slow,
       triggerCharge: queuedActions.charge,
       triggerBomb: queuedActions.bomb,
@@ -1490,36 +1572,100 @@
       keys[e.code] = false;
     });
 
-    // 터치/마우스 상대 드래그
-    canvas.addEventListener("pointerdown", (e) => {
-      AUDIO.unlock();
-      if (mode !== "PLAYING" || drag.active) return;
-      drag.active = true;
-      drag.pointerId = e.pointerId;
-      drag.lastX = e.clientX;
-      drag.lastY = e.clientY;
-      canvas.setPointerCapture(e.pointerId);
-    });
-
-    canvas.addEventListener("pointermove", (e) => {
-      if (!drag.active || e.pointerId !== drag.pointerId || mode !== "PLAYING") return;
+    // 터치/마우스 상대 드래그 + 오프셋 추종 + 멀티터치 서브 탭(차지샷) + 하단 엄지 패드
+    function updateOffsetTarget(clientX, clientY) {
       const rect = canvas.getBoundingClientRect();
-      const scaleX = CFG.width / Math.max(1, rect.width);
-      const scaleY = CFG.height / Math.max(1, rect.height);
-      drag.dx += (e.clientX - drag.lastX) * scaleX;
-      drag.dy += (e.clientY - drag.lastY) * scaleY;
-      drag.lastX = e.clientX;
-      drag.lastY = e.clientY;
-    });
+      const lx = ((clientX - rect.left) / Math.max(1, rect.width)) * CFG.width;
+      const ly = ((clientY - rect.top) / Math.max(1, rect.height)) * CFG.height;
+      drag.targetX = lx;
+      drag.targetY = ly - TOUCH_OFFSET_Y;
+    }
 
-    const endDrag = (e) => {
-      if (drag.active && e.pointerId === drag.pointerId) {
-        drag.active = false;
-        drag.pointerId = null;
+    function bindDragSurface(targetEl, fromPad) {
+      if (!targetEl) return;
+      targetEl.addEventListener("pointerdown", (e) => {
+        AUDIO.unlock();
+        if (mode !== "PLAYING") return;
+        // 이미 한 손가락으로 드래그 중일 때 두 번째 손가락 탭 -> 차지샷/하이퍼 즉시 발동!
+        if (drag.active && e.pointerId !== drag.pointerId) {
+          queuedActions.charge = true;
+          return;
+        }
+        drag.active = true;
+        drag.pointerId = e.pointerId;
+        drag.fromPad = fromPad;
+        drag.lastX = e.clientX;
+        drag.lastY = e.clientY;
+        if (touchMode === "offset" && !fromPad) {
+          updateOffsetTarget(e.clientX, e.clientY);
+        } else {
+          drag.targetX = null;
+          drag.targetY = null;
+        }
+        el.hudBottom.classList.add("touch-dragging");
+        try {
+          targetEl.setPointerCapture(e.pointerId);
+        } catch (_) {}
+      });
+
+      targetEl.addEventListener("pointermove", (e) => {
+        if (!drag.active || e.pointerId !== drag.pointerId || mode !== "PLAYING") return;
+        const rect = canvas.getBoundingClientRect();
+        const scaleX = CFG.width / Math.max(1, rect.width);
+        const scaleY = CFG.height / Math.max(1, rect.height);
+        if (touchMode === "offset" && !drag.fromPad) {
+          updateOffsetTarget(e.clientX, e.clientY);
+        } else {
+          drag.dx += (e.clientX - drag.lastX) * scaleX;
+          drag.dy += (e.clientY - drag.lastY) * scaleY;
+        }
+        drag.lastX = e.clientX;
+        drag.lastY = e.clientY;
+      });
+
+      const endDrag = (e) => {
+        if (drag.active && e.pointerId === drag.pointerId) {
+          drag.active = false;
+          drag.pointerId = null;
+          drag.fromPad = false;
+          drag.targetX = null;
+          drag.targetY = null;
+          el.hudBottom.classList.remove("touch-dragging");
+        }
+      };
+      targetEl.addEventListener("pointerup", endDrag);
+      targetEl.addEventListener("pointercancel", endDrag);
+    }
+
+    bindDragSurface(canvas, false);
+    bindDragSurface(el.mobileThumbPad, true);
+
+    // 앱 스플래시 화면 탭 시 즉시 스킵
+    if (el.appSplash) {
+      el.appSplash.addEventListener("pointerdown", () => {
+        el.appSplash.classList.add("fade-out");
+        setTimeout(() => el.appSplash?.classList.add("hidden"), 260);
+      });
+    }
+
+    // PWA 앱 설치 버튼
+    el.btnInstallApp?.addEventListener("click", async () => {
+      AUDIO.unlock();
+      AUDIO.playUi();
+      if (deferredInstallPrompt) {
+        deferredInstallPrompt.prompt();
+        try {
+          const choice = await deferredInstallPrompt.userChoice;
+          if (choice && choice.outcome === "accepted") {
+            el.btnInstallApp.classList.add("hidden");
+          }
+        } catch (_) {}
+        deferredInstallPrompt = null;
+      } else {
+        // iOS Safari 등 beforeinstallprompt 미지원 환경 안내
+        alert("브라우저 메뉴의 [공유 ⬆] → [홈 화면에 추가]를 누르면 앱처럼 설치할 수 있습니다!");
       }
-    };
-    canvas.addEventListener("pointerup", endDrag);
-    canvas.addEventListener("pointercancel", endDrag);
+    });
 
     // 어트랙트 버튼
     el.btnInsertCoin?.addEventListener("click", insertCoin);
@@ -1658,6 +1804,8 @@
     el.btnToggleCrt?.addEventListener("click", toggleCrt);
     el.btnToggleAutoBomb?.addEventListener("click", toggleAutoBomb);
     el.btnToggleRadio?.addEventListener("click", toggleRadio);
+    el.btnToggleTouchMode?.addEventListener("click", toggleTouchMode);
+    el.btnToggleTouchSens?.addEventListener("click", cycleTouchSens);
     el.btnResume?.addEventListener("click", () => togglePause());
     el.btnRestartPause?.addEventListener("click", () => startNewGame(0, 0, null, false));
     el.btnToTitlePause?.addEventListener("click", () => {
@@ -1738,104 +1886,141 @@
   // ==================== 메인 루프 ====================
 
   function tick(now) {
-    const dt = Math.min(0.05, Math.max(0, (now - lastTime) / 1000));
-    lastTime = now;
-    const timeSec = now / 1000;
-
-    if (mode === "ATTRACT") {
-      titleScrollY += CFG.scrollSpeed * 0.8 * dt;
-      attractCycleTimer += dt;
-      if (attractCycleTimer >= 7.5) {
-        setAttractView(attractView === "hero" ? "ranking" : "hero");
-      }
-    } else if (mode === "SELECT") {
-      titleScrollY += CFG.scrollSpeed * 0.55 * dt;
-      // 선택된 기체 프리뷰 프로펠러 라이브 애니메이션
-      const activeCanvas = previewCanvases[selectedShipId];
-      if (activeCanvas) {
-        RENDERER.drawShipPreview(activeCanvas, selectedShipId, {
-          size: 44,
-          propPhase: timeSec * 42,
-          timeSec,
-          boost: 1.25,
-          skinId: selectedSkinId,
-        });
-      }
-    } else if (mode === "PLAYING" && state) {
-      const input = pollInput();
-      COMBAT.update(state, dt, input);
-      checkAchievements(state, false);
-      syncHud();
-
-      // v2.0 실시간 무전 통신 큐 처리
-      if (radioEnabled && state.radioQueue && state.radioQueue.length > 0 && radioTimer <= 0) {
-        const msg = state.radioQueue.shift();
-        if (el.radioBanner && el.radioSender && el.radioText) {
-          el.radioSender.textContent = msg.sender || "HQ COMMAND";
-          el.radioText.textContent = msg.text || "";
-          el.radioBanner.classList.toggle("enemy", msg.side === "enemy");
-          el.radioBanner.classList.remove("hidden");
-          radioTimer = 2.9;
-          if (AUDIO.playRadioBeep) AUDIO.playRadioBeep();
-        }
-      }
-      if (radioTimer > 0) {
-        radioTimer -= dt;
-        if (radioTimer <= 0 && el.radioBanner) {
-          el.radioBanner.classList.add("hidden");
-        }
-      }
-
-      if (state.result === "clear") {
-        setMode("CLEAR");
-      } else if (state.result === "gameover") {
-        setMode("CONTINUE");
-      }
-    } else if (mode === "CLEAR" && state && tallyTimer < TALLY_DURATION) {
-      tallyTimer = Math.min(TALLY_DURATION, tallyTimer + dt);
-      const progress = tallyTimer / TALLY_DURATION;
-      el.clearStats.innerHTML = buildClearBonusHtml(state, progress);
-      if (tallyTimer - tallyLastTick >= 0.085 && progress < 1) {
-        tallyLastTick = tallyTimer;
-        if (AUDIO.playTally) AUDIO.playTally();
-      }
-    } else if (mode === "CONTINUE" && state) {
-      continueAcc += dt;
-      if (continueAcc >= 1.0) {
-        continueAcc -= 1.0;
-        continueVal -= 1;
-        if (continueVal < 0) {
-          finishRunAfterContinue();
-        } else {
-          if (el.continueCount) {
-            el.continueCount.textContent = String(continueVal);
-            el.continueCount.classList.remove("pop");
-            void el.continueCount.offsetWidth;
-            el.continueCount.classList.add("pop");
-          }
-          if (AUDIO.playTick) AUDIO.playTick();
-        }
-      }
-    }
-
-    // v2.0 훈장 해금 토스트 큐 처리 (모든 화면 공용)
-    if (toastTimer > 0) {
-      toastTimer -= dt;
-      if (toastTimer <= 0 && el.medalToast) {
-        el.medalToast.classList.add("hidden");
-      }
-    } else if (toastQueue.length > 0 && el.medalToast) {
-      const nextMedal = toastQueue.shift();
-      if (el.medalToastIcon) el.medalToastIcon.textContent = nextMedal.icon || "🏆";
-      if (el.medalToastTitle) el.medalToastTitle.textContent = nextMedal.title;
-      el.medalToast.classList.remove("hidden");
-      toastTimer = 3.0;
-      if (AUDIO.playMedalUnlock) AUDIO.playMedalUnlock();
-    }
-
-    const freezeDt = mode === "PAUSED" || mode === "CONTINUE" || mode === "NAME_ENTRY" ? 0 : dt;
-    RENDERER.renderGame(state, titleScrollY, freezeDt, timeSec);
+    // 다음 프레임을 항상 먼저 예약하여 예외 시 게임 영구 멈춤 방지
     requestAnimationFrame(tick);
+
+    try {
+      const dt = Math.min(0.05, Math.max(0, (now - lastTime) / 1000));
+      lastTime = now;
+      const timeSec = now / 1000;
+
+      if (mode === "ATTRACT") {
+        titleScrollY += CFG.scrollSpeed * 0.8 * dt;
+        attractCycleTimer += dt;
+        if (attractCycleTimer >= 7.5) {
+          setAttractView(attractView === "hero" ? "ranking" : "hero");
+        }
+      } else if (mode === "SELECT") {
+        titleScrollY += CFG.scrollSpeed * 0.55 * dt;
+        // 선택된 기체 프리뷰 프로펠러 라이브 애니메이션
+        const activeCanvas = previewCanvases[selectedShipId];
+        if (activeCanvas) {
+          RENDERER.drawShipPreview(activeCanvas, selectedShipId, {
+            size: 44,
+            propPhase: timeSec * 42,
+            timeSec,
+            boost: 1.25,
+            skinId: selectedSkinId,
+          });
+        }
+      } else if (mode === "PLAYING" && state) {
+        const input = pollInput();
+        COMBAT.update(state, dt, input);
+        checkAchievements(state, false);
+        syncHud();
+
+        // v2.0 실시간 무전 통신 큐 처리
+        if (radioEnabled && state.radioQueue && state.radioQueue.length > 0 && radioTimer <= 0) {
+          const msg = state.radioQueue.shift();
+          if (el.radioBanner && el.radioSender && el.radioText) {
+            el.radioSender.textContent = msg.sender || "HQ COMMAND";
+            el.radioText.textContent = msg.text || "";
+            el.radioBanner.classList.toggle("enemy", msg.side === "enemy");
+            el.radioBanner.classList.remove("hidden");
+            radioTimer = 2.9;
+            if (AUDIO.playRadioBeep) AUDIO.playRadioBeep();
+          }
+        }
+        if (radioTimer > 0) {
+          radioTimer -= dt;
+          if (radioTimer <= 0 && el.radioBanner) {
+            el.radioBanner.classList.add("hidden");
+          }
+        }
+
+        if (state.result === "clear") {
+          setMode("CLEAR");
+        } else if (state.result === "gameover") {
+          setMode("CONTINUE");
+        }
+      } else if (mode === "CLEAR" && state && tallyTimer < TALLY_DURATION) {
+        tallyTimer = Math.min(TALLY_DURATION, tallyTimer + dt);
+        const progress = tallyTimer / TALLY_DURATION;
+        el.clearStats.innerHTML = buildClearBonusHtml(state, progress);
+        if (tallyTimer - tallyLastTick >= 0.085 && progress < 1) {
+          tallyLastTick = tallyTimer;
+          if (AUDIO.playTally) AUDIO.playTally();
+        }
+      } else if (mode === "CONTINUE" && state) {
+        continueAcc += dt;
+        if (continueAcc >= 1.0) {
+          continueAcc -= 1.0;
+          continueVal -= 1;
+          if (continueVal < 0) {
+            finishRunAfterContinue();
+          } else {
+            if (el.continueCount) {
+              el.continueCount.textContent = String(continueVal);
+              el.continueCount.classList.remove("pop");
+              void el.continueCount.offsetWidth;
+              el.continueCount.classList.add("pop");
+            }
+            if (AUDIO.playTick) AUDIO.playTick();
+          }
+        }
+      }
+
+      // v2.0 훈장 해금 토스트 큐 처리 (모든 화면 공용)
+      if (toastTimer > 0) {
+        toastTimer -= dt;
+        if (toastTimer <= 0 && el.medalToast) {
+          el.medalToast.classList.add("hidden");
+        }
+      } else if (toastQueue.length > 0 && el.medalToast) {
+        const nextMedal = toastQueue.shift();
+        if (el.medalToastIcon) el.medalToastIcon.textContent = nextMedal.icon || "🏆";
+        if (el.medalToastTitle) el.medalToastTitle.textContent = nextMedal.title;
+        el.medalToast.classList.remove("hidden");
+        toastTimer = 3.0;
+        if (AUDIO.playMedalUnlock) AUDIO.playMedalUnlock();
+      }
+
+      const freezeDt = mode === "PAUSED" || mode === "CONTINUE" || mode === "NAME_ENTRY" ? 0 : dt;
+      RENDERER.renderGame(state, titleScrollY, freezeDt, timeSec);
+    } catch (err) {
+      console.error("[IRON WINGS] Frame error recovered:", err);
+    }
+  }
+
+  // ==================== PWA 설치 & 서비스 워커 ====================
+
+  function initPwa() {
+    const isStandalone =
+      window.matchMedia?.("(display-mode: standalone)").matches ||
+      window.navigator.standalone === true;
+
+    if (!isStandalone) {
+      window.addEventListener("beforeinstallprompt", (e) => {
+        e.preventDefault();
+        deferredInstallPrompt = e;
+        el.btnInstallApp?.classList.remove("hidden");
+      });
+
+      window.addEventListener("appinstalled", () => {
+        deferredInstallPrompt = null;
+        el.btnInstallApp?.classList.add("hidden");
+      });
+
+      // iOS Safari에서는 홈 화면 추가 안내 버튼 노출
+      const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent);
+      if (isIos) {
+        el.btnInstallApp?.classList.remove("hidden");
+      }
+    }
+
+    if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1")) {
+      navigator.serviceWorker.register("./sw.js").catch(() => {});
+    }
   }
 
   // ==================== 초기화 ====================
@@ -1845,11 +2030,22 @@
     applyCrtSetting();
     applyAutoBombUi();
     applyRadioUi();
+    applyTouchUi();
     updateAudioUi();
     updateSkinUi();
     syncCreditsUi();
     bindEvents();
+    initPwa();
     setMode("ATTRACT");
+
+    // 앱 실행 스플래시 자동 페이드아웃
+    if (el.appSplash) {
+      setTimeout(() => {
+        el.appSplash?.classList.add("fade-out");
+        setTimeout(() => el.appSplash?.classList.add("hidden"), 320);
+      }, 1350);
+    }
+
     requestAnimationFrame(tick);
   }
 

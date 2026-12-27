@@ -526,14 +526,28 @@ const COMBAT = (() => {
       }
 
       if (input.dragDx || input.dragDy) {
-        dx += input.dragDx * cfg.playerDragGain;
-        dy += input.dragDy * cfg.playerDragGain;
+        const gain = input.dragGain || cfg.playerDragGain;
+        dx += input.dragDx * gain;
+        dy += input.dragDy * gain;
       }
 
       const prevX = p.x;
       const prevY = p.y;
-      p.x = clamp(p.x + dx, 18, cfg.width - 18);
-      p.y = clamp(p.y + dy, 38, cfg.height - 48);
+      const bottomLimit = input.touchActive ? cfg.height - 58 : cfg.height - 48;
+
+      if (input.targetX != null && input.targetY != null) {
+        // 오프셋 추종 모드: 손가락 위쪽으로 기체를 띄워 시야 가림 방지
+        const tx = clamp(input.targetX, 18, cfg.width - 18);
+        const ty = clamp(input.targetY, 38, bottomLimit);
+        const follow = Math.min(1, dt * 26);
+        p.x += (tx - p.x) * follow;
+        p.y += (ty - p.y) * follow;
+        dx = p.x - prevX;
+        dy = p.y - prevY;
+      } else {
+        p.x = clamp(p.x + dx, 18, cfg.width - 18);
+        p.y = clamp(p.y + dy, 38, bottomLimit);
+      }
 
       // 약한 리드샷(예측 조준)용 플레이어 이동 속도 보간 추적
       const invDt = dt > 0.001 ? 1 / dt : 60;
@@ -547,6 +561,7 @@ const COMBAT = (() => {
       const targetBank = clamp(dx / Math.max(0.001, speed * dt * 0.65), -1, 1);
       p.bank += (targetBank - p.bank) * Math.min(1, dt * 14);
       p.focused = !!input.slow;
+      p.touchActive = !!input.touchActive;
     }
 
     // 양 날개 끝 얇은 비행운(윙팁 트레일) 갱신
@@ -1044,6 +1059,7 @@ const COMBAT = (() => {
 
     for (let i = state.enemies.length - 1; i >= 0; i--) {
       const e = state.enemies[i];
+      if (!e || e.dead) continue;
       const def = e.def;
       e.age += dt;
       if (e.hitFlash > 0) e.hitFlash = Math.max(0, e.hitFlash - dt);
@@ -1209,12 +1225,14 @@ const COMBAT = (() => {
           state.squads[e.squadId].remaining -= 1;
           state.squads[e.squadId].allKilledByPlayer = false;
         }
-        state.enemies.splice(i, 1);
+        e.dead = true;
+        const curIdx = state.enemies.indexOf(e);
+        if (curIdx >= 0) state.enemies.splice(curIdx, 1);
         continue;
       }
 
       // 공중 적과 플레이어 기체 충돌 판정 (지상/해상 적은 상공 통과 가능)
-      if (p.alive && p.invuln <= 0 && e.layer === "air") {
+      if (p.alive && p.invuln <= 0 && e.layer === "air" && !e.dead) {
         const hitR = e.radius * 0.72 + p.shipDef.stats.hitboxRadius;
         if (distSq(e.x, e.y, p.x, p.y) <= hitR * hitR) {
           damagePlayer(state);
@@ -1350,6 +1368,7 @@ const COMBAT = (() => {
   }
 
   function damageEnemy(state, e, index, dmg, giveCharge = true) {
+    if (!e || e.dead) return false;
     e.hp -= dmg;
     e.hitFlash = 0.08;
     if (giveCharge) addCharge(state, GAME_DATA.CONFIG.chargePerHit, true);
@@ -1363,6 +1382,8 @@ const COMBAT = (() => {
   }
 
   function killEnemy(state, e, index, giveCharge = true) {
+    if (!e || e.dead) return;
+    e.dead = true;
     const def = e.def;
     const cfg = GAME_DATA.CONFIG;
     const p = state.player;
@@ -1454,7 +1475,8 @@ const COMBAT = (() => {
       }
     }
 
-    state.enemies.splice(index, 1);
+    const curIdx = state.enemies.indexOf(e);
+    if (curIdx >= 0) state.enemies.splice(curIdx, 1);
 
     // 연료 저장 탱크 등 파괴 가능 오브젝트의 연쇄 폭발 처리
     if (def.chainBlastRadius && def.chainBlastDmg && !e._chainTriggered) {
@@ -1936,10 +1958,12 @@ const COMBAT = (() => {
 
   function damageAllEnemiesInArea(state, cx, cy, radius, dmg, giveCharge = true) {
     const rSq = radius * radius;
-    for (let i = state.enemies.length - 1; i >= 0; i--) {
-      const e = state.enemies[i];
+    const snapshot = state.enemies.slice();
+    for (let i = snapshot.length - 1; i >= 0; i--) {
+      const e = snapshot[i];
+      if (!e || e.dead || e.hp <= 0) continue;
       if (distSq(cx, cy, e.x, e.y) <= (radius + e.radius) * (radius + e.radius)) {
-        damageEnemy(state, e, i, dmg, giveCharge);
+        damageEnemy(state, e, -1, dmg, giveCharge);
       }
     }
 
@@ -2032,6 +2056,7 @@ const COMBAT = (() => {
       // 1) 일반 적 피격 체크
       for (let j = state.enemies.length - 1; j >= 0; j--) {
         const e = state.enemies[j];
+        if (!e || e.dead) continue;
         const r = b.radius + e.radius;
         if (distSq(b.x, b.y, e.x, e.y) <= r * r) {
           hit = true;
@@ -2104,11 +2129,13 @@ const COMBAT = (() => {
         const tickDmg = bm.totalDmg / ticks;
         const halfW = bm.width * 0.5;
 
-        for (let j = state.enemies.length - 1; j >= 0; j--) {
-          const e = state.enemies[j];
+        const beamSnapshot = state.enemies.slice();
+        for (let j = beamSnapshot.length - 1; j >= 0; j--) {
+          const e = beamSnapshot[j];
+          if (!e || e.dead || e.hp <= 0) continue;
           if (e.y < bm.y && Math.abs(e.x - bm.x) <= halfW + e.radius) {
             spawnHitSparks(state, e.x, e.y, "#38bdf8");
-            damageEnemy(state, e, j, tickDmg, false);
+            damageEnemy(state, e, -1, tickDmg, false);
           }
         }
 

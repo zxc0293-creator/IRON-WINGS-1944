@@ -1,0 +1,27 @@
+{
+  "name": "IRON WINGS 1944 — ARCADE EDITION",
+  "short_name": "IRON WINGS",
+  "description": "90년대 아케이드 감성의 2차 대전 종스크롤 탄막 슈팅 게임",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "display_override": ["standalone", "fullscreen"],
+  "orientation": "portrait",
+  "background_color": "#05070c",
+  "theme_color": "#0d2238",
+  "categories": ["games", "entertainment"],
+  "icons": [
+    {
+      "src": "./assets/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./assets/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

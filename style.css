@@ -2079,3 +2079,202 @@ body {
   line-height: 1.25;
   margin-top: 2px;
 }
+
+
+/* ==================== PWA 앱 스플래시 & 타이틀 키아트 ==================== */
+.app-splash {
+  position: absolute;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
+  background: #05070c;
+  overflow: hidden;
+  cursor: pointer;
+  transition: opacity 0.3s ease;
+}
+
+.app-splash.fade-out {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.splash-art {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 45%;
+  animation: splashZoom 1.5s ease-out forwards;
+}
+
+@keyframes splashZoom {
+  from { transform: scale(1.06); }
+  to { transform: scale(1); }
+}
+
+.splash-vignette {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    180deg,
+    rgba(5, 7, 12, 0.35) 0%,
+    rgba(5, 7, 12, 0.05) 42%,
+    rgba(5, 7, 12, 0.85) 100%
+  );
+}
+
+.splash-footer {
+  position: relative;
+  z-index: 2;
+  width: 78%;
+  padding-bottom: 26px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.splash-bar {
+  width: 100%;
+  height: 5px;
+  border-radius: 99px;
+  background: rgba(15, 23, 42, 0.85);
+  border: 1px solid rgba(250, 204, 21, 0.45);
+  overflow: hidden;
+}
+
+.splash-bar-fill {
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg, #f97316, #facc15, #fef08a);
+  animation: splashLoad 1.25s ease-out forwards;
+}
+
+@keyframes splashLoad {
+  from { width: 8%; }
+  to { width: 100%; }
+}
+
+.splash-hint {
+  font-family: var(--font-pixel);
+  font-size: 7.5px;
+  letter-spacing: 0.08em;
+  color: #fde68a;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.95);
+}
+
+/* 타이틀(어트랙트) 풀스크린 키아트 배경 */
+.attract-overlay.has-keyart {
+  background: linear-gradient(
+    180deg,
+    rgba(4, 9, 18, 0.88) 0%,
+    rgba(4, 9, 18, 0.14) 24%,
+    rgba(4, 9, 18, 0.12) 64%,
+    rgba(4, 9, 18, 0.94) 100%
+  );
+}
+
+.attract-keyart-bg {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background:
+    url("assets/keyart.jpg") center 42% / cover no-repeat,
+    #07111e;
+  filter: contrast(1.04) saturate(1.08);
+}
+
+.logo-emblem.keyart-badge-only {
+  padding: 5px 10px;
+  background: rgba(6, 12, 24, 0.68);
+  border: 1px solid rgba(250, 204, 21, 0.42);
+  border-radius: 6px;
+  backdrop-filter: blur(2px);
+}
+
+.attract-overlay.has-keyart .attract-hero {
+  padding-top: 8px;
+}
+
+.attract-sub-row {
+  flex-wrap: wrap;
+}
+
+.mini-arcade-btn.install-btn {
+  border-color: #facc15;
+  background: linear-gradient(180deg, rgba(234, 179, 8, 0.28) 0%, rgba(161, 98, 7, 0.4) 100%);
+  color: #fef08a;
+  box-shadow: 0 0 10px rgba(250, 204, 21, 0.35);
+}
+
+/* ==================== 모바일 터치 최적화 & 하단 엄지 패드 ==================== */
+.hud-bottom {
+  transition: opacity 0.14s ease;
+}
+
+.hud-bottom.touch-dragging {
+  opacity: 0.62;
+}
+
+.hud-bottom.touch-dragging .action-buttons {
+  opacity: 0.92;
+}
+
+.mobile-thumb-pad {
+  display: none;
+}
+
+/* 모바일 세로 화면 (캐비닛 미표시 구간) */
+@media (max-width: 819px), (max-height: 619px) {
+  .cabinet-bezel {
+    flex-direction: column;
+    width: 100%;
+    height: 100%;
+    justify-content: center;
+  }
+}
+
+/* 세로로 긴 스마트폰(예: 19.5:9 / 20:9): 하단 남는 여백을 전용 엄지 조작 패드로 활용 */
+@media (max-width: 819px) and (max-aspect-ratio: 9/17) {
+  .cabinet-bezel {
+    justify-content: flex-start;
+  }
+
+  #game-wrap {
+    width: min(100vw, calc((100dvh - 86px) * 9 / 16));
+    height: min(calc(100vw * 16 / 9), calc(100dvh - 86px));
+  }
+
+  .mobile-thumb-pad {
+    display: flex;
+    flex: 1;
+    width: min(100vw, 500px);
+    min-height: 76px;
+    align-items: center;
+    justify-content: center;
+    background:
+      radial-gradient(circle at 50% 45%, rgba(56, 189, 248, 0.12) 0%, rgba(7, 11, 18, 0.96) 72%),
+      repeating-linear-gradient(
+        90deg,
+        rgba(148, 163, 184, 0.05) 0px,
+        rgba(148, 163, 184, 0.05) 1px,
+        transparent 1px,
+        transparent 24px
+      );
+    border-top: 1px solid rgba(56, 189, 248, 0.28);
+    touch-action: none;
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+
+  .thumb-pad-label {
+    font-family: var(--font-pixel);
+    font-size: 7.5px;
+    letter-spacing: 0.08em;
+    color: rgba(186, 230, 253, 0.55);
+    pointer-events: none;
+  }
+}
