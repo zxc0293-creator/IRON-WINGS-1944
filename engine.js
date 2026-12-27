@@ -100,9 +100,11 @@
     btnToggleRank: document.getElementById("btn-toggle-rank"),
     btnAttractCrt: document.getElementById("btn-attract-crt"),
     btnAttractSound: document.getElementById("btn-attract-sound"),
+    btnAttractFullscreen: document.getElementById("btn-attract-fullscreen"),
 
     // 기체 선택 격납고 요소
     btnBackAttract: document.getElementById("btn-back-attract"),
+    btnSelectFullscreen: document.getElementById("btn-select-fullscreen"),
     selectCredit: document.getElementById("select-credit"),
     shipList: document.getElementById("ship-list"),
     shipDetail: document.getElementById("ship-detail"),
@@ -128,6 +130,7 @@
     btnToggleRadio: document.getElementById("btn-toggle-radio"),
     btnToggleTouchMode: document.getElementById("btn-toggle-touchmode"),
     btnToggleTouchSens: document.getElementById("btn-toggle-touchsens"),
+    btnToggleFullscreen: document.getElementById("btn-toggle-fullscreen"),
     btnResume: document.getElementById("btn-resume"),
     btnRestartPause: document.getElementById("btn-restart-pause"),
     btnToTitlePause: document.getElementById("btn-to-title-pause"),
@@ -188,6 +191,9 @@
   let touchMode = loadTouchModeSetting(); // "relative" | "offset"
   let touchSens = loadTouchSensSetting(); // 1.15 | 1.35 | 1.6
   let deferredInstallPrompt = null;
+  let manualFullscreenExit = false;
+  let autoFullscreenAttempted = false;
+  let gameHistoryPushed = false;
   let unlockedShips = loadUnlockedShips();
   let unlockedMedals = loadUnlockedMedals();
   let has1ccClear = loadHas1cc();
@@ -722,6 +728,156 @@
     }
   }
 
+  // ==================== 모바일 몰입형 전체화면 컨트롤러 ====================
+
+  function isMobileDevice() {
+    return (
+      !!window.matchMedia?.("(pointer: coarse)").matches ||
+      "ontouchstart" in window ||
+      (navigator.maxTouchPoints || 0) > 0 ||
+      window.innerWidth <= 819
+    );
+  }
+
+  function isFullscreen() {
+    return !!(document.fullscreenElement || document.webkitFullscreenElement);
+  }
+
+  function supportsFullscreen() {
+    const root = document.documentElement;
+    return !!(
+      root &&
+      (typeof root.requestFullscreen === "function" ||
+        typeof root.webkitRequestFullscreen === "function")
+    );
+  }
+
+  function lockPortraitOrientation() {
+    try {
+      if (screen.orientation && typeof screen.orientation.lock === "function") {
+        const res = screen.orientation.lock("portrait");
+        if (res && typeof res.catch === "function") {
+          res.catch(() => {});
+        }
+      }
+    } catch (_) {}
+  }
+
+  function updateFullscreenUi() {
+    const active = isFullscreen();
+    if (el.btnToggleFullscreen) {
+      el.btnToggleFullscreen.textContent = active ? "FULLSCREEN ON" : "FULLSCREEN OFF";
+      el.btnToggleFullscreen.classList.toggle("on", active);
+    }
+    if (el.btnAttractFullscreen) {
+      el.btnAttractFullscreen.textContent = active ? "FULL ON" : "FULLSCREEN";
+      el.btnAttractFullscreen.classList.toggle("active", active);
+    }
+    if (el.btnSelectFullscreen) {
+      el.btnSelectFullscreen.textContent = active ? "EXIT" : "FULL";
+      el.btnSelectFullscreen.classList.toggle("active", active);
+    }
+  }
+
+  function enterImmersiveFullscreen({ force = false } = {}) {
+    if (isFullscreen() || !supportsFullscreen()) return Promise.resolve(false);
+    if (!force && (!isMobileDevice() || manualFullscreenExit)) return Promise.resolve(false);
+
+    const root = document.documentElement;
+    try {
+      let req = null;
+      if (typeof root.requestFullscreen === "function") {
+        try {
+          req = root.requestFullscreen({ navigationUI: "hide" });
+        } catch (_) {
+          req = root.requestFullscreen();
+        }
+      } else if (typeof root.webkitRequestFullscreen === "function") {
+        req = root.webkitRequestFullscreen();
+      }
+
+      if (req && typeof req.then === "function") {
+        return req
+          .then(() => {
+            lockPortraitOrientation();
+            updateFullscreenUi();
+            return true;
+          })
+          .catch(() => {
+            updateFullscreenUi();
+            return false;
+          });
+      }
+
+      lockPortraitOrientation();
+      updateFullscreenUi();
+      return Promise.resolve(true);
+    } catch (_) {
+      updateFullscreenUi();
+      return Promise.resolve(false);
+    }
+  }
+
+  function exitFullscreen() {
+    manualFullscreenExit = true;
+    if (!isFullscreen()) {
+      updateFullscreenUi();
+      return Promise.resolve(false);
+    }
+    try {
+      const req =
+        typeof document.exitFullscreen === "function"
+          ? document.exitFullscreen()
+          : typeof document.webkitExitFullscreen === "function"
+          ? document.webkitExitFullscreen()
+          : null;
+      if (req && typeof req.then === "function") {
+        return req
+          .then(() => {
+            updateFullscreenUi();
+            return true;
+          })
+          .catch(() => {
+            updateFullscreenUi();
+            return false;
+          });
+      }
+      updateFullscreenUi();
+      return Promise.resolve(true);
+    } catch (_) {
+      updateFullscreenUi();
+      return Promise.resolve(false);
+    }
+  }
+
+  function toggleFullscreen() {
+    AUDIO.unlock();
+    AUDIO.playUi();
+    if (!supportsFullscreen()) return;
+    if (isFullscreen()) {
+      exitFullscreen();
+    } else {
+      manualFullscreenExit = false;
+      enterImmersiveFullscreen({ force: true });
+    }
+  }
+
+  function tryAutoImmersiveFullscreen() {
+    if (!isMobileDevice() || manualFullscreenExit || autoFullscreenAttempted || isFullscreen()) {
+      return;
+    }
+    autoFullscreenAttempted = true;
+    enterImmersiveFullscreen();
+  }
+
+  function pushGameHistoryState() {
+    if (gameHistoryPushed) return;
+    try {
+      history.pushState({ ironWingsPlaying: true }, "");
+      gameHistoryPushed = true;
+    } catch (_) {}
+  }
+
   function toggleCrt() {
     AUDIO.unlock();
     AUDIO.playUi();
@@ -1121,6 +1277,7 @@
       applyAutoBombUi();
       applyRadioUi();
       applyTouchUi();
+      updateFullscreenUi();
     } else if (mode === "CLEAR" && state) {
       const isPractice = state.gameMode === "practice";
       if (!isPractice) {
@@ -1274,6 +1431,7 @@
       startLives: isPractice ? 5 : undefined,
     });
     setMode("PLAYING");
+    pushGameHistoryState();
     if (AUDIO.playBgm) AUDIO.playBgm(state.stageDef.bgm || "stage1");
     syncHud();
   }
@@ -1491,6 +1649,7 @@
     } else if (mode === "PAUSED") {
       AUDIO.playUi();
       setMode("PLAYING");
+      pushGameHistoryState();
       if (AUDIO.resumeBgm) AUDIO.resumeBgm();
       lastTime = performance.now();
     }
@@ -1590,6 +1749,7 @@
       targetEl.addEventListener("pointerdown", (e) => {
         AUDIO.unlock();
         if (mode !== "PLAYING") return;
+        tryAutoImmersiveFullscreen();
         // 이미 한 손가락으로 드래그 중일 때 두 번째 손가락 탭 -> 차지샷/하이퍼 즉시 발동!
         if (drag.active && e.pointerId !== drag.pointerId) {
           queuedActions.charge = true;
@@ -1644,18 +1804,46 @@
     bindDragSurface(canvas, false);
     bindDragSurface(el.mobileThumbPad, true);
 
-    // 화면 크기/방향 변경 시 플레이어 Y 좌표를 새 논리 높이 안으로 안전 보정
+    // 화면 크기/방향 변경 및 전체화면 전환 시 즉시 캔버스 리사이즈 + 플레이어 Y 좌표 안전 보정
     const clampPlayerToViewport = () => {
       if (state && state.player) {
         state.player.y = Math.max(38, Math.min(CFG.height - 58, state.player.y));
       }
     };
+    const syncViewportResize = () => {
+      RENDERER.resize();
+      clampPlayerToViewport();
+      updateFullscreenUi();
+    };
     window.addEventListener("resize", clampPlayerToViewport);
-    window.addEventListener("orientationchange", () => setTimeout(clampPlayerToViewport, 120));
+    window.addEventListener("orientationchange", () => setTimeout(syncViewportResize, 120));
+    document.addEventListener("fullscreenchange", () => {
+      syncViewportResize();
+      setTimeout(syncViewportResize, 120);
+    });
+    document.addEventListener("webkitfullscreenchange", () => {
+      syncViewportResize();
+      setTimeout(syncViewportResize, 120);
+    });
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener("resize", syncViewportResize);
+    }
 
-    // 앱 스플래시 화면 탭 시 즉시 스킵
+    // 안드로이드 뒤로가기 버튼 오작동 방지: 플레이 중 뒤로가기 시 종료 대신 일시정지 전환
+    window.addEventListener("popstate", () => {
+      if (mode === "PLAYING") {
+        gameHistoryPushed = false;
+        AUDIO.playUi();
+        setMode("PAUSED");
+      } else {
+        gameHistoryPushed = false;
+      }
+    });
+
+    // 앱 스플래시 화면 탭 시 즉시 스킵 + 모바일 몰입형 전체화면 1회 시도
     if (el.appSplash) {
       el.appSplash.addEventListener("pointerdown", () => {
+        tryAutoImmersiveFullscreen();
         el.appSplash.classList.add("fade-out");
         setTimeout(() => el.appSplash?.classList.add("hidden"), 260);
       });
@@ -1682,13 +1870,18 @@
 
     // 어트랙트 버튼
     el.btnInsertCoin?.addEventListener("click", insertCoin);
-    el.btnPressStart?.addEventListener("click", triggerStartFromAttract);
+    el.btnPressStart?.addEventListener("click", () => {
+      tryAutoImmersiveFullscreen();
+      triggerStartFromAttract();
+    });
     el.btnToggleRank?.addEventListener("click", () => {
       AUDIO.unlock();
       if (AUDIO.playCursor) AUDIO.playCursor();
       setAttractView(attractView === "hero" ? "ranking" : "hero");
     });
     el.btnAttractCrt?.addEventListener("click", toggleCrt);
+    el.btnAttractFullscreen?.addEventListener("click", toggleFullscreen);
+    el.btnSelectFullscreen?.addEventListener("click", toggleFullscreen);
     el.btnOpenMedals?.addEventListener("click", () => {
       AUDIO.unlock();
       AUDIO.playUi();
@@ -1783,7 +1976,10 @@
         updateDifficultyUi();
       });
     });
-    el.btnStart?.addEventListener("click", () => startNewGame(0, 0, null, true));
+    el.btnStart?.addEventListener("click", () => {
+      tryAutoImmersiveFullscreen();
+      startNewGame(0, 0, null, true);
+    });
 
     // 인게임 HUD 버튼
     el.btnMute?.addEventListener("click", () => {
@@ -1820,6 +2016,7 @@
     el.btnToggleRadio?.addEventListener("click", toggleRadio);
     el.btnToggleTouchMode?.addEventListener("click", toggleTouchMode);
     el.btnToggleTouchSens?.addEventListener("click", cycleTouchSens);
+    el.btnToggleFullscreen?.addEventListener("click", toggleFullscreen);
     el.btnResume?.addEventListener("click", () => togglePause());
     el.btnRestartPause?.addEventListener("click", () => startNewGame(0, 0, null, false));
     el.btnToTitlePause?.addEventListener("click", () => {
@@ -2045,6 +2242,7 @@
     applyAutoBombUi();
     applyRadioUi();
     applyTouchUi();
+    updateFullscreenUi();
     updateAudioUi();
     updateSkinUi();
     syncCreditsUi();

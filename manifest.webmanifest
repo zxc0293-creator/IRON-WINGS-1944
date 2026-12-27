@@ -4,7 +4,7 @@
   "description": "90년대 아케이드 감성의 2차 대전 종스크롤 탄막 슈팅 게임",
   "start_url": "./index.html",
   "scope": "./",
-  "display": "standalone",
+  "display": "fullscreen",
   "display_override": ["fullscreen", "standalone"],
   "orientation": "portrait",
   "background_color": "#05070c",
