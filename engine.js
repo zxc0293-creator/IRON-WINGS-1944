@@ -1873,6 +1873,7 @@
       } else if (mode === "PLAYING") {
         if (e.code === "KeyX" || e.code === "KeyZ") queuedActions.charge = true;
         if (e.code === "Space") queuedActions.bomb = true;
+        if (e.code === "KeyF") cycleFormationMode();
         if (e.code === "Escape" || e.code === "KeyP") togglePause();
       } else if (mode === "QUICK_CLEAR") {
         if (e.code === "KeyZ" || e.code === "KeyX" || e.code === "Enter" || e.code === "Space") {

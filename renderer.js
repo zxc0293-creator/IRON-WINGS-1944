@@ -3588,6 +3588,53 @@ const RENDERER = (() => {
         ctx.arc(0, 0, b.radius, 0, TWO_PI);
         ctx.fill();
         ctx.restore();
+      } else if (b.style === "falcon_napalm_rocket") {
+        // 팔콘-P LV.4 불꽃 꼬리 네이팜 로켓 (kind: "rocket"보다 먼저 분기)
+        const ang = Math.atan2(b.vy, b.vx) + Math.PI * 0.5;
+        ctx.save();
+        ctx.translate(b.x, b.y);
+        ctx.rotate(ang);
+        drawAfterburner(ctx, 0, 6, 13, 5, timeSec, 1.2);
+        ctx.fillStyle = "#dc2626";
+        ctx.beginPath();
+        ctx.moveTo(0, -9.5);
+        ctx.lineTo(3.8, -1);
+        ctx.lineTo(3.2, 6);
+        ctx.lineTo(-3.2, 6);
+        ctx.lineTo(-3.8, -1);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = "#fef08a";
+        ctx.fillRect(-1.2, -6, 2.4, 8);
+        ctx.restore();
+      } else if (b.style === "falcon_mini_rocket") {
+        // 팔콘-P LV.3 유도 미니 미사일 & 윙맨 3발마다 발사되는 미니 로켓
+        const ang = Math.atan2(b.vy, b.vx) + Math.PI * 0.5;
+        ctx.save();
+        ctx.translate(b.x, b.y);
+        ctx.rotate(ang);
+        drawAfterburner(ctx, 0, 4.5, 8, 3, timeSec, 0.9);
+        ctx.fillStyle = "#0f172a";
+        ctx.beginPath();
+        ctx.moveTo(0, -7.5);
+        ctx.lineTo(3.2, -1);
+        ctx.lineTo(2.8, 5);
+        ctx.lineTo(-2.8, 5);
+        ctx.lineTo(-3.2, -1);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = "#f59e0b";
+        ctx.beginPath();
+        ctx.moveTo(0, -6.2);
+        ctx.lineTo(2.1, -1);
+        ctx.lineTo(1.9, 4);
+        ctx.lineTo(-1.9, 4);
+        ctx.lineTo(-2.1, -1);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = "#fef9c3";
+        ctx.fillRect(-0.8, -4.2, 1.6, 5.2);
+        ctx.restore();
       } else if (b.kind === "rocket") {
         const ang = Math.atan2(b.vy, b.vx) + Math.PI * 0.5;
         ctx.save();
@@ -3647,25 +3694,6 @@ const RENDERER = (() => {
         ctx.beginPath();
         ctx.arc(0, 0, 1.8, 0, TWO_PI);
         ctx.fill();
-        ctx.restore();
-      } else if (b.style === "falcon_napalm_rocket") {
-        // 팔콘-P LV.4 불꽃 꼬리 네이팜 로켓
-        const ang = Math.atan2(b.vy, b.vx) + Math.PI * 0.5;
-        ctx.save();
-        ctx.translate(b.x, b.y);
-        ctx.rotate(ang);
-        drawAfterburner(ctx, 0, 6, 13, 5, timeSec, 1.2);
-        ctx.fillStyle = "#dc2626";
-        ctx.beginPath();
-        ctx.moveTo(0, -9.5);
-        ctx.lineTo(3.8, -1);
-        ctx.lineTo(3.2, 6);
-        ctx.lineTo(-3.2, 6);
-        ctx.lineTo(-3.8, -1);
-        ctx.closePath();
-        ctx.fill();
-        ctx.fillStyle = "#fef08a";
-        ctx.fillRect(-1.2, -6, 2.4, 8);
         ctx.restore();
       } else if (b.style === "valkyrie_dual_spear") {
         // 발키리-X LV.4: 네온 시안·마젠타 이중 광채 관통 에너지 창
@@ -3769,33 +3797,41 @@ const RENDERER = (() => {
         ctx.arc(0, -1.5, 1.9, 0, TWO_PI);
         ctx.fill();
         ctx.restore();
-      } else if (b.style === "falcon_mini_rocket") {
-        // 팔콘-P 윙맨 3발마다 발사되는 미니 로켓
+      } else if (b.style === "falcon_ap") {
+        // 팔콘-P LV.3~LV.4: 두꺼운 철갑탄 (금속성 주황·황금 탄두 + 긴 화염 꼬리)
         const ang = Math.atan2(b.vy, b.vx) + Math.PI * 0.5;
         ctx.save();
         ctx.translate(b.x, b.y);
         ctx.rotate(ang);
-        drawAfterburner(ctx, 0, 4.5, 8, 3, timeSec, 0.9);
-        ctx.fillStyle = "#0f172a";
+        const tail = ctx.createLinearGradient(0, -6, 0, 18);
+        tail.addColorStop(0, "rgba(254, 240, 138, 0.92)");
+        tail.addColorStop(0.45, "rgba(249, 115, 22, 0.78)");
+        tail.addColorStop(1, "rgba(239, 68, 68, 0)");
+        ctx.fillStyle = tail;
         ctx.beginPath();
-        ctx.moveTo(0, -7.5);
-        ctx.lineTo(3.2, -1);
+        ctx.moveTo(-2.6, 2);
+        ctx.lineTo(2.6, 2);
+        ctx.lineTo(0, 18);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = "#ea580c";
+        ctx.beginPath();
+        ctx.moveTo(0, -10.5);
+        ctx.lineTo(3.4, -2);
         ctx.lineTo(2.8, 5);
         ctx.lineTo(-2.8, 5);
-        ctx.lineTo(-3.2, -1);
+        ctx.lineTo(-3.4, -2);
         ctx.closePath();
         ctx.fill();
-        ctx.fillStyle = "#f59e0b";
+        ctx.fillStyle = "#fef08a";
         ctx.beginPath();
-        ctx.moveTo(0, -6.2);
-        ctx.lineTo(2.1, -1);
-        ctx.lineTo(1.9, 4);
-        ctx.lineTo(-1.9, 4);
-        ctx.lineTo(-2.1, -1);
+        ctx.moveTo(0, -8.5);
+        ctx.lineTo(1.8, -1.5);
+        ctx.lineTo(1.2, 3.5);
+        ctx.lineTo(-1.2, 3.5);
+        ctx.lineTo(-1.8, -1.5);
         ctx.closePath();
         ctx.fill();
-        ctx.fillStyle = "#fef9c3";
-        ctx.fillRect(-0.8, -4.2, 1.6, 5.2);
         ctx.restore();
       } else if (b.style === "spit_bolt" || b.style === "spit_core_bolt" || b.style === "spit_wing" || b.style === "spit_electric") {
         // 스핏-Z: 길고 날렵한 청백색 고속 광선 볼트 (LV.4 중앙 강화 광선 지원)

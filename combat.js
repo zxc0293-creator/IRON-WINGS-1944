@@ -703,6 +703,14 @@ const COMBAT = (() => {
       p.wingmen[0].y += (p.y + wm.offsetY - p.wingmen[0].y) * Math.min(1, dt * 14);
       p.wingmen[1].x += (p.x + wm.offsetX - p.wingmen[1].x) * Math.min(1, dt * 14);
       p.wingmen[1].y += (p.y + wm.offsetY - p.wingmen[1].y) * Math.min(1, dt * 14);
+      if (p.wingmen[2]) {
+        p.wingmen[2].x += (p.x - wm.offsetX * 1.45 - p.wingmen[2].x) * Math.min(1, dt * 14);
+        p.wingmen[2].y += (p.y + wm.offsetY + 10 - p.wingmen[2].y) * Math.min(1, dt * 14);
+      }
+      if (p.wingmen[3]) {
+        p.wingmen[3].x += (p.x + wm.offsetX * 1.45 - p.wingmen[3].x) * Math.min(1, dt * 14);
+        p.wingmen[3].y += (p.y + wm.offsetY + 10 - p.wingmen[3].y) * Math.min(1, dt * 14);
+      }
 
       if (p.respawnTimer <= 0) {
         p.respawnState = "active";
@@ -738,6 +746,14 @@ const COMBAT = (() => {
       p.wingmen[0].y += (p.y + wm.offsetY + 6 - p.wingmen[0].y) * Math.min(1, dt * 12);
       p.wingmen[1].x += (p.x + wm.offsetX * 0.85 - p.wingmen[1].x) * Math.min(1, dt * 12);
       p.wingmen[1].y += (p.y + wm.offsetY + 6 - p.wingmen[1].y) * Math.min(1, dt * 12);
+      if (p.wingmen[2]) {
+        p.wingmen[2].x += (p.x - wm.offsetX * 1.35 - p.wingmen[2].x) * Math.min(1, dt * 12);
+        p.wingmen[2].y += (p.y + wm.offsetY + 16 - p.wingmen[2].y) * Math.min(1, dt * 12);
+      }
+      if (p.wingmen[3]) {
+        p.wingmen[3].x += (p.x + wm.offsetX * 1.35 - p.wingmen[3].x) * Math.min(1, dt * 12);
+        p.wingmen[3].y += (p.y + wm.offsetY + 16 - p.wingmen[3].y) * Math.min(1, dt * 12);
+      }
       return;
     }
 
@@ -1353,6 +1369,7 @@ const COMBAT = (() => {
         age: 0,
         tickTimer: 0,
         tickInterval: 0.075,
+        ticksDone: 0,
         isChargeShot: true,
       });
       addFlash(state, "#38bdf8", 0.22);
@@ -2930,7 +2947,7 @@ const COMBAT = (() => {
             hit = true;
             spawnExplosion(state, b.x, b.y, b.blastRadius * 0.65, b.color);
             spawnHitEffect(state, b.x, b.y, b.style, b.blastRadius);
-            damageAllEnemiesInArea(state, b.x, b.y, b.blastRadius, b.dmg, !b.isChargeShot && !b.fromBomb, 1.0, !!b.isChargeShot);
+            damageAllEnemiesInArea(state, b.x, b.y, b.blastRadius, b.dmg, !b.isChargeShot && !b.fromBomb, b.fromBomb ? 0.65 : 1.0, !!b.isChargeShot);
             if (b.shrapnelCount > 0) {
               spawnFortressShrapnel(state, b.x, b.y, b.shrapnelCount, b.shrapnelDmg || 4.5);
             }
@@ -3011,10 +3028,11 @@ const COMBAT = (() => {
       const delay = bm.chargeDelay || 0;
       if (bm.age < delay) continue;
 
+      const ticks = Math.max(1, Math.floor(bm.duration / bm.tickInterval));
       bm.tickTimer -= dt;
-      if (bm.tickTimer <= 0) {
+      if (bm.tickTimer <= 0 && (bm.ticksDone || 0) < ticks) {
         bm.tickTimer += bm.tickInterval;
-        const ticks = Math.max(1, Math.floor(bm.duration / bm.tickInterval));
+        bm.ticksDone = (bm.ticksDone || 0) + 1;
         const tickDmg = bm.totalDmg / ticks;
         const halfW = bm.width * 0.5;
 

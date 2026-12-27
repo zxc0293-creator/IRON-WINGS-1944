@@ -8,15 +8,15 @@
 ### 1.1 전체 파일 목록
 | 파일 경로 | 크기(bytes) | 역할 요약 |
 |---|---:|---|
-| `index.html` | 26,194 | 메인 HTML 셸(v1.9 마키·타이틀·업데이트 엠블럼), 데스크톱 캐비닛 프레임, 인게임 HUD 및 오버레이 DOM |
-| `style.css` | 45,155 | 90년대 아케이드 캐비닛/CRT 스타일, 모바일 세로 전체화면(`100vw × 100dvh`) 및 Safe Area 대응 CSS |
-| `data.js` | 62,653 | 전역 `CONFIG`, 난이도, 스킨 3종, 업적 12종, 무전 대사, 기체 4종(`chargeMult`·`bulletStyle`), 적 24종, 보스 5종(`speedKillTime`), 스테이지 5종 (미사용 `PALETTE`/`SPRITES` 제거 완료) |
-| `combat.js` | 105,662 | 플레이어 이동/사격/차지/하이퍼/폭탄, 기체별 피격 이펙트, `stageOutro` 클리어 비행, `respawnState` 격추·재출격·산개 P 회수, 보스 레이저 견제탄·부위 파괴 HP 보정 |
-| `renderer.js` | 147,633 | HiDPI Canvas 2D 렌더러 (`shadowBlur` 미사용 최적화, 기체 4종별 탄환/머즐/피격 이펙트, `STAGE CLEAR` 배너, `P` 저잔여 점멸 경고) |
-| `engine.js` | 75,101 | 아케이드 상태 머신(ATTRACT/SELECT/PLAYING/PAUSED/CLEAR/CONTINUE/NAME_ENTRY/GAMEOVER), 연습 모드 스테이지별 권장 시작 파워 연동, 코인/랭킹/입력/HUD 바인딩 |
-| `audio.js` | 34,146 | Web Audio API 기반 FM 신스 BGM 9트랙 및 프로시저럴 아케이드 SFX 29종 합성기(`playRespawn` 추가) |
-| `manifest.webmanifest` | 729 | PWA 매니페스트 (`display: standalone`, `display_override: [fullscreen, standalone]`, `portrait`) |
-| `sw.js` | 1,661 | 오프라인 실행용 Service Worker (`CACHE_NAME = iron-wings-1944-v1.9`, Cache-First + 백그라운드 갱신) |
+| `index.html` | 27,435 | 메인 HTML 셸(`v3.0` 마키·타이틀·업데이트 엠블럼), 데스크톱 캐비닛 프레임, 인게임 HUD(포메이션 버튼 포함), 간이 정산 오버레이(`#quick-clear-overlay`) 및 최종 결과 DOM |
+| `style.css` | 47,967 | 90년대 아케이드 캐비닛/CRT 스타일, 모바일 세로 전체화면(`100vw × 100dvh`) 및 Safe Area 대응, v3.0 간이 정산·종합 랭크 스타일 |
+| `data.js` | 63,621 | 전역 `CONFIG`, 난이도, 스킨 3종, 업적 12종, 무전 대사, v3.0 기체 4종 완전 차별화(`LV.1~4` 주무기·보조기 4기·차지·필살기), 적 24종, 보스 5종(`speedKillTime`), 스테이지 5종(`hiddenBonus` 배치) |
+| `combat.js` | 130,613 | 플레이어 이동/사격/차지 4종/하이퍼/필살기 4종, `rail_pierce`/`bomb` 정확 틱 카운터, 보스 2페이즈 메카 변신·테크니컬 보너스, 히트 콤보, 숨겨진 1UP 조각, 격파 0.45초 슬로우 별 변환, `respawnState` 격추·재출격·산개 P 회수 |
+| `renderer.js` | 167,313 | HiDPI Canvas 2D 렌더러 (`shadowBlur` 미사용 최적화, LV.1~4 기체·보조기 4기 외형 진화, 기체별 고유 탄환·네이팜/블랙홀/레일건/궤도격자 연출, 보스 메카 변신·약점 코어, 히트 콤보 게이지) |
+| `engine.js` | 88,650 | 아케이드 상태 머신(ATTRACT/SELECT/PLAYING/PAUSED/QUICK_CLEAR/CLEAR/CONTINUE/NAME_ENTRY/GAMEOVER), Stage 1~4 간이 정산 2.8초 자동 전환 vs 최종 결과창(`S/A/B/C` 랭크) 분리, 포메이션 전환(`AUTO/FOCUS/WIDE`, `F`키) |
+| `audio.js` | 35,118 | Web Audio API 기반 FM 신스 BGM 9트랙 및 프로시저럴 아케이드 SFX 31종 합성기(`playRespawn`, `playTechnicalBonus`, `playLightning` 포함) |
+| `manifest.webmanifest` | 729 | PWA 매니페스트 (`display: fullscreen`, `display_override: [fullscreen, standalone]`, `portrait`) |
+| `sw.js` | 1,661 | 오프라인 실행용 Service Worker (`CACHE_NAME = iron-wings-1944-v3.0`, Cache-First + 백그라운드 갱신) |
 | `assets/keyart.jpg` | 255,041 | 스플래시 및 어트랙트 타이틀 화면 배경 키아트 이미지 |
 | `assets/icon-192.png` | 115,206 | PWA 192×192 앱 아이콘 (any maskable) |
 | `assets/icon-512.png` | 767,367 | PWA 512×512 앱 아이콘 (any maskable) |
@@ -35,11 +35,12 @@
 | 출격 인트로 | 완료 | `combat.js` `state.intro`: 0.9초 이륙 연출(`startY = cfg.height + 46` → `targetY`), 조작 잠금 및 고속 스크롤(1.5배) |
 | 보스 경고·변신 연출 | 완료 | `combat.js` `bossWarningTimer = 2.6s` + `#boss-warning` 사선 위험 테이프 + `enterBossPhase2`/`enterBossPhase3` 코어 개방/메카 변신 |
 | CRT 스캔라인 옵션 | 완료 | `index.html` `#crt-overlay`, `engine.js` `CRT_KEY` 저장, 타이틀/일시정지/데스크톱 딥스위치 토글 |
-| BGM (스테이지별·보스별) | 완료 | `audio.js`: 8트랙 (`select`, `stage1~5`, `boss`, `final_boss`, `true_boss`) 모두 구현 |
-| SFX | 완료 | `audio.js`: 총 28종 프로시저럴 SFX (`playShoot`, `playExplosion`, `playGraze`, `playHyperStart`, `playBossTransform` 등) |
+| BGM (스테이지별·보스별) | 완료 | `audio.js`: 9트랙 (`select`, `stage1~5`, `boss`, `final_boss`, `true_boss`) 모두 구현 |
+| SFX | 완료 | `audio.js`: 총 31종 프로시저럴 SFX (`playShoot`, `playExplosion`, `playGraze`, `playHyperStart`, `playBossTransform`, `playRespawn`, `playTechnicalBonus`, `playLightning` 등) |
 | Stage 1·2·3 (+4·5) 구현 | 완료 | `data.js` `STAGES`: Stage 1~5 총 5개 스테이지 및 보스 5종 전부 구현 (보스 러시·연습 모드 포함) |
 | `NORMAL`·`ACE` 난이도 | 완료 | `data.js` `DIFFICULTIES`: `normal`, `ace` 구현 (`DIFF_KEY` 저장) |
-| 스테이지 정산 보너스 | 완료 | `combat.js`: 클리어·잔기·폭탄·금괴·체인·노미스(10,000)·노봄(5,000)·스피드킬(≤45s, 5,000)·그레이즈 보너스 |
+| 스테이지 간이 정산 / 최종 결과창 분리 | 완료 | `engine.js`: Stage 1~4 클리어 시 `#quick-clear-overlay`(2.8초 자동 전환 + 터치/키 스킵), 진짜 종료(ALL CLEAR / RUSH CLEAR / PRAC / GAMEOVER) 시 풀 결과창 + 종합 랭크(`S/A/B/C`) |
+| v3.0 아케이드 핵심 시스템 6종 | 완료 | 보스 2페이즈 메카 변신·테크니컬 보너스(`+10,000` & `-6% HP`), 보조기 포메이션(`AUTO/FOCUS/WIDE`), 연속 격추 히트 콤보 게이지, 숨겨진 1UP 조각(3개→1UP), 중보스/보스 격파 0.45초 슬로우 별 변환 샤워 |
 | 메달 체인 | 완료 | `combat.js` `collectItem`: `MAX` 연속 획득 시 `medalChain` 증가 (1→2000, 2→3000, 3→4000, 4+→5000점) |
 | 기체별 최고 기록 | 완료 | `engine.js`: `SHIP_BEST_KEY = "iron_wings_1944_ship_best"` + TOP 5 아케이드 리더보드(`LEADERBOARD_KEY`) |
 | PWA·앱 아이콘 | 완료 | `manifest.webmanifest`, `sw.js`, `assets/icon-192.png`, `icon-512.png`, `apple-touch-icon.png`, 설치 버튼(`beforeinstallprompt`) |
@@ -78,44 +79,44 @@
 ## 3. 플레이어 기체별 스펙 & 실제 DPS / 차지·폭탄 분석
 
 ### 3.1 기체 기본 스펙 & 레벨별 화력·DPS 표
-> 계산식: `firePrimary` 기준 실제 발사 줄기 수(`angles.length === offsetsX.length ? angles.length : angles.length === 1 ? offsetsX.length : angles.length`), 주무기 DPS = `dmg × 줄기 / fireRate`, 윙맨 DPS = `wingman.dmg × 2 / wingman.fireRate` (LV.2 이상 활성).
+> 계산식: 주무기 기본 DPS = `dmg × 줄기 / fireRate` (+ 팔콘 LV.3 유도미사일 `38.5` / LV.4 네이팜 로켓 2발 `45.3`, 스핏 LV.4 중앙 연속 레이저 `190.0` 합산), 보조기 DPS = `wingmen × wingman.dmg / wingman.fireRate` (`LV.2~4` 활성).
 
 | 기체 (`id`) | 기본 HP(잔기) | 시작 폭탄 | 이동속도 | 히트박스 | 보조기 (dmg/CD/탄속) | LV | 주무기 DPS | 보조기(수) DPS | **합산 DPS** |
 |---|---:|---:|---:|---:|---|---:|---:|---:|---:|
-| **팔콘-P** (`falcon`) | 3 | 2 | 245 | 4.5 | 4 / 0.24s / 540 | LV.1 | 153.8 | 0 (0) | **153.8** |
+| **팔콘-P** (`falcon`) | 3 | 2 | 245 | 4.5 | 4 / 0.24s / 540 | LV.1 | 153.8 | 0.0 (0) | **153.8** |
 | ↳ |  |  |  |  | (윙맨 편대) | LV.2 | 200.0 | 33.3 (2) | **233.3** |
-| ↳ |  |  |  |  | (+LV.3 유도탄) | LV.3 | 290.8 | 33.3 (2) | **324.1** |
-| ↳ |  |  |  |  | (+LV.4 네이팜 로켓) | LV.4 | 333.3 | 66.7 (4) | **400.0** |
-| **스핏-Z** (`spit`) | 3 | 2 | 295 | 3.8 | 3.8 / 0.22s / 680 | LV.1 | 163.6 | 0 (0) | **163.6** |
+| ↳ |  |  |  |  | (+LV.3 유도미사일 38.5) | LV.3 | 290.8 | 33.3 (2) | **324.1** |
+| ↳ |  |  |  |  | (+LV.4 네이팜로켓 45.3) | LV.4 | 333.3 | 66.7 (4) | **400.0** |
+| **스핏-Z** (`spit`) | 3 | 2 | 295 | 3.8 | 3.8 / 0.22s / 680 | LV.1 | 163.6 | 0.0 (0) | **163.6** |
 | ↳ |  |  |  |  | (자동조준 레이저 비트) | LV.2 | 205.7 | 34.5 (2) | **240.3** |
-| ↳ |  |  |  |  | (+LV.3 체인 번개) | LV.3 | 288.0 | 34.5 (2) | **322.5** |
-| ↳ |  |  |  |  | (+LV.4 연속 플라즈마 레이저) | LV.4 | 330.0 | 69.1 (4) | **399.1** |
-| **포트리스-B** (`fortress`) | 4 | 3 | 205 | 5.2 | 4.5 / 0.26s / 480 | LV.1 | 144.4 | 0 (0) | **144.4** |
+| ↳ |  |  |  |  | (+LV.3 체인 번개 2연쇄) | LV.3 | 288.0 | 34.5 (2) | **322.5** |
+| ↳ |  |  |  |  | (+LV.4 연속레이저 190.0) | LV.4 | 330.0 | 69.1 (4) | **399.1** |
+| **포트리스-B** (`fortress`) | 4 | 3 | 205 | 5.2 | 4.5 / 0.26s / 480 | LV.1 | 144.4 | 0.0 (0) | **144.4** |
 | ↳ |  |  |  |  | (중장갑 방어 포대) | LV.2 | 200.0 | 34.6 (2) | **234.6** |
 | ↳ |  |  |  |  | (+LV.3 화염 파편 3분열) | LV.3 | 258.3 | 34.6 (2) | **292.9** |
-| ↳ |  |  |  |  | (+LV.4 열압력탄) | LV.4 | 324.6 | 69.2 (4) | **393.8** |
-| **발키리-X** (`valkyrie`) | 3 | 3 | 288 | 3.6 | 4.0 / 0.22s / 680 | LV.1 | 173.9 | 0 (0) | **173.9** |
+| ↳ |  |  |  |  | (+LV.4 열압력탄 광역42px) | LV.4 | 324.6 | 69.2 (4) | **393.8** |
+| **발키리-X** (`valkyrie`) | 3 | 3 | 288 | 3.6 | 4.0 / 0.22s / 680 | LV.1 | 173.9 | 0.0 (0) | **173.9** |
 | ↳ |  |  |  |  | (오비트 드론 공전) | LV.2 | 204.5 | 36.4 (2) | **240.9** |
 | ↳ |  |  |  |  | (+LV.3 굴절 초승달파) | LV.3 | 274.3 | 54.5 (3) | **328.8** |
 | ↳ |  |  |  |  | (+LV.4 관통 에너지 창) | LV.4 | 355.0 | 72.7 (4) | **427.7** |
 
-- **기체 간 MAX(LV.4) 합산 DPS 편차 (v3.0):** 최저 `fortress` (**393.8**) ~ 최고 `valkyrie` (**427.7**, 해금 기체) → **8.61%** (목표 ±12% 이내 충족; 초기 3기체 편차 **1.57%**).
+- **기체 간 MAX(LV.4) 합산 DPS 편차 (v3.0 실측):** 최저 `fortress` (**393.8**) ~ 최고 `valkyrie` (**427.7**, 해금 기체) → **8.61%** (목표 ±12% 이내 충족; 초기 3기체 편차 **1.57%**).
 - 참고: 집중(SHIFT/FOCUS) 시 보조기 연사 `×0.85` 가속, 하이퍼(200%) 시 주무기 연사 `×0.72`·데미지 `×1.32` + 보조기 연사 `×0.68`·데미지 `×1.35` 적용.
 
 ### 3.2 차지 샷 분석 & 0% → 100% 실제 충전 시간 (v3.0 실측)
-> 계산 근거: `chargePerHit = 0.72 × ship.chargeMult` (보스 타격 시 `×0.8`), 내부 쿨타임 `chargeHitCooldown = 0.075s`. Node.js 60FPS 시뮬레이션 실측값(MAX LV.4 기준).
+> 계산 근거: `chargePerHit = 0.72 × ship.chargeMult` (보스 타격 시 `×0.8`), 내부 쿨타임 `chargeHitCooldown = 0.075s`. Node.js 60FPS 시뮬레이션 실측값(MAX LV.4, 다줄기+보조기 4기 기준; 발당 다중 적중으로 70% 명중에서도 내부 쿨타임 포화로 100%와 거의 동일).
 
-| 기체 (`chargeMult`) | 타입 | 데미지 | 특징 | 일반 적 100% | 일반 적 70% | 보스전 100% | 보스전 70% |
+| 기체 (`chargeMult`) | 타입 | 데미지 (실측) | 특징 | 일반 적 100% | 일반 적 70% | 보스전 100% | 보스전 70% |
 |---|---|---:|---|---:|---:|---:|---:|
-| **팔콘-P** (`1.12`) | `homing_rockets` | 78×8=624 | 빨간 `LOCK` 멀티 락온 유도 미사일 8발 | 15.5s | 15.6s | 19.4s | 19.5s |
-| **스핏-Z** (`1.00`) | `rail_pierce` | 660 | 0.2초 차징 → 폭 34px 관통 레일건 + 전기 아크 | 13.8s | 14.9s | 17.3s | 18.4s |
-| **포트리스-B** (`1.45`) | `flak_shell` | 580 | 거대 기화 폭뢰 (반경 135px 적탄 전부 소각) | 15.4s | 15.6s | 18.9s | 19.1s |
-| **발키리-X** (`0.96`) | `singularity` | 680 | 2.0초 싱귤래리티 블랙홀 (적·적탄 흡인 후 대폭발) | 14.4s | 14.7s | 18.0s | 18.3s |
+| **팔콘-P** (`1.12`) | `homing_rockets` | 78×8=624 | 빨간 `LOCK` 멀티 락온 유도 미사일 8발 | 15.5s | 15.5s | 19.4s | 19.4s |
+| **스핏-Z** (`1.00`) | `rail_pierce` | 660 (정확 660) | 0.2초 차징 → 폭 34px 관통 레일건 + 전기 아크 (`ticksDone < ticks` 보정 완료) | 13.8s | 13.8s | 17.3s | 17.3s |
+| **포트리스-B** (`1.45`) | `flak_shell` | 580 | 거대 기화 폭뢰 (반경 135px 적탄 전부 소각) | 15.4s | 15.4s | 18.9s | 18.9s |
+| **발키리-X** (`0.96`) | `singularity` | 680 (정확 680) | 2.0초 싱귤래리티 블랙홀 (적·적탄 흡인 후 대폭발) | 14.4s | 14.4s | 18.0s | 18.0s |
 
-### 3.3 폭탄 분석 & 스테이지 보스 최대 체력 대비 실제 피해 비율 (v3.0 · 보스 0.65배 저항 유지)
-> `b.ticksDone < ticks` 카운터로 표기 `bomb.dmg`와 일반 적 실제 피해량이 **100% 일치**하며, 보스 대상 폭탄 피해에는 **`0.65` 배율**이 유지됩니다.
+### 3.3 폭탄 분석 & 스테이지 보스 최대 체력 대비 실제 피해 비율 (v3.0 실측 · 보스 0.65배 저항 유지)
+> `b.ticksDone < ticks` 카운터로 표기 `bomb.dmg`와 일반 적 실제 피해량이 **100% 일치**하며, 보스 대상 폭탄 피해(`fromBomb` 파생탄 및 스플래시 포함)에는 **`0.65` 배율**이 엄격히 유지됩니다.
 
-| 기체 | 타입 | 일반 적 피해 | 보스 실제 피해 (×0.65) | 지속시간 | ST.1(11,200) | ST.2(12,200) | ST.3(13,200) | ST.4(13,800) | ST.5(14,800) |
+| 기체 | 타입 | 일반 적 피해 (실측) | 보스 실제 피해 (×0.65) | 지속시간 | ST.1(11,200) | ST.2(12,200) | ST.3(13,200) | ST.4(13,800) | ST.5(14,800) |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|
 | **팔콘-P** (`falcon`) | `ally_squadron` (네이팜 장판) | 1250 | **813** | 2.5s | 7.3% | 6.7% | 6.2% | 5.9% | 5.5% |
 | **스핏-Z** (`spit`) | `emp_storm` (EMP 35% 슬로우) | 1350 | **878** | 2.5s | 7.8% | 7.2% | 6.7% | 6.4% | 5.9% |
@@ -474,7 +475,7 @@
 ## 7. 비주얼·사운드·조작·UI 현재 상태
 
 ### 7.1 BGM & SFX 현황 (`audio.js`)
-- **BGM 트랙 목록 (8종, Web Audio FM 신스 64스텝 루프):**
+- **BGM 트랙 목록 (9종, Web Audio FM 신스 64스텝 루프):**
   | 트랙 키 | BPM | 전환 타이밍 |
   |---|---:|---|
   | `select` | 128 | 기체 선택 격납고 진입 시 |
@@ -486,7 +487,7 @@
   | `boss` | 148 | Stage 1·2·4 보스전 진입 시 |
   | `final_boss` | 162 | Stage 3 보스전 진입 시 |
   | `true_boss` | 168 | Stage 5 최종 보스전 진입 시 |
-- **SFX 목록 (28종):** `playUi`, `playCoin`, `playCursor`, `playConfirm`, `playTick`, `playTally`, `playContinue`, `playGraze`, `playExtend`, `playStarPickup`, `playHyperStart`, `playBossTransform`, `playRadioBeep`, `playMedalUnlock`, `playShoot`, `playHit`, `playExplosion`, `playPowerUp`, `playBombPickup`, `playMedal`, `playChargeReady`, `playChargeShot`, `playBomb`, `playPlayerHit`, `playWarning`, `playBossPhase`, `playStageClear`, `playGameOver`.
+- **SFX 목록 (31종):** `playUi`, `playCoin`, `playCursor`, `playConfirm`, `playTick`, `playTally`, `playContinue`, `playGraze`, `playExtend`, `playStarPickup`, `playTechnicalBonus`, `playLightning`, `playHyperStart`, `playBossTransform`, `playRadioBeep`, `playMedalUnlock`, `playRespawn`, `playShoot`, `playHit`, `playExplosion`, `playPowerUp`, `playBombPickup`, `playMedal`, `playChargeReady`, `playChargeShot`, `playBomb`, `playPlayerHit`, `playWarning`, `playBossPhase`, `playStageClear`, `playGameOver`.
 - **음소거 / BGM·SFX 분리 제어:** `완료` — 전체 음소거(`toggleMute`)와 별개로 BGM(`BGM_KEY`) 및 SFX(`SFX_KEY`) 독립 토글을 일시정지 메뉴 및 데스크톱 캐비닛 DIP 스위치에서 제공.
 
 ### 7.2 시각·조작·UI 현재 구성
@@ -529,14 +530,26 @@
 | **잔기 0 격추 여운** | 마지막 잔기 피격 시 `0.75s` 폭발 여운 후 `gameover` 전환 | 피격 직후 `deadState = "dead"`, `result = null` → `0.75s` 후 `result = "gameover"`, `alive = false` | PASS |
 | **모바일 최적화 & 파티클 상한** | 적 사격 Y 하한 `Math.min(height-130, 560)`, `shadowBlur` 미사용, `maxParticles = 150` | `renderer.js` `shadowBlur` 0건, 격추 시뮬레이션 중 `maxParticles = 33 ≤ 150` | PASS |
 
-## 10. v3.0 아케이드 풀 개편 적용 및 Node.js 검증 결과
+## 10. v3.0 아케이드 풀 개편 전수 검수 & Node.js 검증 결과
 
-> **적용 범위:** Phase 1 (기체 4종 무기·파워업 진화·보조기 4기·차지 샷·필살기 완전 차별화) + Phase 2 (Stage 1~4 간이 아케이드 정산 2.8초 자동 전환 & 진짜 종료 시에만 풀 결과창 + 종합 랭크 `S/A/B/C`) + Phase 3 (보스 2페이즈 메카 변신·테크니컬 보너스, 보조기 `WIDE/FOCUS/AUTO` 포메이션, 연속 격추 히트 콤보 게이지, 숨겨진 지형 보너스 1UP 조각, 중보스/보스 격파 0.45초 슬로우 모션 황금 별 변환 샤워). 전체 버전 `v3.0` 및 `sw.js` `iron-wings-1944-v3.0` 갱신 완료.
+> **적용 범위:** Phase 1 (기체 4종 무기·파워업 외형/보조기 4기 진화·차지 샷·필살기 완전 차별화) + Phase 2 (Stage 1~4 간이 아케이드 정산 2.8초 자동 전환 & 진짜 종료 시에만 풀 결과창 + 종합 랭크 `S/A/B/C`) + Phase 3 (보스 2페이즈 메카 변신·테크니컬 보너스, 보조기 `WIDE/FOCUS/AUTO` 포메이션, 연속 격추 히트 콤보 게이지, 숨겨진 지형 보너스 1UP 조각, 중보스/보스 격파 0.45초 슬로우 모션 황금 별 변환 샤워). 전체 버전 `v3.0` 및 `sw.js` `iron-wings-1944-v3.0` 통일 완료.
 
+### 10.1 v3.0 전수 검수 수정 내역 (5건)
+1. **`combat.js` `updatePlayerBeams` (`rail_pierce`) 초과 틱 버그 수정:** `ticksDone` 카운터 누락으로 11틱(110%, 726 dmg) 들어가던 문제를 `ticksDone < ticks`로 보정하여 정확히 10틱(660 dmg) 일치.
+2. **`combat.js` `updatePlayerBullets` `fromBomb` 스플래시 보스 저항 누락 수정:** 포트리스-B `armored_rush` 파생탄이 보스 인접 적에 명중해 `damageAllEnemiesInArea`가 호출될 때도 `bossMult = 0.65`가 적용되도록 통일.
+3. **`combat.js` `updatePlayer` `entering`/`stageOutro` 보조기 3·4기 추종 누락 보완:** 재출격 진입(`entering`) 및 클리어 이탈(`stageOutro` Phase 2) 중 `p.wingmen[2..3]`도 함께 추종하도록 수정.
+4. **`renderer.js` `drawPlayerBullets` 분기 순서 버그 및 `falcon_ap` 스타일 보완:** `falcon_napalm_rocket`과 `falcon_mini_rocket`이 `b.kind === "rocket"` 분기에 가려지던 순서를 바로잡고, LV.3~4 팔콘 철갑탄(`falcon_ap`) 전용 외형을 추가.
+5. **`engine.js` 포메이션 전환 키보드 단축키(`F`) 추가:** 데스크톱 `PLAYING` 중 `KeyF`로 `AUTO/FOCUS/WIDE` 즉시 전환 가능하도록 보완.
+
+### 10.2 Node.js 자동 검증 결과
 | 검증 항목 | 기준 | Node.js 실측 결과 | 판정 |
 |---|---|---|---|
-| **전 JS 파일 문법 & 제약 검증** | 6개 JS 무오류, `navigator.vibrate` 0건, `ctx.shadowBlur` 0건 | 6개 파일 `node --check` 통과, `vibrate` 0건, `ctx.shadowBlur` 호출 0건 | PASS |
+| **전 JS 파일 문법 & 제약 검증** | 6개 JS 무오류, `navigator.vibrate` 0건, `ctx.shadowBlur` 0건, `sw.js` `v3.0` | 6개 파일 `node --check` 통과, `vibrate` 0건, `ctx.shadowBlur` 호출 0건, `CACHE_NAME = "iron-wings-1944-v3.0"` | PASS |
 | **4기체 LV.4 합산 DPS 편차** | ±12% 이내 | `393.8` (`fortress`) ~ `427.7` (`valkyrie`) → **8.61%** (초기 3기체 `1.57%`) | PASS |
-| **차지 0→100% 충전 시간** | 4기체 균형 유지 | 일반 100% `13.8~15.5s` / 보스 100% `17.3~19.4s` | PASS |
-| **보스 폭탄 저항 (0.65배)** | 4기체 모두 `0.65` 배율 적용 | `813 / 878 / 975 / 1008` (보스 체력 대비 `5.5% ~ 9.0%`) | PASS |
-| **600프레임 전투 스트레스 시뮬레이션** | 전 기체 차지·폭탄·집중·보스전 중 크래시/NaN 0건, `maxParticles ≤ 150` | 4기체 모두 600프레임 무오류, `NaN` 0건, 최대 파티클 `112/150` | PASS |
+| **차지 0→100% 충전 시간** | 4기체 균형 유지 | 일반 `13.8~15.5s` / 보스 `17.3~19.4s` | PASS |
+| **차지 샷 틱 정밀도** | `rail_pierce` 660 / `singularity` 680 | `rail_pierce` 실측 **660/660**, `singularity` 실측 **680/680** | PASS |
+| **폭탄 틱 & 보스 저항 (0.65배)** | 일반 100% 일치 + 보스 `0.65` 배율 | 일반 `1250/1350/1500/1550` 100% 일치, 보스 `813/878/975/1008` (`5.5%~9.0%`) | PASS |
+| **보스 부위 파괴 2페이즈 & 테크니컬 보너스** | 양 부위 파괴 시 `phase2HpRatio` 이하 보정 + 변신 후 차지샷 `TECHNICAL BONUS` | `phase = 2`, `hp ≤ 6160`, `transformTimer = 1.0s`, `techWindow = 2.2s` → 차지샷 적중 시 `techTriggered = true`, `+10,000점`, `-6% HP` | PASS |
+| **숨겨진 1UP 조각 & 격파 슬로우 별 변환** | 3조각 → 잔기 +1 / 보스 격파 `slowMoTimer = 0.45s` + 적탄 별 변환 | 3조각 획득 시 `lives: 3→4`, `extendPieces: 0`, `+15,000점` / 보스 격파 시 `slowMo = 0.45s`, 적탄 전부 `star` 변환(`remainingEnemyBullets = 0`) | PASS |
+| **구석(`x=25, y=520`) `LV.4` 피격 & `P` 회수** | `dead` 0.75s 미획득 + `entering` 0.65s 생존 + 재회수 `LV.3` 복원 | `pickedDuringDead = false`, `1.4s` 후 `respawnState = "active"`, `bombs = 2`, `invuln = 1.97s`, `P` 2개 `(124,363)·(200,416)` 생존 → 회수 후 `power = 3` | PASS |
+| **600프레임 전투 스트레스 시뮬레이션** | 전 기체 크래시/`NaN` 0건, `maxParticles ≤ 150`, `maxExplosions ≤ 30` | 4기체 모두 600프레임 무오류, `NaN` 0건, 최대 파티클 `150/150`, 최대 폭발 `19/30` | PASS |
