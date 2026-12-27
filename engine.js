@@ -14,6 +14,8 @@
   const ONECC_KEY = "iron_wings_1944_1cc";
   const TOUCH_MODE_KEY = "iron_wings_1944_touch_mode";
   const TOUCH_SENS_KEY = "iron_wings_1944_touch_sens";
+  const FORMATION_KEY = "iron_wings_1944_formation";
+  const QUICK_CLEAR_DURATION = 2.8;
   const TOUCH_OFFSET_Y = 58; // 오프셋 추종 시 손가락 위쪽으로 기체를 띄우는 거리(논리 px)
   const TOUCH_SENS_STEPS = [1.15, 1.35, 1.6];
   const CFG = GAME_DATA.CONFIG;
@@ -50,8 +52,12 @@
     hudBombs: document.getElementById("hud-bombs"),
     chargeText: document.getElementById("charge-text"),
     chargeLed: document.getElementById("charge-led"),
+    btnFormation: document.getElementById("btn-formation"),
     btnMute: document.getElementById("btn-mute"),
     btnPause: document.getElementById("btn-pause"),
+    quickClearOverlay: document.getElementById("quick-clear-overlay"),
+    qcTitle: document.getElementById("qc-title"),
+    qcLines: document.getElementById("qc-lines"),
     btnCharge: document.getElementById("btn-charge"),
     btnBomb: document.getElementById("btn-bomb"),
 
@@ -130,6 +136,7 @@
     btnToggleRadio: document.getElementById("btn-toggle-radio"),
     btnToggleTouchMode: document.getElementById("btn-toggle-touchmode"),
     btnToggleTouchSens: document.getElementById("btn-toggle-touchsens"),
+    btnToggleFormation: document.getElementById("btn-toggle-formation"),
     btnToggleFullscreen: document.getElementById("btn-toggle-fullscreen"),
     btnResume: document.getElementById("btn-resume"),
     btnRestartPause: document.getElementById("btn-restart-pause"),
@@ -190,10 +197,14 @@
   let autoBombEnabled = loadAutoBombSetting();
   let touchMode = loadTouchModeSetting(); // "relative" | "offset"
   let touchSens = loadTouchSensSetting(); // 1.15 | 1.35 | 1.6
+  let wingFormationMode = loadFormationSetting(); // "auto" | "focus" | "wide"
   let deferredInstallPrompt = null;
   let manualFullscreenExit = false;
   let autoFullscreenAttempted = false;
   let gameHistoryPushed = false;
+  let quickClearTimer = 0;
+  let quickClearLastTick = 0;
+  let isNewShipRecord = false;
   let unlockedShips = loadUnlockedShips();
   let unlockedMedals = loadUnlockedMedals();
   let has1ccClear = loadHas1cc();
@@ -339,6 +350,7 @@
 
   function saveBestScore(score, shipId = null) {
     let isOverallNew = false;
+    isNewShipRecord = false;
     if (score > bestScore) {
       bestScore = score;
       isOverallNew = true;
@@ -348,11 +360,53 @@
     }
     if (shipId && score > (shipBestScores[shipId] || 0)) {
       shipBestScores[shipId] = score;
+      isNewShipRecord = true;
       try {
         localStorage.setItem(SHIP_BEST_KEY, JSON.stringify(shipBestScores));
       } catch (_) {}
     }
     return isOverallNew;
+  }
+
+  function loadFormationSetting() {
+    try {
+      const v = localStorage.getItem(FORMATION_KEY);
+      if (v === "focus" || v === "wide") return v;
+      return "auto";
+    } catch (_) {
+      return "auto";
+    }
+  }
+
+  function applyFormationUi() {
+    const shortLabel =
+      wingFormationMode === "focus" ? "FOC" : wingFormationMode === "wide" ? "WID" : "AUTO";
+    const fullLabel =
+      wingFormationMode === "focus"
+        ? "FORM: FOCUS"
+        : wingFormationMode === "wide"
+        ? "FORM: WIDE"
+        : "FORM: AUTO";
+    if (el.btnFormation) {
+      el.btnFormation.textContent = shortLabel;
+      el.btnFormation.classList.toggle("muted", wingFormationMode === "wide");
+    }
+    if (el.btnToggleFormation) {
+      el.btnToggleFormation.textContent = fullLabel;
+      el.btnToggleFormation.classList.toggle("on", wingFormationMode !== "wide");
+    }
+  }
+
+  function cycleFormationMode() {
+    AUDIO.unlock();
+    AUDIO.playUi();
+    const order = ["auto", "focus", "wide"];
+    wingFormationMode = order[(order.indexOf(wingFormationMode) + 1) % order.length];
+    if (state) state.wingFormationMode = wingFormationMode;
+    try {
+      localStorage.setItem(FORMATION_KEY, wingFormationMode);
+    } catch (_) {}
+    applyFormationUi();
   }
 
   function loadCrtSetting() {
@@ -1086,7 +1140,24 @@
 
   // ==================== 통계 & 스테이지 클리어 카운트업 ====================
 
-  function buildStatsHtml(st) {
+  function calcOverallRank(st, isAllClear = false) {
+    let pts = 0;
+    if (isAllClear) pts += 40;
+    if (st.continues === 0) pts += 25;
+    if (st.score >= 250000) pts += 35;
+    else if (st.score >= 120000) pts += 25;
+    else if (st.score >= 50000) pts += 15;
+    if ((st.maxHitCombo || 0) >= 50) pts += 15;
+    else if ((st.maxHitCombo || 0) >= 20) pts += 8;
+    if (st.difficultyId === "ace") pts += 10;
+    if (pts >= 85) return "S";
+    if (pts >= 58) return "A";
+    if (pts >= 32) return "B";
+    return "C";
+  }
+
+  function buildStatsHtml(st, opts = {}) {
+    const { showRank = false, isAllClear = false } = opts;
     const loopText = st.loop > 0 ? ` (${st.loop + 1}회차)` : "";
     const diffLabel = st.difficultyDef ? st.difficultyDef.label : "NORMAL";
     const modeTag = st.gameMode === "boss_rush" ? "RUSH · " : "";
@@ -1097,12 +1168,50 @@
       st.gameMode === "boss_rush"
         ? `<div class="stat-line"><span>러시 타임</span><strong>${st.rushTotalTime.toFixed(1)}초</strong></div>`
         : "";
+    const rank = calcOverallRank(st, isAllClear);
+    const shipBestBadge = isNewShipRecord
+      ? `<span class="ship-record-pill">NEW SHIP BEST!</span>`
+      : "";
+    const rankRow = showRank
+      ? `<div class="rank-summary-row"><span>종합 랭크 ${shipBestBadge}</span><strong class="rank-letter rank-${rank}">${rank}</strong></div>`
+      : "";
     return `
-      <div class="stat-line"><span>작전 구역</span><strong>${modeTag}ST.${st.stageDef.number}${loopText} · ${diffLabel}${autoTag}</strong></div>
+      ${rankRow}
+      <div class="stat-line"><span>도달 구역</span><strong>${modeTag}ST.${st.stageDef.number}${loopText} · ${diffLabel}${autoTag}</strong></div>
       <div class="stat-line"><span>최종 점수</span><strong>${padScore(st.score)}${contText}</strong></div>
       ${rushLine}
-      <div class="stat-line"><span>격추 / 그레이즈</span><strong>${st.kills}기 · GRZ ${st.grazeCount || 0}</strong></div>
-      <div class="stat-line"><span>금괴 수집</span><strong>${st.medalsCollected}개${chainStr}</strong></div>
+      <div class="stat-line"><span>총 격추 / 그레이즈</span><strong>${st.kills}기 · GRZ ${st.grazeCount || 0}</strong></div>
+      <div class="stat-line"><span>최대 히트 콤보</span><strong>${st.maxHitCombo || 0} HIT</strong></div>
+      <div class="stat-line"><span>MAX 금괴 / 수집</span><strong>${st.maxMedals || 0} / ${st.medalsCollected}개${chainStr}</strong></div>
+    `;
+  }
+
+  function buildQuickClearLinesHtml(st, progress = 1) {
+    const b = st.stageBonus || {
+      clearBonus: st.stageDef.number * 5000,
+      medalBonus: 0,
+      noMissBonus: 0,
+      noBombBonus: 0,
+      speedKillBonus: 0,
+      totalBonus: 0,
+    };
+    const p = Math.max(0, Math.min(1, progress));
+    const cVal = Math.round(b.clearBonus * Math.min(1, p * 2.4));
+    const mVal = Math.round(b.medalBonus * Math.max(0, Math.min(1, (p - 0.18) * 2.4)));
+    const spTarget = (b.noMissBonus || 0) + (b.noBombBonus || 0) + (b.speedKillBonus || 0);
+    const spVal = Math.round(spTarget * Math.max(0, Math.min(1, (p - 0.36) * 2.4)));
+    const tVal = Math.round(b.totalBonus * p);
+    const tags = [];
+    if (b.noMissBonus > 0) tags.push("NO MISS");
+    if (b.noBombBonus > 0) tags.push("NO BOMB");
+    if (b.speedKillBonus > 0) tags.push("SPEED");
+    const spLabel = tags.length > 0 ? tags.join(" · ") : "SPECIAL";
+
+    return `
+      <div class="qc-row"><span>CLEAR BONUS</span><strong>+${cVal.toLocaleString()}</strong></div>
+      <div class="qc-row"><span>MEDAL (${st.stageMaxMedals || 0} MAX)</span><strong>+${mVal.toLocaleString()}</strong></div>
+      <div class="qc-row"><span>${spLabel}</span><strong>+${spVal.toLocaleString()}</strong></div>
+      <div class="qc-row total"><span>STAGE TOTAL</span><strong>+${tVal.toLocaleString()}</strong></div>
     `;
   }
 
@@ -1235,11 +1344,14 @@
     el.screenContinue.classList.toggle("hidden", mode !== "CONTINUE");
     el.screenNameEntry.classList.toggle("hidden", mode !== "NAME_ENTRY");
     el.screenOver.classList.toggle("hidden", mode !== "GAMEOVER");
+    if (el.quickClearOverlay) {
+      el.quickClearOverlay.classList.toggle("hidden", mode !== "QUICK_CLEAR");
+    }
     if (el.screenMedals) el.screenMedals.classList.add("hidden");
 
     const showHud = mode !== "ATTRACT" && mode !== "SELECT";
     el.hud.classList.toggle("hidden", !showHud);
-    el.hudBottom.classList.toggle("hidden", !showHud);
+    el.hudBottom.classList.toggle("hidden", !showHud || mode === "QUICK_CLEAR");
     if (el.mobileThumbPad) {
       el.mobileThumbPad.classList.toggle("hidden", mode !== "PLAYING");
     }
@@ -1277,7 +1389,27 @@
       applyAutoBombUi();
       applyRadioUi();
       applyTouchUi();
+      applyFormationUi();
       updateFullscreenUi();
+    } else if (mode === "QUICK_CLEAR" && state) {
+      if (state.gameMode !== "practice") {
+        lastScore = state.score;
+        saveBestScore(state.score, state.shipId);
+      }
+      checkAchievements(state, true);
+      quickClearTimer = 0;
+      quickClearLastTick = 0;
+      if (el.qcTitle) {
+        el.qcTitle.textContent =
+          state.gameMode === "boss_rush"
+            ? `BOSS ${state.stageDef.number} DOWN!`
+            : `STAGE ${state.stageDef.number} CLEAR`;
+      }
+      if (el.qcLines) {
+        el.qcLines.innerHTML = buildQuickClearLinesHtml(state, 0);
+      }
+      el.bossBarWrap.classList.add("hidden");
+      el.bossWarning.classList.add("hidden");
     } else if (mode === "CLEAR" && state) {
       const isPractice = state.gameMode === "practice";
       if (!isPractice) {
@@ -1332,7 +1464,10 @@
           ? `LOOP ${state.loop + 2} · 에이스 루프 출격`
           : `NEXT MISSION · STAGE ${state.stageDef.number + 1}`;
       }
-      el.clearStats.innerHTML = buildClearBonusHtml(state, 0);
+      el.clearStats.innerHTML =
+        isFinalStage && !isPractice
+          ? buildStatsHtml(state, { showRank: true, isAllClear: true }) + buildClearBonusHtml(state, 0)
+          : buildClearBonusHtml(state, 0);
       el.bossBarWrap.classList.add("hidden");
       el.bossWarning.classList.add("hidden");
     } else if (mode === "CONTINUE" && state) {
@@ -1359,7 +1494,7 @@
     } else if (mode === "GAMEOVER" && state) {
       lastScore = state.score;
       el.newRecordBadge.classList.toggle("hidden", !isNewOverallRecord || state.score <= 0);
-      el.overStats.innerHTML = buildStatsHtml(state);
+      el.overStats.innerHTML = buildStatsHtml(state, { showRank: true, isAllClear: false });
       el.bossBarWrap.classList.add("hidden");
       el.bossWarning.classList.add("hidden");
     }
@@ -1427,13 +1562,58 @@
       gameMode: selectedGameMode,
       autoBomb: autoBombEnabled,
       skinId: selectedSkinId,
+      wingFormationMode,
       startPower: isPractice ? practicePower : undefined,
       startLives: isPractice ? 5 : undefined,
     });
     setMode("PLAYING");
     pushGameHistoryState();
+    applyFormationUi();
     if (AUDIO.playBgm) AUDIO.playBgm(state.stageDef.bgm || "stage1");
     syncHud();
+  }
+
+  function buildCarryState(st) {
+    return {
+      gameMode: st.gameMode,
+      skinId: st.skinId,
+      autoBombEnabled: st.autoBombEnabled,
+      wingFormationMode: st.wingFormationMode || wingFormationMode,
+      lives: st.player.lives,
+      bombs: st.player.bombs,
+      power: st.player.power,
+      charge: st.player.charge,
+      score: st.score,
+      nextExtendIdx: st.nextExtendIdx || 0,
+      continues: st.continues || 0,
+      kills: st.kills,
+      medalsCollected: st.medalsCollected,
+      maxMedals: st.maxMedals,
+      maxMedalChain: st.maxMedalChain,
+      maxHitCombo: st.maxHitCombo || 0,
+      extendPieces: st.extendPieces || 0,
+      grazeCount: st.grazeCount || 0,
+      rushTotalTime: st.rushTotalTime || 0,
+      totalHyperUsed: st.totalHyperUsed || 0,
+      maxHyperKills: st.maxHyperKills || 0,
+      partsDestroyed: st.partsDestroyed || 0,
+      bossKilledCount: st.bossKilledCount || 0,
+    };
+  }
+
+  function proceedToNextStage() {
+    if (!state) return startNewGame(0, 0, null, false);
+    if (state.gameMode === "practice") {
+      startNewGame(practiceStageIdx, 0, null, false);
+      return;
+    }
+    const carry = buildCarryState(state);
+    const hasNextStage = state.stageIndex + 1 < GAME_DATA.STAGES.length;
+    if (hasNextStage) {
+      startNewGame(state.stageIndex + 1, state.loop, carry, false);
+    } else {
+      startNewGame(0, state.loop + 1, carry, false);
+    }
   }
 
   function triggerContinue() {
@@ -1694,6 +1874,10 @@
         if (e.code === "KeyX" || e.code === "KeyZ") queuedActions.charge = true;
         if (e.code === "Space") queuedActions.bomb = true;
         if (e.code === "Escape" || e.code === "KeyP") togglePause();
+      } else if (mode === "QUICK_CLEAR") {
+        if (e.code === "KeyZ" || e.code === "KeyX" || e.code === "Enter" || e.code === "Space") {
+          proceedToNextStage();
+        }
       } else if (mode === "PAUSED") {
         if (e.code === "Escape" || e.code === "KeyP") togglePause();
       } else if (mode === "CONTINUE") {
@@ -1982,11 +2166,15 @@
     });
 
     // 인게임 HUD 버튼
+    el.btnFormation?.addEventListener("click", cycleFormationMode);
     el.btnMute?.addEventListener("click", () => {
       AUDIO.toggleMute();
       updateAudioUi();
     });
     el.btnPause?.addEventListener("click", () => togglePause());
+    el.quickClearOverlay?.addEventListener("pointerdown", () => {
+      if (mode === "QUICK_CLEAR") proceedToNextStage();
+    });
 
     el.btnCharge?.addEventListener("pointerdown", (e) => {
       e.preventDefault();
@@ -2016,55 +2204,30 @@
     el.btnToggleRadio?.addEventListener("click", toggleRadio);
     el.btnToggleTouchMode?.addEventListener("click", toggleTouchMode);
     el.btnToggleTouchSens?.addEventListener("click", cycleTouchSens);
+    el.btnToggleFormation?.addEventListener("click", cycleFormationMode);
     el.btnToggleFullscreen?.addEventListener("click", toggleFullscreen);
     el.btnResume?.addEventListener("click", () => togglePause());
     el.btnRestartPause?.addEventListener("click", () => startNewGame(0, 0, null, false));
     el.btnToTitlePause?.addEventListener("click", () => {
       AUDIO.playUi();
-      state = null;
-      setMode("ATTRACT");
+      if (state && state.gameMode !== "practice") {
+        finishRunAfterContinue();
+      } else {
+        state = null;
+        setMode("ATTRACT");
+      }
     });
 
     // 스테이지 클리어 버튼
-    el.btnNextLoop?.addEventListener("click", () => {
-      if (!state) return startNewGame(0, 0, null, false);
-      if (state.gameMode === "practice") {
-        startNewGame(practiceStageIdx, 0, null, false);
-        return;
-      }
-      const carry = {
-        gameMode: state.gameMode,
-        skinId: state.skinId,
-        autoBombEnabled: state.autoBombEnabled,
-        lives: state.player.lives,
-        bombs: state.player.bombs,
-        power: state.player.power,
-        charge: state.player.charge,
-        score: state.score,
-        nextExtendIdx: state.nextExtendIdx || 0,
-        continues: state.continues || 0,
-        kills: state.kills,
-        medalsCollected: state.medalsCollected,
-        maxMedals: state.maxMedals,
-        maxMedalChain: state.maxMedalChain,
-        grazeCount: state.grazeCount || 0,
-        rushTotalTime: state.rushTotalTime || 0,
-        totalHyperUsed: state.totalHyperUsed || 0,
-        maxHyperKills: state.maxHyperKills || 0,
-        partsDestroyed: state.partsDestroyed || 0,
-        bossKilledCount: state.bossKilledCount || 0,
-      };
-      const hasNextStage = state.stageIndex + 1 < GAME_DATA.STAGES.length;
-      if (hasNextStage) {
-        startNewGame(state.stageIndex + 1, state.loop, carry, false);
-      } else {
-        startNewGame(0, state.loop + 1, carry, false);
-      }
-    });
+    el.btnNextLoop?.addEventListener("click", proceedToNextStage);
     el.btnToTitleClear?.addEventListener("click", () => {
       AUDIO.playUi();
-      state = null;
-      setMode("ATTRACT");
+      if (state && state.gameMode !== "practice" && getLeaderboardRank(state.score) >= 0) {
+        finishRunAfterContinue();
+      } else {
+        state = null;
+        setMode("ATTRACT");
+      }
     });
 
     // 컨티뉴 화면 버튼
@@ -2150,14 +2313,37 @@
         }
 
         if (state.result === "clear") {
-          setMode("CLEAR");
+          const isFinalStage = state.stageIndex >= GAME_DATA.STAGES.length - 1;
+          if (!isFinalStage && state.gameMode !== "practice") {
+            setMode("QUICK_CLEAR");
+          } else {
+            setMode("CLEAR");
+          }
         } else if (state.result === "gameover") {
           setMode("CONTINUE");
+        }
+      } else if (mode === "QUICK_CLEAR" && state) {
+        state.scrollY += CFG.scrollSpeed * 1.45 * dt;
+        quickClearTimer += dt;
+        const qProg = Math.min(1, quickClearTimer / 0.95);
+        if (el.qcLines) {
+          el.qcLines.innerHTML = buildQuickClearLinesHtml(state, qProg);
+        }
+        if (quickClearTimer - quickClearLastTick >= 0.085 && qProg < 1) {
+          quickClearLastTick = quickClearTimer;
+          if (AUDIO.playTally) AUDIO.playTally();
+        }
+        if (quickClearTimer >= QUICK_CLEAR_DURATION) {
+          proceedToNextStage();
         }
       } else if (mode === "CLEAR" && state && tallyTimer < TALLY_DURATION) {
         tallyTimer = Math.min(TALLY_DURATION, tallyTimer + dt);
         const progress = tallyTimer / TALLY_DURATION;
-        el.clearStats.innerHTML = buildClearBonusHtml(state, progress);
+        const isFinalStage = state.stageIndex >= GAME_DATA.STAGES.length - 1;
+        el.clearStats.innerHTML =
+          isFinalStage && state.gameMode !== "practice"
+            ? buildStatsHtml(state, { showRank: true, isAllClear: true }) + buildClearBonusHtml(state, progress)
+            : buildClearBonusHtml(state, progress);
         if (tallyTimer - tallyLastTick >= 0.085 && progress < 1) {
           tallyLastTick = tallyTimer;
           if (AUDIO.playTally) AUDIO.playTally();
@@ -2242,6 +2428,7 @@
     applyAutoBombUi();
     applyRadioUi();
     applyTouchUi();
+    applyFormationUi();
     updateFullscreenUi();
     updateAudioUi();
     updateSkinUi();

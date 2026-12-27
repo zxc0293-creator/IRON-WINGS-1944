@@ -965,6 +965,8 @@ const RENDERER = (() => {
       boost = 1,
       scale = 1,
       skinId = "default",
+      power = 1,
+      armoredMode = false,
     } = opts;
 
     const skinDef =
@@ -991,7 +993,8 @@ const RENDERER = (() => {
     c.translate(x, y);
     const bankScaleX = 1 - Math.abs(bank) * 0.22;
     c.rotate(bank * 0.14);
-    c.scale(bankScaleX * scale, scale);
+    const effScale = armoredMode ? scale * 1.48 : scale;
+    c.scale(bankScaleX * effScale, effScale);
 
     if (shadow) {
       c.globalAlpha = 0.32;
@@ -1001,17 +1004,36 @@ const RENDERER = (() => {
       return;
     }
 
-    // 배기 화염 (기체 아래)
+    // LV.4(MAX): 은은한 MAX 오라 라인 표시
+    if (power >= 4) {
+      const auraAlpha = 0.28 + Math.sin(timeSec * 14) * 0.12;
+      c.save();
+      c.strokeStyle =
+        shipId === "spit"
+          ? `rgba(56, 189, 248, ${auraAlpha.toFixed(2)})`
+          : shipId === "valkyrie"
+          ? `rgba(232, 121, 249, ${auraAlpha.toFixed(2)})`
+          : shipId === "fortress"
+          ? `rgba(249, 115, 22, ${auraAlpha.toFixed(2)})`
+          : `rgba(250, 204, 21, ${auraAlpha.toFixed(2)})`;
+      c.lineWidth = 1.6;
+      c.beginPath();
+      c.ellipse(0, 0, 24, 21, 0, 0, TWO_PI);
+      c.stroke();
+      c.restore();
+    }
+
+    // 배기 화염 (LV.2 이상 강화)
+    const pwrBoost = boost * (power >= 4 ? 1.32 : power >= 2 ? 1.16 : 1.0);
     if (shipId === "falcon") {
-      drawAfterburner(c, -9.5, 11, 10, 4.2, timeSec, boost);
-      drawAfterburner(c, 9.5, 11, 10, 4.2, timeSec, boost);
+      drawAfterburner(c, -9.5, 11, 10, 4.2, timeSec, pwrBoost);
+      drawAfterburner(c, 9.5, 11, 10, 4.2, timeSec, pwrBoost);
     } else if (shipId === "spit") {
-      drawAfterburner(c, 0, 14, 13, 5.2, timeSec, boost);
+      drawAfterburner(c, 0, 14, 13, 5.2, timeSec, pwrBoost);
     } else if (shipId === "valkyrie") {
-      // 보라/시안 플라즈마 트윈 제트 배기
       const fl = 0.85 + Math.sin(timeSec * 70) * 0.15;
       [-5.5, 5.5].forEach((ox) => {
-        const h = 15 * fl * boost;
+        const h = 15 * fl * pwrBoost;
         const g = c.createLinearGradient(ox, 12, ox, 12 + h);
         g.addColorStop(0, "#ffffff");
         g.addColorStop(0.3, "#38bdf8");
@@ -1026,9 +1048,9 @@ const RENDERER = (() => {
         c.fill();
       });
     } else {
-      drawAfterburner(c, -10.5, 10, 9, 4.5, timeSec, boost);
-      drawAfterburner(c, 10.5, 10, 9, 4.5, timeSec, boost);
-      drawAfterburner(c, 0, 15, 11, 5, timeSec, boost);
+      drawAfterburner(c, -10.5, 10, 9, 4.5, timeSec, pwrBoost);
+      drawAfterburner(c, 10.5, 10, 9, 4.5, timeSec, pwrBoost);
+      drawAfterburner(c, 0, 15, 11, 5, timeSec, pwrBoost);
     }
 
     if (shipId === "falcon") {
@@ -1039,6 +1061,71 @@ const RENDERER = (() => {
       drawValkyrieDetailed(c, bank, timeSec);
     } else {
       drawFortressDetailed(c, bank, propPhase);
+    }
+
+    // LV.3+ 기체 날개/장갑 추가 파츠 (하드포인트 / 에너지 핀 / 중장갑 날개)
+    if (power >= 3) {
+      c.save();
+      if (shipId === "falcon") {
+        // 양 날개 주황 철갑 미사일 포드
+        [-15, 15].forEach((px) => {
+          c.fillStyle = "#f97316";
+          c.fillRect(px - 2.2, -5.5, 4.4, 8);
+          c.fillStyle = "#fef08a";
+          c.fillRect(px - 1, -6.5, 2, 2.5);
+        });
+      } else if (shipId === "spit") {
+        // 시안 전격 에너지 핀
+        c.strokeStyle = "#7dd3fc";
+        c.lineWidth = 1.8;
+        c.beginPath();
+        c.moveTo(-19, -2);
+        c.lineTo(-14, -9);
+        c.moveTo(19, -2);
+        c.lineTo(14, -9);
+        c.stroke();
+      } else if (shipId === "fortress") {
+        // 중장갑 날개 전개 장갑판
+        c.fillStyle = "#4d7c0f";
+        c.strokeStyle = "#facc15";
+        c.lineWidth = 1;
+        c.fillRect(-25, -3, 5, 9);
+        c.strokeRect(-25, -3, 5, 9);
+        c.fillRect(20, -3, 5, 9);
+        c.strokeRect(20, -3, 5, 9);
+      } else if (shipId === "valkyrie") {
+        // 네온 시안-마젠타 에너지 블레이드 핀
+        c.strokeStyle = "#38bdf8";
+        c.lineWidth = 1.6;
+        c.beginPath();
+        c.moveTo(-21, -7);
+        c.lineTo(-14, -14);
+        c.moveTo(21, -7);
+        c.lineTo(14, -14);
+        c.stroke();
+      }
+      c.restore();
+    }
+
+    // 포트리스-B 아머드 모드 변신 장갑 (2.5초 필살기)
+    if (armoredMode) {
+      c.save();
+      c.fillStyle = "rgba(249, 115, 22, 0.25)";
+      c.beginPath();
+      c.arc(0, 0, 26, 0, TWO_PI);
+      c.fill();
+      // 거대 어깨 대구경 포대 & 메카 장갑
+      c.fillStyle = "#334155";
+      c.strokeStyle = "#f97316";
+      c.lineWidth = 1.5;
+      c.fillRect(-24, -10, 8, 16);
+      c.strokeRect(-24, -10, 8, 16);
+      c.fillRect(16, -10, 8, 16);
+      c.strokeRect(16, -10, 8, 16);
+      c.fillStyle = "#fef08a";
+      c.fillRect(-21.5, -16, 3, 7);
+      c.fillRect(18.5, -16, 3, 7);
+      c.restore();
     }
 
     c.restore();
@@ -1390,43 +1477,84 @@ const RENDERER = (() => {
     drawPropBlur(c, 0, -18, 9, propPhase + 2);
   }
 
-  function drawWingman(x, y, propPhase, shadow = false) {
+  function drawWingman(x, y, propPhase, shadow = false, shipId = "falcon") {
     ctx.save();
     ctx.translate(x, y);
     if (shadow) {
       ctx.globalAlpha = 0.28;
       ctx.fillStyle = "#020617";
       ctx.beginPath();
-      ctx.moveTo(0, -8);
-      ctx.lineTo(9, 2);
-      ctx.lineTo(3, 7);
-      ctx.lineTo(-3, 7);
-      ctx.lineTo(-9, 2);
-      ctx.closePath();
+      ctx.arc(0, 0, 6.5, 0, TWO_PI);
       ctx.fill();
       ctx.restore();
       return;
     }
 
-    ctx.beginPath();
-    ctx.moveTo(0, -8);
-    ctx.lineTo(9, 1);
-    ctx.lineTo(8, 4);
-    ctx.lineTo(2.5, 4);
-    ctx.lineTo(2, 7.5);
-    ctx.lineTo(-2, 7.5);
-    ctx.lineTo(-2.5, 4);
-    ctx.lineTo(-8, 4);
-    ctx.lineTo(-9, 1);
-    ctx.closePath();
-    ctx.fillStyle = drawMetalGrad(ctx, -9, 0, 9, 0, "#64748b", "#e2e8f0", "#475569");
-    ctx.fill();
-    ctx.strokeStyle = "#0f172a";
-    ctx.lineWidth = 1;
-    ctx.stroke();
+    if (shipId === "spit") {
+      // 스핏-Z 자동 조준 레이저 비트
+      ctx.fillStyle = "#0ea5e9";
+      ctx.strokeStyle = "#e0f2fe";
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      ctx.moveTo(0, -8);
+      ctx.lineTo(6, 0);
+      ctx.lineTo(0, 7);
+      ctx.lineTo(-6, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = "#ffffff";
+      ctx.beginPath();
+      ctx.arc(0, -1, 2, 0, TWO_PI);
+      ctx.fill();
+    } else if (shipId === "fortress") {
+      // 포트리스-B 중장갑 방어 포대
+      ctx.fillStyle = "#3f6212";
+      ctx.strokeStyle = "#facc15";
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      ctx.roundRect(-6.5, -5.5, 13, 11, 2.5);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = "#f97316";
+      ctx.fillRect(-1.8, -9, 3.6, 5);
+    } else if (shipId === "valkyrie") {
+      // 발키리-X 오비트 드론
+      ctx.strokeStyle = "#c084fc";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, 6, 0, TWO_PI);
+      ctx.stroke();
+      ctx.fillStyle = "#38bdf8";
+      ctx.beginPath();
+      ctx.arc(0, 0, 3, 0, TWO_PI);
+      ctx.fill();
+      ctx.fillStyle = "#ffffff";
+      ctx.beginPath();
+      ctx.arc(0, 0, 1.3, 0, TWO_PI);
+      ctx.fill();
+    } else {
+      // 팔콘-P 윙맨 편대기
+      ctx.beginPath();
+      ctx.moveTo(0, -8);
+      ctx.lineTo(9, 1);
+      ctx.lineTo(8, 4);
+      ctx.lineTo(2.5, 4);
+      ctx.lineTo(2, 7.5);
+      ctx.lineTo(-2, 7.5);
+      ctx.lineTo(-2.5, 4);
+      ctx.lineTo(-8, 4);
+      ctx.lineTo(-9, 1);
+      ctx.closePath();
+      ctx.fillStyle = drawMetalGrad(ctx, -9, 0, 9, 0, "#64748b", "#e2e8f0", "#475569");
+      ctx.fill();
+      ctx.strokeStyle = "#0f172a";
+      ctx.lineWidth = 1;
+      ctx.stroke();
 
-    drawCockpitGlass(ctx, 0, -1.5, 1.5, 2.8, "#38bdf8");
-    drawPropBlur(ctx, 0, -9, 6, propPhase);
+      drawCockpitGlass(ctx, 0, -1.5, 1.5, 2.8, "#38bdf8");
+      drawPropBlur(ctx, 0, -9, 6, propPhase);
+    }
     ctx.restore();
   }
 
@@ -2439,6 +2567,27 @@ const RENDERER = (() => {
   }
 
   function drawBoss(boss, timeSec, player) {
+    // v3.0 5종 보스 공통 2페이즈 메카 변신 (좌우 기계 팔/포대 전개)
+    if (boss.phase >= 2 && boss.phase2Anim > 0.02 && !boss.submerged) {
+      const spread = boss.phase2Anim * 24;
+      ctx.save();
+      ctx.translate(boss.x, boss.y);
+      [-1, 1].forEach((side) => {
+        const ax = side * (boss.def.width * 0.36 + spread);
+        ctx.fillStyle = "#334155";
+        ctx.strokeStyle = "#facc15";
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.roundRect(ax - 12, -10, 24, 34, 4);
+        ctx.fill();
+        ctx.stroke();
+        // 팔 포구
+        ctx.fillStyle = "#ef4444";
+        ctx.fillRect(ax - 4, 20, 8, 9);
+      });
+      ctx.restore();
+    }
+
     if (boss.def.id === "armored_train") {
       drawArmoredTrainBoss(boss, timeSec, player);
     } else if (boss.def.id === "sky_citadel") {
@@ -2450,6 +2599,38 @@ const RENDERER = (() => {
     } else {
       drawDreadnoughtBoss(boss, timeSec, player);
     }
+
+    // v3.0 테크니컬 보너스 약점 발광 코어 & 회전 조준 링 (변신 직후 2.2초)
+    if (boss.phase === 2 && boss.transformTimer <= 0 && boss.techWindow > 0 && !boss.techTriggered && !boss.submerged) {
+      ctx.save();
+      ctx.translate(boss.x, boss.y + 8);
+      const pulse = 0.75 + Math.sin(timeSec * 24) * 0.25;
+      ctx.fillStyle = `rgba(56, 189, 248, ${(0.35 * pulse).toFixed(2)})`;
+      ctx.beginPath();
+      ctx.arc(0, 0, 28, 0, TWO_PI);
+      ctx.fill();
+      ctx.rotate(timeSec * 5);
+      ctx.strokeStyle = "#38bdf8";
+      ctx.lineWidth = 2.2;
+      ctx.setLineDash([7, 5]);
+      ctx.beginPath();
+      ctx.arc(0, 0, 24, 0, TWO_PI);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = "#e0f2fe";
+      ctx.beginPath();
+      ctx.arc(0, 0, 9 * pulse, 0, TWO_PI);
+      ctx.fill();
+      ctx.restore();
+
+      ctx.save();
+      ctx.textAlign = "center";
+      ctx.font = '900 9px "Courier New", monospace';
+      ctx.fillStyle = "#7dd3fc";
+      ctx.fillText("TECH CHANCE!", boss.x, boss.y + 44);
+      ctx.restore();
+    }
+
     drawBossCannons(boss, timeSec);
   }
 
@@ -3304,6 +3485,35 @@ const RENDERER = (() => {
       ctx.textBaseline = "middle";
       ctx.fillText(isP ? "P" : "B", 0, 1);
       ctx.restore();
+    } else if (it.type === "hidden_medal") {
+      // v3.0 숨겨진 지형 보너스 (황금 에이스 훈장 / 1UP 조각)
+      const bob = Math.sin(it.age * 9) * 2;
+      ctx.save();
+      ctx.translate(x, y + bob);
+      const glow = 15 + Math.sin(timeSec * 16) * 2.5;
+      ctx.fillStyle = "rgba(250, 204, 21, 0.32)";
+      ctx.beginPath();
+      ctx.arc(0, 0, glow, 0, TWO_PI);
+      ctx.fill();
+      ctx.fillStyle = "#fde047";
+      ctx.strokeStyle = "#b45309";
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(0, -11);
+      ctx.lineTo(10, -3);
+      ctx.lineTo(6, 10);
+      ctx.lineTo(-6, 10);
+      ctx.lineTo(-10, -3);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = "#ffffff";
+      ctx.font = '900 7px "Arial Black", sans-serif';
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText("1UP", 0, 1);
+      ctx.restore();
+      return;
     } else if (it.type === "medal") {
       const tier = COMBAT.getMedalTier(it.age);
       const bob = Math.sin(it.age * 8) * 1.5;
@@ -3406,6 +3616,88 @@ const RENDERER = (() => {
         ctx.fillStyle = "#ffffff";
         ctx.fillRect(-1, -5, 2, 7);
         ctx.restore();
+      } else if (b.style === "fortress_thermobaric") {
+        // 포트리스-B LV.4: 거대 붉은 열압력탄
+        const ang = Math.atan2(b.vy, b.vx) + Math.PI * 0.5;
+        ctx.save();
+        ctx.translate(b.x, b.y);
+        ctx.rotate(ang);
+        ctx.fillStyle = "rgba(239, 68, 68, 0.32)";
+        ctx.beginPath();
+        ctx.arc(0, 0, 10.5, 0, TWO_PI);
+        ctx.fill();
+        ctx.fillStyle = "#ef4444";
+        ctx.beginPath();
+        ctx.ellipse(0, -1, 6.2, 11.5, 0, 0, TWO_PI);
+        ctx.fill();
+        ctx.fillStyle = "#fef08a";
+        ctx.beginPath();
+        ctx.ellipse(0, -2, 3.2, 6.5, 0, 0, TWO_PI);
+        ctx.fill();
+        ctx.restore();
+      } else if (b.style === "fortress_shrapnel") {
+        // 포트리스-B LV.3+ 화염 파편
+        ctx.save();
+        ctx.translate(b.x, b.y);
+        ctx.fillStyle = "#fb923c";
+        ctx.beginPath();
+        ctx.arc(0, 0, 3.8, 0, TWO_PI);
+        ctx.fill();
+        ctx.fillStyle = "#fef9c3";
+        ctx.beginPath();
+        ctx.arc(0, 0, 1.8, 0, TWO_PI);
+        ctx.fill();
+        ctx.restore();
+      } else if (b.style === "falcon_napalm_rocket") {
+        // 팔콘-P LV.4 불꽃 꼬리 네이팜 로켓
+        const ang = Math.atan2(b.vy, b.vx) + Math.PI * 0.5;
+        ctx.save();
+        ctx.translate(b.x, b.y);
+        ctx.rotate(ang);
+        drawAfterburner(ctx, 0, 6, 13, 5, timeSec, 1.2);
+        ctx.fillStyle = "#dc2626";
+        ctx.beginPath();
+        ctx.moveTo(0, -9.5);
+        ctx.lineTo(3.8, -1);
+        ctx.lineTo(3.2, 6);
+        ctx.lineTo(-3.2, 6);
+        ctx.lineTo(-3.8, -1);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = "#fef08a";
+        ctx.fillRect(-1.2, -6, 2.4, 8);
+        ctx.restore();
+      } else if (b.style === "valkyrie_dual_spear") {
+        // 발키리-X LV.4: 네온 시안·마젠타 이중 광채 관통 에너지 창
+        const ang = Math.atan2(b.vy, b.vx) + Math.PI * 0.5;
+        ctx.save();
+        ctx.translate(b.x, b.y);
+        ctx.rotate(ang);
+        ctx.fillStyle = "rgba(56, 189, 248, 0.36)";
+        ctx.beginPath();
+        ctx.moveTo(0, -20);
+        ctx.lineTo(5.8, 0);
+        ctx.lineTo(0, 22);
+        ctx.lineTo(-5.8, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = "#e879f9";
+        ctx.beginPath();
+        ctx.moveTo(0, -16);
+        ctx.lineTo(3.2, 0);
+        ctx.lineTo(0, 14);
+        ctx.lineTo(-3.2, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = "#ffffff";
+        ctx.beginPath();
+        ctx.moveTo(0, -13);
+        ctx.lineTo(1.4, 0);
+        ctx.lineTo(0, 9);
+        ctx.lineTo(-1.4, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
       } else if (b.style === "fortress_rocket" || b.kind === "shell") {
         // 포트리스-B: 굵은 철갑 로켓 탄두 + 뒤쪽 붉은 추진 화염
         const ang = Math.atan2(b.vy, b.vx) + Math.PI * 0.5;
@@ -3505,7 +3797,7 @@ const RENDERER = (() => {
         ctx.fillStyle = "#fef9c3";
         ctx.fillRect(-0.8, -4.2, 1.6, 5.2);
         ctx.restore();
-      } else if (b.style === "spit_bolt" || b.style === "spit_core_bolt" || b.style === "spit_wing") {
+      } else if (b.style === "spit_bolt" || b.style === "spit_core_bolt" || b.style === "spit_wing" || b.style === "spit_electric") {
         // 스핏-Z: 길고 날렵한 청백색 고속 광선 볼트 (LV.4 중앙 강화 광선 지원)
         const ang = Math.atan2(b.vy, b.vx) + Math.PI * 0.5;
         const isCore = b.style === "spit_core_bolt";
@@ -4375,18 +4667,165 @@ const RENDERER = (() => {
       drawItem(state.items[i], timeSec);
     }
 
-    // 8) 스핏-Z 관통 차지 빔 & 발키리-X 플라즈마 노바 링
+    // 7-2) 팔콘-P 네이팜 화염 장판 & 발키리-X 싱귤래리티 블랙홀 (shadowBlur 미사용)
+    if (state.napalmZones && state.napalmZones.length > 0) {
+      for (let i = 0; i < state.napalmZones.length; i++) {
+        const nz = state.napalmZones[i];
+        const fade = Math.min(1, (1 - nz.age / nz.life) * 2.2);
+        const pulse = 0.92 + Math.sin(timeSec * 22 + i * 2) * 0.08;
+        const r = nz.radius * pulse;
+        ctx.save();
+        ctx.globalAlpha = fade * 0.72;
+        ctx.fillStyle = "rgba(220, 38, 38, 0.36)";
+        ctx.beginPath();
+        ctx.arc(nz.x, nz.y, r, 0, TWO_PI);
+        ctx.fill();
+        ctx.fillStyle = "rgba(249, 115, 22, 0.45)";
+        ctx.beginPath();
+        ctx.arc(nz.x, nz.y, r * 0.68, 0, TWO_PI);
+        ctx.fill();
+        ctx.fillStyle = "rgba(254, 240, 138, 0.52)";
+        ctx.beginPath();
+        ctx.arc(nz.x, nz.y, r * 0.34, 0, TWO_PI);
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+
+    if (state.blackHoles && state.blackHoles.length > 0) {
+      for (let i = 0; i < state.blackHoles.length; i++) {
+        const bh = state.blackHoles[i];
+        const fade = Math.min(1, (1 - bh.age / bh.duration) * 3);
+        const r = bh.radius * (0.45 + Math.min(0.55, bh.age * 1.6));
+        ctx.save();
+        ctx.translate(bh.x, bh.y);
+        ctx.globalAlpha = fade;
+        // 외곽 중력장 링
+        ctx.strokeStyle = "rgba(192, 132, 252, 0.35)";
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 0.88, 0, TWO_PI);
+        ctx.stroke();
+        // 회전 강착 원반
+        ctx.rotate(timeSec * 6.5);
+        ctx.strokeStyle = "rgba(56, 189, 248, 0.7)";
+        ctx.lineWidth = 2.6;
+        ctx.setLineDash([12, 8]);
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 0.56, 0, TWO_PI);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        // 암흑 코어
+        ctx.fillStyle = "#090414";
+        ctx.strokeStyle = "#e879f9";
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.arc(0, 0, 22 + Math.sin(timeSec * 20) * 2.5, 0, TWO_PI);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    // 8) 스핏-Z LV.4 연속 플라즈마 레이저, 레일건 차지 빔, 발키리 노바 링, 체인 번개
+    const pCur = state.player;
+    if (
+      pCur &&
+      pCur.alive &&
+      pCur.respawnState === "active" &&
+      pCur.shipDef.id === "spit" &&
+      pCur.power >= 4 &&
+      !(state.intro && state.intro.active) &&
+      !(state.stageOutro && state.stageOutro.active)
+    ) {
+      const topY = pCur.spitLaserEndY || 0;
+      const botY = pCur.y - 16;
+      if (botY > topY) {
+        const pulse = 1 + Math.sin(timeSec * 48) * 0.16;
+        [-4.5, 4.5].forEach((ox) => {
+          const lx = pCur.x + ox;
+          ctx.fillStyle = "rgba(56, 189, 248, 0.32)";
+          ctx.fillRect(lx - 4.2 * pulse, topY, 8.4 * pulse, botY - topY);
+          ctx.fillStyle = "#38bdf8";
+          ctx.fillRect(lx - 2.1, topY, 4.2, botY - topY);
+          ctx.fillStyle = "#ffffff";
+          ctx.fillRect(lx - 0.9, topY, 1.8, botY - topY);
+        });
+        if (topY > 0) {
+          ctx.fillStyle = "rgba(125, 211, 252, 0.7)";
+          ctx.beginPath();
+          ctx.arc(pCur.x, topY, 9 * pulse, 0, TWO_PI);
+          ctx.fill();
+        }
+      }
+    }
+
     for (let i = 0; i < state.playerBeams.length; i++) {
       const bm = state.playerBeams[i];
-      const fade = 1 - bm.age / bm.duration;
-      const w = bm.width * (0.85 + Math.sin(timeSec * 60) * 0.15) * Math.min(1, fade * 3);
-      ctx.fillStyle = "rgba(56, 189, 248, 0.34)";
-      ctx.fillRect(bm.x - w * 0.8, 0, w * 1.6, bm.y);
-      ctx.fillStyle = "#38bdf8";
-      ctx.fillRect(bm.x - w * 0.45, 0, w * 0.9, bm.y);
-      ctx.fillStyle = "#ffffff";
-      ctx.fillRect(bm.x - w * 0.2, 0, w * 0.4, bm.y);
+      const delay = bm.chargeDelay || 0;
+      if (bm.age < delay) {
+        // 0.2초 레일건 차징 연출
+        const cProg = bm.age / Math.max(0.01, delay);
+        const r = 6 + cProg * 16;
+        ctx.save();
+        ctx.fillStyle = "rgba(56, 189, 248, 0.45)";
+        ctx.beginPath();
+        ctx.arc(bm.x, bm.y - 6, r * 1.4, 0, TWO_PI);
+        ctx.fill();
+        ctx.fillStyle = "#ffffff";
+        ctx.beginPath();
+        ctx.arc(bm.x, bm.y - 6, r * 0.6, 0, TWO_PI);
+        ctx.fill();
+        ctx.restore();
+      } else {
+        const activeAge = bm.age - delay;
+        const fade = Math.max(0, 1 - activeAge / bm.duration);
+        const w = bm.width * (0.85 + Math.sin(timeSec * 60) * 0.15) * Math.min(1, fade * 3);
+        ctx.fillStyle = "rgba(56, 189, 248, 0.34)";
+        ctx.fillRect(bm.x - w * 0.85, 0, w * 1.7, bm.y);
+        ctx.fillStyle = "#38bdf8";
+        ctx.fillRect(bm.x - w * 0.48, 0, w * 0.96, bm.y);
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(bm.x - w * 0.22, 0, w * 0.44, bm.y);
+        // 전기 아크 라인
+        ctx.strokeStyle = "#e0f2fe";
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        for (let ay = bm.y; ay >= 0; ay -= 28) {
+          const jx = bm.x + (Math.sin(ay * 0.12 + timeSec * 45) * w * 0.55);
+          if (ay === bm.y) ctx.moveTo(jx, ay);
+          else ctx.lineTo(jx, ay);
+        }
+        ctx.stroke();
+      }
     }
+
+    if (state.lightningArcs && state.lightningArcs.length > 0) {
+      for (let i = 0; i < state.lightningArcs.length; i++) {
+        const arc = state.lightningArcs[i];
+        const alpha = Math.max(0, 1 - arc.age / arc.life);
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        const segs = 5;
+        ctx.strokeStyle = arc.color || "#38bdf8";
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(arc.x1, arc.y1);
+        for (let s = 1; s < segs; s++) {
+          const t = s / segs;
+          const mx = arc.x1 + (arc.x2 - arc.x1) * t + (Math.sin(timeSec * 80 + s * 7 + i) * 10);
+          const my = arc.y1 + (arc.y2 - arc.y1) * t + (Math.cos(timeSec * 70 + s * 5 + i) * 8);
+          ctx.lineTo(mx, my);
+        }
+        ctx.lineTo(arc.x2, arc.y2);
+        ctx.stroke();
+        ctx.strokeStyle = "#ffffff";
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
     if (state.novaRings) {
       for (let i = 0; i < state.novaRings.length; i++) {
         const nr = state.novaRings[i];
@@ -4412,24 +4851,49 @@ const RENDERER = (() => {
     drawPlayerBullets(state.playerBullets, timeSec);
     if (state.muzzleFlashes) drawMuzzleFlashes(state.muzzleFlashes);
 
-    // 10) 폭탄(지원 폭격) 아군 편대기 & 발키리-X 궤도 레이저 스윕
+    // 10) 폭탄(지원 폭격) 아군 편대기 & 발키리-X 위성 궤도 격자 포격
     for (let i = 0; i < state.bombs.length; i++) {
       const bm = state.bombs[i];
-      if (bm.type === "orbital_beam") {
-        const fade = Math.min(1, (1 - bm.age / bm.duration) * 2.5);
-        const sweep = Math.sin(bm.age * 4.5) * 32;
-        [72, 180, 288].forEach((bx, idx) => {
-          const cx = bx + (idx === 1 ? -sweep * 0.5 : sweep);
-          const w = (34 + Math.sin(timeSec * 45 + idx) * 6) * fade;
+      if (bm.type === "orbital_grid" || bm.type === "orbital_beam") {
+        const tel = bm.telegraph || 0.3;
+        if (bm.age < tel) {
+          // 0.3초 붉은 X자·격자 조준선
+          const blink = 0.55 + Math.sin(timeSec * 45) * 0.4;
           ctx.save();
-          ctx.fillStyle = "rgba(192, 132, 252, 0.28)";
-          ctx.fillRect(cx - w, 0, w * 2, CFG.height);
-          ctx.fillStyle = "rgba(56, 189, 248, 0.7)";
-          ctx.fillRect(cx - w * 0.48, 0, w * 0.96, CFG.height);
-          ctx.fillStyle = "#ffffff";
-          ctx.fillRect(cx - w * 0.2, 0, w * 0.4, CFG.height);
+          ctx.strokeStyle = `rgba(239, 68, 68, ${blink.toFixed(2)})`;
+          ctx.lineWidth = 2.2;
+          ctx.beginPath();
+          // X자 대각선
+          ctx.moveTo(0, 0); ctx.lineTo(CFG.width, CFG.height);
+          ctx.moveTo(CFG.width, 0); ctx.lineTo(0, CFG.height);
+          // 세로/가로 격자
+          [90, 180, 270].forEach((gx) => { ctx.moveTo(gx, 0); ctx.lineTo(gx, CFG.height); });
+          [160, 320, 480].forEach((gy) => { ctx.moveTo(0, gy); ctx.lineTo(CFG.width, gy); });
+          ctx.stroke();
           ctx.restore();
-        });
+        } else {
+          // 궤도 광선 격자 일제 포격
+          const fade = Math.min(1, (1 - (bm.age - tel) / Math.max(0.1, bm.duration - tel)) * 2.5);
+          const w = (26 + Math.sin(timeSec * 50) * 5) * fade;
+          ctx.save();
+          ctx.strokeStyle = `rgba(192, 132, 252, ${(0.42 * fade).toFixed(2)})`;
+          ctx.lineWidth = w * 1.6;
+          ctx.beginPath();
+          ctx.moveTo(0, 0); ctx.lineTo(CFG.width, CFG.height);
+          ctx.moveTo(CFG.width, 0); ctx.lineTo(0, CFG.height);
+          [90, 180, 270].forEach((gx) => { ctx.moveTo(gx, 0); ctx.lineTo(gx, CFG.height); });
+          [160, 320, 480].forEach((gy) => { ctx.moveTo(0, gy); ctx.lineTo(CFG.width, gy); });
+          ctx.stroke();
+
+          ctx.strokeStyle = `rgba(56, 189, 248, ${(0.78 * fade).toFixed(2)})`;
+          ctx.lineWidth = w * 0.72;
+          ctx.stroke();
+
+          ctx.strokeStyle = `rgba(255, 255, 255, ${(0.95 * fade).toFixed(2)})`;
+          ctx.lineWidth = w * 0.28;
+          ctx.stroke();
+          ctx.restore();
+        }
       }
       for (let j = 0; j < bm.planes.length; j++) {
         const pl = bm.planes[j];
@@ -4497,11 +4961,13 @@ const RENDERER = (() => {
         ctx.restore();
       }
 
-      if (lvl.wingmen >= 2 || p.hyperTimer > 0) {
-        p.wingmen.forEach((w) => {
-          drawWingman(w.x + 10, w.y + 14, p.propPhase, true);
-          if (!blinkHide) drawWingman(w.x, w.y, p.propPhase, false);
-        });
+      const activeWings = p.hyperTimer > 0 ? Math.max(lvl.wingmen || 0, 2) : lvl.wingmen || 0;
+      if (activeWings >= 2) {
+        for (let wi = 0; wi < activeWings && wi < p.wingmen.length; wi++) {
+          const w = p.wingmen[wi];
+          drawWingman(w.x + 10, w.y + 14, p.propPhase, true, p.shipDef.id);
+          if (!blinkHide) drawWingman(w.x, w.y, p.propPhase, false, p.shipDef.id);
+        }
       }
 
       const introBoost = isOutroFly
@@ -4517,7 +4983,7 @@ const RENDERER = (() => {
       drawPlayerAircraft(ctx, p.shipDef.id, p.x + 14, p.y + 18, {
         bank: p.bank,
         shadow: true,
-        scale: 0.88,
+        scale: p.armoredModeTimer > 0 ? 1.25 : 0.88,
       });
 
       if (!blinkHide) {
@@ -4527,6 +4993,8 @@ const RENDERER = (() => {
           timeSec,
           boost: introBoost,
           skinId: p.skinId || "default",
+          power: p.power,
+          armoredMode: p.armoredModeTimer > 0,
         });
       }
 
@@ -4587,6 +5055,68 @@ const RENDERER = (() => {
     // 13) 상층 반투명 구름 & 스테이지별 기상 효과 (눈보라/모래바람/갓레이/유성)
     updateAndDrawUpperClouds(dt);
     drawWeatherOverlay(themeKind, timeSec);
+
+    // 13-2) 팔콘-P 멀티 락온 표적(LOCK) & 스핏-Z EMP 타임 슬로우 틴트 & 도돈파치식 히트 콤보 게이지
+    if (state.lockReticles && state.lockReticles.length > 0) {
+      for (let i = 0; i < state.lockReticles.length; i++) {
+        const lr = state.lockReticles[i];
+        const alpha = Math.max(0, 1 - lr.age / lr.life);
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.translate(lr.x, lr.y);
+        const s = 14 + (1 - alpha) * 4;
+        ctx.strokeStyle = "#ef4444";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(-s, -s, s * 2, s * 2);
+        ctx.fillStyle = "#fca5a5";
+        ctx.font = '900 8px "Courier New", monospace';
+        ctx.textAlign = "center";
+        ctx.fillText("LOCK", 0, -s - 4);
+        ctx.restore();
+      }
+    }
+
+    if (state.empSlowTimer > 0) {
+      ctx.save();
+      ctx.fillStyle = "rgba(14, 165, 233, 0.12)";
+      ctx.fillRect(0, 0, CFG.width, CFG.height);
+      ctx.restore();
+    }
+
+    if (state.hitCombo >= 5 && state.comboTimer > 0) {
+      const ratio = Math.max(0, Math.min(1, state.comboTimer / 2.6));
+      const mult =
+        state.hitCombo >= 80
+          ? "x2.5"
+          : state.hitCombo >= 50
+          ? "x2.0"
+          : state.hitCombo >= 25
+          ? "x1.5"
+          : state.hitCombo >= 10
+          ? "x1.2"
+          : "";
+      const cx = CFG.width - 10;
+      const cy = 62;
+      ctx.save();
+      ctx.textAlign = "right";
+      ctx.font = '900 16px "Arial Black", Impact, sans-serif';
+      ctx.fillStyle = "#020617";
+      ctx.fillText(`${state.hitCombo} HIT!`, cx + 1.5, cy + 1.5);
+      ctx.fillStyle = state.hitCombo >= 50 ? "#fde047" : state.hitCombo >= 25 ? "#fb923c" : "#38bdf8";
+      ctx.fillText(`${state.hitCombo} HIT!`, cx, cy);
+      if (mult) {
+        ctx.font = '800 9px "Courier New", monospace';
+        ctx.fillStyle = "#fef08a";
+        ctx.fillText(`BONUS ${mult}`, cx, cy + 12);
+      }
+      // 콤보 게이지 바
+      const barW = 74;
+      ctx.fillStyle = "rgba(15, 23, 42, 0.85)";
+      ctx.fillRect(cx - barW, cy + 16, barW, 5);
+      ctx.fillStyle = ratio < 0.3 ? "#ef4444" : "#facc15";
+      ctx.fillRect(cx - barW, cy + 16, barW * ratio, 5);
+      ctx.restore();
+    }
 
     // v2.0 하이퍼 오버드라이브 화면 외곽 골드 프레임 펄스
     if (p.alive && p.hyperTimer > 0) {

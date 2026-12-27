@@ -776,10 +776,10 @@ const AUDIO = (() => {
     } else if (type === "flak_shell") {
       tone("triangle", 260, 52, 0.36, 0.38);
       noise("lowpass", 1100, 140, 0.42, 0.38);
-    } else if (type === "nova_burst") {
-      tone("sine", 880, 160, 0.38, 0.3);
-      tone("triangle", 1320, 320, 0.32, 0.24, 0.02);
-      noise("bandpass", 2200, 420, 0.36, 0.24, 0, 1.1);
+    } else if (type === "nova_burst" || type === "singularity") {
+      tone("sine", 880, 140, 0.45, 0.3);
+      tone("triangle", 1320, 280, 0.38, 0.24, 0.02);
+      noise("bandpass", 2200, 380, 0.42, 0.24, 0, 1.1);
     } else {
       for (let i = 0; i < 4; i++) {
         noise("bandpass", 1800, 600, 0.14, 0.2, i * 0.05, 1.4);
@@ -913,10 +913,34 @@ const AUDIO = (() => {
     });
   }
 
-  // 탄 소거 황금 별 회수 딩음
+  // 탄 소거 황금 별 회수 딩음 (연쇄 시 상승 음계)
+  let starPitchStep = 0;
+  let lastStarTime = 0;
   function playStarPickup() {
-    if (!canPlaySfx("star", 32)) return;
-    tone("sine", 1480, 1975, 0.042, 0.11);
+    if (!canPlaySfx("star", 26)) return;
+    const now = performance.now();
+    if (now - lastStarTime > 380) starPitchStep = 0;
+    else starPitchStep = Math.min(12, starPitchStep + 1);
+    lastStarTime = now;
+    const scale = Math.pow(1.06, starPitchStep);
+    tone("sine", 1180 * scale, 1580 * scale, 0.048, 0.12);
+  }
+
+  // v3.0 테크니컬 보너스 / 숨겨진 훈장 고음 팡파레
+  function playTechnicalBonus() {
+    if (!canPlaySfx("tech_bonus", 200)) return;
+    const notes = [880, 1108.73, 1318.5, 1760, 2217.46];
+    notes.forEach((f, idx) => {
+      tone("square", f, f * 1.01, 0.09, 0.2, idx * 0.045);
+      tone("triangle", f * 0.5, f * 0.5, 0.1, 0.14, idx * 0.045);
+    });
+  }
+
+  // v3.0 체인 번개 / EMP 스파크음
+  function playLightning() {
+    if (!canPlaySfx("lightning", 80)) return;
+    noise("highpass", 2600, 900, 0.12, 0.18);
+    tone("sawtooth", 1420, 340, 0.09, 0.14);
   }
 
   // v2.0 하이퍼 오버드라이브 발동 사운드
@@ -984,6 +1008,8 @@ const AUDIO = (() => {
     playGraze,
     playExtend,
     playStarPickup,
+    playTechnicalBonus,
+    playLightning,
     playHyperStart,
     playBossTransform,
     playRadioBeep,
