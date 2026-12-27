@@ -33,10 +33,18 @@ const RENDERER = (() => {
     resize();
     initExternalSprites();
     window.addEventListener("resize", resize);
+    window.addEventListener("orientationchange", () => setTimeout(resize, 80));
   }
 
   function resize() {
     if (!canvas || !ctx) return;
+    const rect = canvas.getBoundingClientRect();
+    if (rect.width > 0 && rect.height > 0) {
+      const dynamicH = Math.round(CFG.width * (rect.height / rect.width));
+      CFG.height = Math.max(640, Math.min(900, dynamicH));
+    } else {
+      CFG.height = 640;
+    }
     dpr = Math.min(window.devicePixelRatio || 1, 2);
     const targetW = Math.round(CFG.width * dpr);
     const targetH = Math.round(CFG.height * dpr);

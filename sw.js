@@ -1,5 +1,5 @@
 // sw.js - IRON WINGS 1944 오프라인 지원 및 PWA 캐시 관리
-const CACHE_NAME = "iron-wings-1944-v1.7";
+const CACHE_NAME = "iron-wings-1944-v1.8";
 const CORE_ASSETS = [
   "./",
   "./index.html",

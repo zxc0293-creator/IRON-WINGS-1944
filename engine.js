@@ -1640,6 +1640,15 @@
     bindDragSurface(canvas, false);
     bindDragSurface(el.mobileThumbPad, true);
 
+    // 화면 크기/방향 변경 시 플레이어 Y 좌표를 새 논리 높이 안으로 안전 보정
+    const clampPlayerToViewport = () => {
+      if (state && state.player) {
+        state.player.y = Math.max(38, Math.min(CFG.height - 58, state.player.y));
+      }
+    };
+    window.addEventListener("resize", clampPlayerToViewport);
+    window.addEventListener("orientationchange", () => setTimeout(clampPlayerToViewport, 120));
+
     // 앱 스플래시 화면 탭 시 즉시 스킵
     if (el.appSplash) {
       el.appSplash.addEventListener("pointerdown", () => {
