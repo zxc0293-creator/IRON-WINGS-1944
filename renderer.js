@@ -6,6 +6,62 @@ const RENDERER = (() => {
   let canvas = null;
   let ctx = null;
   let dpr = 1;
+  let qualityMode = "high"; // "high" | "lite"
+  let deckModeActive = false;
+
+  // v3.1 스테이지 배경 그라데이션 캐시 (resize/스테이지 변경 시 1회 생성 후 재사용)
+  let bgGradCache = Object.create(null);
+
+  // v3.1 오프스크린 스프라이트 베이킹 캐시 (적탄/아군탄/아이템/소형 잡몹 고속 drawImage 스탬핑)
+  const SpriteCache = {
+    enemyBullets: Object.create(null),
+    playerBullets: Object.create(null),
+    items: Object.create(null),
+    enemies: Object.create(null),
+  };
+
+  function isTouchMobile() {
+    if (typeof window === "undefined") return false;
+    return (
+      !!window.matchMedia?.("(pointer: coarse)").matches ||
+      "ontouchstart" in window ||
+      (navigator.maxTouchPoints || 0) > 0 ||
+      window.innerWidth <= 819
+    );
+  }
+
+  function getBgGrad(key, factory) {
+    const fullKey = `${key}_${CFG.height}`;
+    let g = bgGradCache[fullKey];
+    if (!g) {
+      g = factory();
+      bgGradCache[fullKey] = g;
+    }
+    return g;
+  }
+
+  function makeOffscreen(w, h, drawFn) {
+    if (typeof document === "undefined") return null;
+    const scale = 2;
+    const c = document.createElement("canvas");
+    c.width = Math.ceil(w * scale);
+    c.height = Math.ceil(h * scale);
+    const g = c.getContext("2d");
+    g.setTransform(scale, 0, 0, scale, (w * scale) * 0.5, (h * scale) * 0.5);
+    drawFn(g);
+    return { canvas: c, w, h, hw: w * 0.5, hh: h * 0.5 };
+  }
+
+  function setQuality(q) {
+    qualityMode = q === "lite" ? "lite" : "high";
+    bgGradCache = Object.create(null);
+    resize();
+  }
+
+  function setDeckMode(active) {
+    deckModeActive = !!active;
+    resize();
+  }
 
   // 추후 EXTERNAL_SPRITES에 PNG 경로를 넣으면 자동으로 로드해 교체하는 훅
   const externalImages = {};
@@ -41,11 +97,14 @@ const RENDERER = (() => {
     const rect = canvas.getBoundingClientRect();
     if (rect.width > 0 && rect.height > 0) {
       const dynamicH = Math.round(CFG.width * (rect.height / rect.width));
-      CFG.height = Math.max(640, Math.min(900, dynamicH));
+      // 모바일 DECK 모드에서는 640~700px로 안정적인 9:16 시야와 탄밀도를 유지
+      const maxH = deckModeActive ? 700 : 900;
+      CFG.height = Math.max(640, Math.min(maxH, dynamicH));
     } else {
       CFG.height = 640;
     }
-    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const maxDpr = qualityMode === "lite" ? 1 : isTouchMobile() ? 1.5 : 2;
+    dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
     const targetW = Math.round(CFG.width * dpr);
     const targetH = Math.round(CFG.height * dpr);
     if (canvas.width !== targetW || canvas.height !== targetH) {
@@ -54,6 +113,7 @@ const RENDERER = (() => {
     }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.imageSmoothingEnabled = true;
+    bgGradCache = Object.create(null);
   }
 
   function initExternalSprites() {
@@ -162,11 +222,14 @@ const RENDERER = (() => {
   }
 
   function drawArcticNight(scrollY, stageDef, timeSec) {
-    // 1) 깊은 극야 빙해 그라데이션
-    const seaGrad = ctx.createLinearGradient(0, 0, 0, CFG.height);
-    seaGrad.addColorStop(0, "#030b17");
-    seaGrad.addColorStop(0.55, "#07182b");
-    seaGrad.addColorStop(1, "#0b223d");
+    // 1) 깊은 극야 빙해 그라데이션 (캐싱)
+    const seaGrad = getBgGrad("arctic_sea", () => {
+      const g = ctx.createLinearGradient(0, 0, 0, CFG.height);
+      g.addColorStop(0, "#030b17");
+      g.addColorStop(0.55, "#07182b");
+      g.addColorStop(1, "#0b223d");
+      return g;
+    });
     ctx.fillStyle = seaGrad;
     ctx.fillRect(0, 0, CFG.width, CFG.height);
 
@@ -267,17 +330,21 @@ const RENDERER = (() => {
   }
 
   function drawOrbitalEclipse(scrollY, stageDef, timeSec) {
-    // 1) 성층권 ~ 우주 경계 그라데이션
-    const skyGrad = ctx.createLinearGradient(0, 0, 0, CFG.height);
-    skyGrad.addColorStop(0, "#02040a");
-    skyGrad.addColorStop(0.55, "#0b132b");
-    skyGrad.addColorStop(0.84, "#172554");
-    skyGrad.addColorStop(1, "#1e3a8a");
+    // 1) 성층권 ~ 우주 경계 그라데이션 (캐싱)
+    const skyGrad = getBgGrad("orbital_sky", () => {
+      const g = ctx.createLinearGradient(0, 0, 0, CFG.height);
+      g.addColorStop(0, "#02040a");
+      g.addColorStop(0.55, "#0b132b");
+      g.addColorStop(0.84, "#172554");
+      g.addColorStop(1, "#1e3a8a");
+      return g;
+    });
     ctx.fillStyle = skyGrad;
     ctx.fillRect(0, 0, CFG.width, CFG.height);
 
     // 2) 다층 고속 별빛 스크롤
-    for (let i = 0; i < 65; i++) {
+    const starCount = qualityMode === "lite" ? 32 : 65;
+    for (let i = 0; i < starCount; i++) {
       const sx = (i * 73 + 19) % CFG.width;
       const layer = (i % 3) + 1;
       const sy = ((i * 131 + scrollY * (0.35 * layer)) % (CFG.height + 20)) - 10;
@@ -286,13 +353,16 @@ const RENDERER = (() => {
       ctx.fillRect(sx, sy, layer === 3 ? 2 : 1.3, layer === 3 ? 2 : 1.3);
     }
 
-    // 3) 하단 푸른 지구 곡선 지평선 & 대기광
+    // 3) 하단 푸른 지구 곡선 지평선 & 대기광 (캐싱)
     ctx.save();
-    const earthGrad = ctx.createRadialGradient(CFG.width * 0.5, CFG.height + 340, 290, CFG.width * 0.5, CFG.height + 340, 460);
-    earthGrad.addColorStop(0, "#1e3a8a");
-    earthGrad.addColorStop(0.75, "#2563eb");
-    earthGrad.addColorStop(0.92, "#38bdf8");
-    earthGrad.addColorStop(1, "rgba(56, 189, 248, 0)");
+    const earthGrad = getBgGrad("orbital_earth", () => {
+      const g = ctx.createRadialGradient(CFG.width * 0.5, CFG.height + 340, 290, CFG.width * 0.5, CFG.height + 340, 460);
+      g.addColorStop(0, "#1e3a8a");
+      g.addColorStop(0.75, "#2563eb");
+      g.addColorStop(0.92, "#38bdf8");
+      g.addColorStop(1, "rgba(56, 189, 248, 0)");
+      return g;
+    });
     ctx.fillStyle = earthGrad;
     ctx.beginPath();
     ctx.arc(CFG.width * 0.5, CFG.height + 340, 460, Math.PI * 1.15, Math.PI * 1.85);
@@ -366,11 +436,14 @@ const RENDERER = (() => {
   }
 
   function drawDesertCanyon(scrollY, stageDef, timeSec) {
-    // 1) 황토·적갈색 사막 협곡 지형 그라데이션
-    const sandGrad = ctx.createLinearGradient(0, 0, 0, CFG.height);
-    sandGrad.addColorStop(0, "#7c4221");
-    sandGrad.addColorStop(0.5, "#9a582e");
-    sandGrad.addColorStop(1, "#854824");
+    // 1) 황토·적갈색 사막 협곡 지형 그라데이션 (캐싱)
+    const sandGrad = getBgGrad("desert_sand", () => {
+      const g = ctx.createLinearGradient(0, 0, 0, CFG.height);
+      g.addColorStop(0, "#7c4221");
+      g.addColorStop(0.5, "#9a582e");
+      g.addColorStop(1, "#854824");
+      return g;
+    });
     ctx.fillStyle = sandGrad;
     ctx.fillRect(0, 0, CFG.width, CFG.height);
 
@@ -586,21 +659,27 @@ const RENDERER = (() => {
   }
 
   function drawSunsetSky(scrollY, stageDef, timeSec) {
-    // 1) 깊은 붉은 노을 + 보라빛 고공 하늘 그라데이션
-    const skyGrad = ctx.createLinearGradient(0, 0, 0, CFG.height);
-    skyGrad.addColorStop(0, "#1c0e36");
-    skyGrad.addColorStop(0.35, "#4c153d");
-    skyGrad.addColorStop(0.72, "#9a2736");
-    skyGrad.addColorStop(1, "#d95b26");
+    // 1) 깊은 붉은 노을 + 보라빛 고공 하늘 그라데이션 (캐싱)
+    const skyGrad = getBgGrad("sunset_sky", () => {
+      const g = ctx.createLinearGradient(0, 0, 0, CFG.height);
+      g.addColorStop(0, "#1c0e36");
+      g.addColorStop(0.35, "#4c153d");
+      g.addColorStop(0.72, "#9a2736");
+      g.addColorStop(1, "#d95b26");
+      return g;
+    });
     ctx.fillStyle = skyGrad;
     ctx.fillRect(0, 0, CFG.width, CFG.height);
 
-    // 2) 수평선 석양 태양 후광
+    // 2) 수평선 석양 태양 후광 (캐싱)
     const sunY = CFG.height * 0.84;
-    const sunGlow = ctx.createRadialGradient(CFG.width * 0.5, sunY, 12, CFG.width * 0.5, sunY, 220);
-    sunGlow.addColorStop(0, "rgba(254, 240, 138, 0.55)");
-    sunGlow.addColorStop(0.35, "rgba(251, 146, 60, 0.28)");
-    sunGlow.addColorStop(1, "rgba(251, 146, 60, 0)");
+    const sunGlow = getBgGrad("sunset_sun", () => {
+      const g = ctx.createRadialGradient(CFG.width * 0.5, sunY, 12, CFG.width * 0.5, sunY, 220);
+      g.addColorStop(0, "rgba(254, 240, 138, 0.55)");
+      g.addColorStop(0.35, "rgba(251, 146, 60, 0.28)");
+      g.addColorStop(1, "rgba(251, 146, 60, 0)");
+      return g;
+    });
     ctx.fillStyle = sunGlow;
     ctx.fillRect(0, sunY - 220, CFG.width, 300);
 
@@ -684,36 +763,37 @@ const RENDERER = (() => {
   }
 
   function drawSeaAndIslands(scrollY, stageDef, timeSec) {
-    // 1) 깊이감 있는 해수면 그라데이션
-    const seaGrad = ctx.createLinearGradient(0, 0, 0, CFG.height);
-    seaGrad.addColorStop(0, "#07253e");
-    seaGrad.addColorStop(0.5, "#0b3556");
-    seaGrad.addColorStop(1, "#092a46");
+    // 1) 깊이감 있는 해수면 그라데이션 (캐싱)
+    const seaGrad = getBgGrad("sea_water", () => {
+      const g = ctx.createLinearGradient(0, 0, 0, CFG.height);
+      g.addColorStop(0, "#07253e");
+      g.addColorStop(0.5, "#0b3556");
+      g.addColorStop(1, "#092a46");
+      return g;
+    });
     ctx.fillStyle = seaGrad;
     ctx.fillRect(0, 0, CFG.width, CFG.height);
 
-    // 2) 해저 수심 음영 대역 (느린 스크롤로 입체감)
-    const bandSpacing = 128;
-    const deepOffset = (scrollY * 0.42) % bandSpacing;
-    for (let y = -bandSpacing; y < CFG.height + bandSpacing; y += bandSpacing) {
-      const yy = y + deepOffset;
-      const bg = ctx.createLinearGradient(0, yy, 0, yy + 72);
-      bg.addColorStop(0, "rgba(4, 20, 36, 0)");
-      bg.addColorStop(0.5, "rgba(4, 20, 36, 0.28)");
-      bg.addColorStop(1, "rgba(4, 20, 36, 0)");
-      ctx.fillStyle = bg;
-      ctx.fillRect(0, yy, CFG.width, 72);
+    // 2) 해저 수심 음영 대역 (LITE 모드에서는 간소화)
+    if (qualityMode !== "lite") {
+      const bandSpacing = 128;
+      const deepOffset = (scrollY * 0.42) % bandSpacing;
+      ctx.fillStyle = "rgba(4, 20, 36, 0.22)";
+      for (let y = -bandSpacing; y < CFG.height + bandSpacing; y += bandSpacing) {
+        ctx.fillRect(0, y + deepOffset, CFG.width, 52);
+      }
     }
 
-    // 3) 반짝이는 파도 하이라이트 (2겹 파도)
-    const waveStep = 44;
+    // 3) 반짝이는 파도 하이라이트 (LITE 모드에서는 반사광 간소화)
+    const waveStep = qualityMode === "lite" ? 72 : 44;
     const waveOff = scrollY % waveStep;
+    const waveCols = qualityMode === "lite" ? 3 : 6;
     ctx.lineCap = "round";
-    for (let row = -1; row < 17; row++) {
+    for (let row = -1; row < Math.ceil(CFG.height / waveStep) + 1; row++) {
       const y = row * waveStep + waveOff;
-      for (let col = 0; col < 6; col++) {
+      for (let col = 0; col < waveCols; col++) {
         const seed = row * 7 + col * 13;
-        const wx = ((col * 68 + (row % 2) * 34 + Math.sin(timeSec * 1.4 + seed) * 7) % (CFG.width + 40)) - 20;
+        const wx = ((col * (qualityMode === "lite" ? 120 : 68) + (row % 2) * 34 + Math.sin(timeSec * 1.4 + seed) * 7) % (CFG.width + 40)) - 20;
         const sparkle = 0.08 + 0.12 * (0.5 + 0.5 * Math.sin(timeSec * 3.1 + seed));
         ctx.strokeStyle = `rgba(186, 230, 253, ${sparkle.toFixed(3)})`;
         ctx.lineWidth = 1.6;
@@ -722,7 +802,7 @@ const RENDERER = (() => {
         ctx.quadraticCurveTo(wx, y - 2.4, wx + 9, y);
         ctx.stroke();
 
-        if ((col + row) % 3 === 0) {
+        if (qualityMode !== "lite" && (col + row) % 3 === 0) {
           ctx.fillStyle = `rgba(224, 242, 254, ${(sparkle * 1.35).toFixed(3)})`;
           ctx.fillRect(wx - 2, y + 5, 5, 1.2);
         }
@@ -899,6 +979,7 @@ const RENDERER = (() => {
   }
 
   function updateAndDrawLowerClouds(dt) {
+    if (qualityMode === "lite") return;
     for (let i = 0; i < lowerClouds.length; i++) {
       const c = lowerClouds[i];
       c.y += c.speed * dt;
@@ -912,7 +993,8 @@ const RENDERER = (() => {
   }
 
   function updateAndDrawUpperClouds(dt) {
-    for (let i = 0; i < upperClouds.length; i++) {
+    const step = qualityMode === "lite" ? 2 : 1;
+    for (let i = 0; i < upperClouds.length; i += step) {
       const c = upperClouds[i];
       c.y += c.speed * dt;
       if (c.y > CFG.height + 100) {
@@ -1585,6 +1667,33 @@ const RENDERER = (() => {
     }
 
     const id = e.id;
+    // v3.1 반복 등장 소형 잡몹 5종 오프스크린 스프라이트 베이킹 스탬핑
+    if (
+      !flash &&
+      (id === "fighter" ||
+        id === "interceptor" ||
+        id === "desert_ace" ||
+        id === "ace_interceptor" ||
+        id === "orbital_drone")
+    ) {
+      let sp = SpriteCache.enemies[id];
+      if (!sp) {
+        sp = makeOffscreen(44, 44, (g) => {
+          if (id === "fighter") drawEnemyFighter(g, false, 0);
+          else if (id === "interceptor") drawEnemyInterceptor(g, false, 0);
+          else if (id === "desert_ace") drawDesertAce(g, false, 0);
+          else if (id === "ace_interceptor") drawAceInterceptor(g, false, 0);
+          else if (id === "orbital_drone") drawOrbitalDrone(g, false, 0);
+        });
+        SpriteCache.enemies[id] = sp;
+      }
+      if (sp) {
+        ctx.drawImage(sp.canvas, -sp.hw, -sp.hh, sp.w, sp.h);
+        ctx.restore();
+        return;
+      }
+    }
+
     if (id === "fighter") {
       drawEnemyFighter(ctx, flash, timeSec);
     } else if (id === "interceptor") {
@@ -2600,8 +2709,15 @@ const RENDERER = (() => {
       drawDreadnoughtBoss(boss, timeSec, player);
     }
 
-    // v3.0 테크니컬 보너스 약점 발광 코어 & 회전 조준 링 (변신 직후 2.2초)
-    if (boss.phase === 2 && boss.transformTimer <= 0 && boss.techWindow > 0 && !boss.techTriggered && !boss.submerged) {
+    // v3.1 테크니컬 보너스 약점 발광 코어 & 회전 조준 링 (변신 및 무적 완료 후 2.2초)
+    if (
+      boss.phase === 2 &&
+      boss.transformTimer <= 0 &&
+      boss.invuln <= 0 &&
+      boss.techWindow > 0 &&
+      !boss.techTriggered &&
+      !boss.submerged
+    ) {
       ctx.save();
       ctx.translate(boss.x, boss.y + 8);
       const pulse = 0.75 + Math.sin(timeSec * 24) * 0.25;
@@ -3409,38 +3525,113 @@ const RENDERER = (() => {
     c.restore();
   }
 
-  // ==================== 6. 아이템 (P / B / 반짝이는 금괴 메달) ====================
+  // ==================== 6. 아이템 (P / B / 반짝이는 금괴 메달 — 오프스크린 베이킹) ====================
+
+  function getBakedItemSprite(key) {
+    if (SpriteCache.items[key]) return SpriteCache.items[key];
+    let sp = null;
+    if (key === "star") {
+      sp = makeOffscreen(24, 24, (g) => {
+        const s = 6.8;
+        g.fillStyle = "rgba(250, 204, 21, 0.35)";
+        g.beginPath();
+        g.arc(0, 0, s * 1.25, 0, TWO_PI);
+        g.fill();
+        g.fillStyle = "#fef08a";
+        g.strokeStyle = "#f59e0b";
+        g.lineWidth = 1.1;
+        g.beginPath();
+        for (let k = 0; k < 8; k++) {
+          const r = k % 2 === 0 ? s : s * 0.42;
+          const a = (k * Math.PI) / 4;
+          if (k === 0) g.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+          else g.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+        }
+        g.closePath();
+        g.fill();
+        g.stroke();
+      });
+    } else if (key === "power" || key === "bomb") {
+      const isP = key === "power";
+      sp = makeOffscreen(28, 28, (g) => {
+        g.fillStyle = "#0f172a";
+        g.fillRect(-12, -12, 24, 24);
+        const grad = g.createLinearGradient(-10, -10, 10, 10);
+        if (isP) {
+          grad.addColorStop(0, "#fca5a5");
+          grad.addColorStop(0.5, "#dc2626");
+          grad.addColorStop(1, "#7f1d1d");
+        } else {
+          grad.addColorStop(0, "#7dd3fc");
+          grad.addColorStop(0.5, "#2563eb");
+          grad.addColorStop(1, "#1e3a8a");
+        }
+        g.fillStyle = grad;
+        g.fillRect(-10, -10, 20, 20);
+        g.strokeStyle = "rgba(255,255,255,0.7)";
+        g.lineWidth = 1.2;
+        g.strokeRect(-8.5, -8.5, 17, 17);
+        g.fillStyle = "#ffffff";
+        g.font = '900 13px "Arial Black", sans-serif';
+        g.textAlign = "center";
+        g.textBaseline = "middle";
+        g.fillText(isP ? "P" : "B", 0, 1);
+      });
+    } else if (key === "medal_normal" || key === "medal_peak") {
+      const isPeak = key === "medal_peak";
+      sp = makeOffscreen(36, 36, (g) => {
+        g.fillStyle = "#0f172a";
+        g.fillRect(-9, -11, 18, 22);
+        const mg = g.createLinearGradient(-7, -9, 7, 9);
+        if (isPeak) {
+          mg.addColorStop(0, "#ffffff");
+          mg.addColorStop(0.45, "#fef08a");
+          mg.addColorStop(1, "#f59e0b");
+        } else {
+          mg.addColorStop(0, "#fef08a");
+          mg.addColorStop(0.5, "#eab308");
+          mg.addColorStop(1, "#a16207");
+        }
+        g.fillStyle = mg;
+        g.fillRect(-7.2, -9.2, 14.4, 18.4);
+        g.strokeStyle = "#854d0e";
+        g.lineWidth = 1;
+        g.strokeRect(-4.5, -6.2, 9, 12.4);
+        if (isPeak) {
+          const starR = 14.5;
+          g.fillStyle = "rgba(255, 255, 255, 0.92)";
+          g.beginPath();
+          g.moveTo(0, -starR);
+          g.lineTo(2.2, -2.2);
+          g.lineTo(starR, 0);
+          g.lineTo(2.2, 2.2);
+          g.lineTo(0, starR);
+          g.lineTo(-2.2, 2.2);
+          g.lineTo(-starR, 0);
+          g.lineTo(-2.2, -2.2);
+          g.closePath();
+          g.fill();
+        }
+      });
+    }
+    if (sp) SpriteCache.items[key] = sp;
+    return sp;
+  }
 
   function drawItem(it, timeSec) {
     const x = it.x;
     const y = it.y;
 
     if (it.type === "star") {
-      // 탄 소거 자동 회수 황금 별
-      ctx.save();
-      ctx.translate(x, y);
-      ctx.rotate(timeSec * 8 + it.age * 5);
-      const s = 6.5 + Math.sin(timeSec * 20) * 1.0;
-      ctx.fillStyle = "rgba(250, 204, 21, 0.35)";
-      ctx.beginPath();
-      ctx.arc(0, 0, s * 1.25, 0, TWO_PI);
-      ctx.fill();
-
-      ctx.fillStyle = "#fef08a";
-      ctx.strokeStyle = "#f59e0b";
-      ctx.lineWidth = 1.1;
-      ctx.beginPath();
-      for (let k = 0; k < 8; k++) {
-        const r = k % 2 === 0 ? s : s * 0.42;
-        const a = (k * Math.PI) / 4;
-        if (k === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
-        else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+      const sp = getBakedItemSprite("star");
+      if (sp) {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(timeSec * 8 + it.age * 5);
+        ctx.drawImage(sp.canvas, -sp.hw, -sp.hh, sp.w, sp.h);
+        ctx.restore();
+        return;
       }
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      ctx.restore();
-      return;
     }
 
     if (it.type === "power" || it.type === "bomb") {
@@ -3448,43 +3639,17 @@ const RENDERER = (() => {
       const maxBounces = it.bounceLimit || CFG.powerBounceLimit || 5;
       const remBounces = maxBounces - (it.bounces || 0);
       const lowBounceBlink = isP && remBounces <= 2 && Math.floor(timeSec * 16) % 2 === 0;
-      const pulse = 1 + Math.sin(timeSec * 10 + it.age * 4) * 0.06;
-      ctx.save();
-      if (lowBounceBlink) ctx.globalAlpha = 0.3;
-      ctx.translate(x, y);
-      ctx.scale(pulse, pulse);
-
-      // 외곽 베벨 엠블럼
-      ctx.fillStyle = "#0f172a";
-      ctx.beginPath();
-      ctx.roundRect(-12, -12, 24, 24, 5);
-      ctx.fill();
-
-      const g = ctx.createLinearGradient(-10, -10, 10, 10);
-      if (isP) {
-        g.addColorStop(0, "#fca5a5");
-        g.addColorStop(0.5, "#dc2626");
-        g.addColorStop(1, "#7f1d1d");
-      } else {
-        g.addColorStop(0, "#7dd3fc");
-        g.addColorStop(0.5, "#2563eb");
-        g.addColorStop(1, "#1e3a8a");
+      const sp = getBakedItemSprite(it.type);
+      if (sp) {
+        const pulse = 1 + Math.sin(timeSec * 10 + it.age * 4) * 0.06;
+        ctx.save();
+        if (lowBounceBlink) ctx.globalAlpha = 0.3;
+        ctx.translate(x, y);
+        ctx.scale(pulse, pulse);
+        ctx.drawImage(sp.canvas, -sp.hw, -sp.hh, sp.w, sp.h);
+        ctx.restore();
+        return;
       }
-      ctx.fillStyle = g;
-      ctx.beginPath();
-      ctx.roundRect(-10, -10, 20, 20, 4);
-      ctx.fill();
-
-      ctx.strokeStyle = "rgba(255,255,255,0.65)";
-      ctx.lineWidth = 1;
-      ctx.strokeRect(-8.5, -8.5, 17, 17);
-
-      ctx.fillStyle = "#ffffff";
-      ctx.font = '900 13px "Arial Black", sans-serif';
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillText(isP ? "P" : "B", 0, 1);
-      ctx.restore();
     } else if (it.type === "hidden_medal") {
       // v3.0 숨겨진 지형 보너스 (황금 에이스 훈장 / 1UP 조각)
       const bob = Math.sin(it.age * 9) * 2;
@@ -3517,52 +3682,11 @@ const RENDERER = (() => {
     } else if (it.type === "medal") {
       const tier = COMBAT.getMedalTier(it.age);
       const bob = Math.sin(it.age * 8) * 1.5;
-      ctx.save();
-      ctx.translate(x, y + bob);
-
-      // 금괴 본체
-      ctx.fillStyle = "#0f172a";
-      ctx.beginPath();
-      ctx.roundRect(-9, -11, 18, 22, 3);
-      ctx.fill();
-
-      const mg = ctx.createLinearGradient(-7, -9, 7, 9);
-      if (tier.isPeak) {
-        mg.addColorStop(0, "#ffffff");
-        mg.addColorStop(0.45, "#fef08a");
-        mg.addColorStop(1, "#f59e0b");
-      } else {
-        mg.addColorStop(0, "#fef08a");
-        mg.addColorStop(0.5, "#eab308");
-        mg.addColorStop(1, "#a16207");
+      const sp = getBakedItemSprite(tier.isPeak ? "medal_peak" : "medal_normal");
+      if (sp) {
+        ctx.drawImage(sp.canvas, x - sp.hw, y + bob - sp.hh, sp.w, sp.h);
+        return;
       }
-      ctx.fillStyle = mg;
-      ctx.beginPath();
-      ctx.roundRect(-7.2, -9.2, 14.4, 18.4, 2);
-      ctx.fill();
-
-      // 내부 각인
-      ctx.strokeStyle = "#854d0e";
-      ctx.lineWidth = 1;
-      ctx.strokeRect(-4.5, -6.2, 9, 12.4);
-
-      // MAX 타이밍 십자 별빛 반짝임
-      if (tier.isPeak) {
-        const starR = 14 + Math.sin(it.age * 30) * 3;
-        ctx.fillStyle = "rgba(255, 255, 255, 0.92)";
-        ctx.beginPath();
-        ctx.moveTo(0, -starR);
-        ctx.lineTo(2.2, -2.2);
-        ctx.lineTo(starR, 0);
-        ctx.lineTo(2.2, 2.2);
-        ctx.lineTo(0, starR);
-        ctx.lineTo(-2.2, 2.2);
-        ctx.lineTo(-starR, 0);
-        ctx.lineTo(-2.2, -2.2);
-        ctx.closePath();
-        ctx.fill();
-      }
-      ctx.restore();
     }
   }
 
@@ -3798,118 +3922,36 @@ const RENDERER = (() => {
         ctx.fill();
         ctx.restore();
       } else if (b.style === "falcon_ap") {
-        // 팔콘-P LV.3~LV.4: 두꺼운 철갑탄 (금속성 주황·황금 탄두 + 긴 화염 꼬리)
-        const ang = Math.atan2(b.vy, b.vx) + Math.PI * 0.5;
-        ctx.save();
-        ctx.translate(b.x, b.y);
-        ctx.rotate(ang);
-        const tail = ctx.createLinearGradient(0, -6, 0, 18);
-        tail.addColorStop(0, "rgba(254, 240, 138, 0.92)");
-        tail.addColorStop(0.45, "rgba(249, 115, 22, 0.78)");
-        tail.addColorStop(1, "rgba(239, 68, 68, 0)");
-        ctx.fillStyle = tail;
-        ctx.beginPath();
-        ctx.moveTo(-2.6, 2);
-        ctx.lineTo(2.6, 2);
-        ctx.lineTo(0, 18);
-        ctx.closePath();
-        ctx.fill();
-        ctx.fillStyle = "#ea580c";
-        ctx.beginPath();
-        ctx.moveTo(0, -10.5);
-        ctx.lineTo(3.4, -2);
-        ctx.lineTo(2.8, 5);
-        ctx.lineTo(-2.8, 5);
-        ctx.lineTo(-3.4, -2);
-        ctx.closePath();
-        ctx.fill();
-        ctx.fillStyle = "#fef08a";
-        ctx.beginPath();
-        ctx.moveTo(0, -8.5);
-        ctx.lineTo(1.8, -1.5);
-        ctx.lineTo(1.2, 3.5);
-        ctx.lineTo(-1.2, 3.5);
-        ctx.lineTo(-1.8, -1.5);
-        ctx.closePath();
-        ctx.fill();
-        ctx.restore();
+        const sp = getBakedPlayerBullet("falcon_ap", b.color);
+        if (sp) {
+          const ang = Math.atan2(b.vy, b.vx) + Math.PI * 0.5;
+          ctx.save();
+          ctx.translate(b.x, b.y);
+          if (Math.abs(ang) > 0.01) ctx.rotate(ang);
+          ctx.drawImage(sp.canvas, -sp.hw, -sp.hh, sp.w, sp.h);
+          ctx.restore();
+        }
       } else if (b.style === "spit_bolt" || b.style === "spit_core_bolt" || b.style === "spit_wing" || b.style === "spit_electric") {
-        // 스핏-Z: 길고 날렵한 청백색 고속 광선 볼트 (LV.4 중앙 강화 광선 지원)
-        const ang = Math.atan2(b.vy, b.vx) + Math.PI * 0.5;
-        const isCore = b.style === "spit_core_bolt";
-        const isWing = b.style === "spit_wing";
-        const len = isCore ? 29 : isWing ? 16 : 22;
-        const w = isCore ? 3.2 : isWing ? 1.8 : 2.3;
-
-        ctx.save();
-        ctx.translate(b.x, b.y);
-        ctx.rotate(ang);
-
-        // 반투명 청색 잔상 레이어 (shadowBlur 대체)
-        const tail = ctx.createLinearGradient(0, -len * 0.45, 0, len + 12);
-        tail.addColorStop(0, isCore ? "rgba(125, 211, 252, 0.92)" : "rgba(56, 189, 248, 0.78)");
-        tail.addColorStop(0.45, "rgba(56, 189, 248, 0.35)");
-        tail.addColorStop(1, "rgba(56, 189, 248, 0)");
-        ctx.fillStyle = tail;
-        ctx.beginPath();
-        ctx.moveTo(0, -len * 0.65);
-        ctx.lineTo(w * 1.45, 2);
-        ctx.lineTo(0, len + 12);
-        ctx.lineTo(-w * 1.45, 2);
-        ctx.closePath();
-        ctx.fill();
-
-        // 선명한 청백색 코어
-        ctx.fillStyle = "#e0f2fe";
-        ctx.beginPath();
-        ctx.moveTo(0, -len * 0.6);
-        ctx.lineTo(w * 0.8, 2);
-        ctx.lineTo(0, len * 0.45);
-        ctx.lineTo(-w * 0.8, 2);
-        ctx.closePath();
-        ctx.fill();
-
-        ctx.fillStyle = "#ffffff";
-        ctx.fillRect(-w * 0.32, -len * 0.48, w * 0.64, len * 0.72);
-        ctx.restore();
+        const key = b.style === "spit_core_bolt" ? "spit_core_bolt" : b.style === "spit_wing" ? "spit_wing" : "spit_bolt";
+        const sp = getBakedPlayerBullet(key, b.color);
+        if (sp) {
+          const ang = Math.atan2(b.vy, b.vx) + Math.PI * 0.5;
+          ctx.save();
+          ctx.translate(b.x, b.y);
+          if (Math.abs(ang) > 0.01) ctx.rotate(ang);
+          ctx.drawImage(sp.canvas, -sp.hw, -sp.hh, sp.w, sp.h);
+          ctx.restore();
+        }
       } else if (b.style === "valkyrie_spear") {
-        // 발키리-X 중앙: 날카로운 마젠타 에너지 창
-        const ang = Math.atan2(b.vy, b.vx) + Math.PI * 0.5;
-        ctx.save();
-        ctx.translate(b.x, b.y);
-        ctx.rotate(ang);
-
-        const sg = ctx.createLinearGradient(0, -14, 0, 20);
-        sg.addColorStop(0, "rgba(232, 121, 249, 0.92)");
-        sg.addColorStop(0.55, "rgba(192, 132, 252, 0.5)");
-        sg.addColorStop(1, "rgba(56, 189, 248, 0)");
-        ctx.fillStyle = sg;
-        ctx.beginPath();
-        ctx.moveTo(0, -15);
-        ctx.lineTo(4.2, -1);
-        ctx.lineTo(0, 20);
-        ctx.lineTo(-4.2, -1);
-        ctx.closePath();
-        ctx.fill();
-
-        ctx.fillStyle = "#f0abfc";
-        ctx.beginPath();
-        ctx.moveTo(0, -13);
-        ctx.lineTo(2.4, 0);
-        ctx.lineTo(0, 9);
-        ctx.lineTo(-2.4, 0);
-        ctx.closePath();
-        ctx.fill();
-
-        ctx.fillStyle = "#ffffff";
-        ctx.beginPath();
-        ctx.moveTo(0, -10.5);
-        ctx.lineTo(1.1, 0);
-        ctx.lineTo(0, 6);
-        ctx.lineTo(-1.1, 0);
-        ctx.closePath();
-        ctx.fill();
-        ctx.restore();
+        const sp = getBakedPlayerBullet("valkyrie_spear", b.color);
+        if (sp) {
+          const ang = Math.atan2(b.vy, b.vx) + Math.PI * 0.5;
+          ctx.save();
+          ctx.translate(b.x, b.y);
+          if (Math.abs(ang) > 0.01) ctx.rotate(ang);
+          ctx.drawImage(sp.canvas, -sp.hw, -sp.hh, sp.w, sp.h);
+          ctx.restore();
+        }
       } else if (b.style === "valkyrie_crescent") {
         // 발키리-X 외곽: 진행 방향으로 휘어진 보라/시안 초승달 에너지파
         const ang = Math.atan2(b.vy, b.vx) + Math.PI * 0.5;
@@ -3956,48 +3998,17 @@ const RENDERER = (() => {
         ctx.fill();
         ctx.restore();
       } else {
-        // 팔콘-P 기본: 뾰족한 황금색 예광탄 + 주황/노랑 화염 꼬리 잔상
-        const ang = Math.atan2(b.vy, b.vx) + Math.PI * 0.5;
-        const isWing = b.kind === "wing";
-        const len = isWing ? 13 : 18;
-        const w = isWing ? 2.2 : 2.9;
-
-        ctx.save();
-        ctx.translate(b.x, b.y);
-        ctx.rotate(ang);
-
-        // 주황/노랑 화염 꼬리 잔상
-        const tail = ctx.createLinearGradient(0, 0, 0, len + 11);
-        tail.addColorStop(0, "#fde047");
-        tail.addColorStop(0.45, "rgba(249, 115, 22, 0.7)");
-        tail.addColorStop(1, "rgba(249, 115, 22, 0)");
-        ctx.fillStyle = tail;
-        ctx.beginPath();
-        ctx.moveTo(-w * 0.9, 1);
-        ctx.lineTo(w * 0.9, 1);
-        ctx.lineTo(0, len + 11);
-        ctx.closePath();
-        ctx.fill();
-
-        // 뾰족한 황금 탄두 + 밝은 흰색 코어
-        ctx.fillStyle = b.color || "#f5b942";
-        ctx.beginPath();
-        ctx.moveTo(0, -len * 0.65);
-        ctx.lineTo(w, 2);
-        ctx.lineTo(0, 6);
-        ctx.lineTo(-w, 2);
-        ctx.closePath();
-        ctx.fill();
-
-        ctx.fillStyle = "#ffffff";
-        ctx.beginPath();
-        ctx.moveTo(0, -len * 0.52);
-        ctx.lineTo(w * 0.48, 1.5);
-        ctx.lineTo(0, 4.5);
-        ctx.lineTo(-w * 0.48, 1.5);
-        ctx.closePath();
-        ctx.fill();
-        ctx.restore();
+        // 팔콘-P 기본 예광탄 (오프스크린 베이킹)
+        const key = b.kind === "wing" ? "falcon_wing" : "falcon_default";
+        const sp = getBakedPlayerBullet(key, b.color || "#f5b942");
+        if (sp) {
+          const ang = Math.atan2(b.vy, b.vx) + Math.PI * 0.5;
+          ctx.save();
+          ctx.translate(b.x, b.y);
+          if (Math.abs(ang) > 0.01) ctx.rotate(ang);
+          ctx.drawImage(sp.canvas, -sp.hw, -sp.hh, sp.w, sp.h);
+          ctx.restore();
+        }
       }
     }
   }
@@ -4073,132 +4084,180 @@ const RENDERER = (() => {
     }
   }
 
+  function getBakedPlayerBullet(styleKey, color) {
+    const k = `${styleKey}_${color || ""}`;
+    if (SpriteCache.playerBullets[k]) return SpriteCache.playerBullets[k];
+    let sp = null;
+    if (styleKey === "falcon_ap") {
+      sp = makeOffscreen(14, 34, (g) => {
+        const tail = g.createLinearGradient(0, -6, 0, 18);
+        tail.addColorStop(0, "rgba(254, 240, 138, 0.92)");
+        tail.addColorStop(0.45, "rgba(249, 115, 22, 0.78)");
+        tail.addColorStop(1, "rgba(239, 68, 68, 0)");
+        g.fillStyle = tail;
+        g.beginPath();
+        g.moveTo(-2.6, 2); g.lineTo(2.6, 2); g.lineTo(0, 17);
+        g.closePath(); g.fill();
+        g.fillStyle = "#ea580c";
+        g.beginPath();
+        g.moveTo(0, -10.5); g.lineTo(3.4, -2); g.lineTo(2.8, 5); g.lineTo(-2.8, 5); g.lineTo(-3.4, -2);
+        g.closePath(); g.fill();
+        g.fillStyle = "#fef08a";
+        g.beginPath();
+        g.moveTo(0, -8.5); g.lineTo(1.8, -1.5); g.lineTo(1.2, 3.5); g.lineTo(-1.2, 3.5); g.lineTo(-1.8, -1.5);
+        g.closePath(); g.fill();
+      });
+    } else if (styleKey === "spit_bolt" || styleKey === "spit_core_bolt" || styleKey === "spit_wing") {
+      const isCore = styleKey === "spit_core_bolt";
+      const isWing = styleKey === "spit_wing";
+      const len = isCore ? 29 : isWing ? 16 : 22;
+      const w = isCore ? 3.2 : isWing ? 1.8 : 2.3;
+      sp = makeOffscreen(16, len * 2 + 28, (g) => {
+        const tail = g.createLinearGradient(0, -len * 0.45, 0, len + 12);
+        tail.addColorStop(0, isCore ? "rgba(125, 211, 252, 0.92)" : "rgba(56, 189, 248, 0.78)");
+        tail.addColorStop(0.45, "rgba(56, 189, 248, 0.35)");
+        tail.addColorStop(1, "rgba(56, 189, 248, 0)");
+        g.fillStyle = tail;
+        g.beginPath();
+        g.moveTo(0, -len * 0.65); g.lineTo(w * 1.45, 2); g.lineTo(0, len + 12); g.lineTo(-w * 1.45, 2);
+        g.closePath(); g.fill();
+        g.fillStyle = "#e0f2fe";
+        g.beginPath();
+        g.moveTo(0, -len * 0.6); g.lineTo(w * 0.8, 2); g.lineTo(0, len * 0.45); g.lineTo(-w * 0.8, 2);
+        g.closePath(); g.fill();
+        g.fillStyle = "#ffffff";
+        g.fillRect(-w * 0.32, -len * 0.48, w * 0.64, len * 0.72);
+      });
+    } else if (styleKey === "valkyrie_spear") {
+      sp = makeOffscreen(16, 44, (g) => {
+        const sg = g.createLinearGradient(0, -14, 0, 20);
+        sg.addColorStop(0, "rgba(232, 121, 249, 0.92)");
+        sg.addColorStop(0.55, "rgba(192, 132, 252, 0.5)");
+        sg.addColorStop(1, "rgba(56, 189, 248, 0)");
+        g.fillStyle = sg;
+        g.beginPath();
+        g.moveTo(0, -15); g.lineTo(4.2, -1); g.lineTo(0, 20); g.lineTo(-4.2, -1);
+        g.closePath(); g.fill();
+        g.fillStyle = "#f0abfc";
+        g.beginPath();
+        g.moveTo(0, -13); g.lineTo(2.4, 0); g.lineTo(0, 9); g.lineTo(-2.4, 0);
+        g.closePath(); g.fill();
+        g.fillStyle = "#ffffff";
+        g.beginPath();
+        g.moveTo(0, -10.5); g.lineTo(1.1, 0); g.lineTo(0, 6); g.lineTo(-1.1, 0);
+        g.closePath(); g.fill();
+      });
+    } else if (styleKey === "falcon_default" || styleKey === "falcon_wing") {
+      const isWing = styleKey === "falcon_wing";
+      const len = isWing ? 13 : 18;
+      const w = isWing ? 2.2 : 2.9;
+      sp = makeOffscreen(14, len * 2 + 26, (g) => {
+        const tail = g.createLinearGradient(0, 0, 0, len + 11);
+        tail.addColorStop(0, "#fde047");
+        tail.addColorStop(0.45, "rgba(249, 115, 22, 0.7)");
+        tail.addColorStop(1, "rgba(249, 115, 22, 0)");
+        g.fillStyle = tail;
+        g.beginPath();
+        g.moveTo(-w * 0.9, 1); g.lineTo(w * 0.9, 1); g.lineTo(0, len + 11);
+        g.closePath(); g.fill();
+        g.fillStyle = color || "#f5b942";
+        g.beginPath();
+        g.moveTo(0, -len * 0.65); g.lineTo(w, 2); g.lineTo(0, 6); g.lineTo(-w, 2);
+        g.closePath(); g.fill();
+        g.fillStyle = "#ffffff";
+        g.beginPath();
+        g.moveTo(0, -len * 0.52); g.lineTo(w * 0.48, 1.5); g.lineTo(0, 4.5); g.lineTo(-w * 0.48, 1.5);
+        g.closePath(); g.fill();
+      });
+    }
+    if (sp) SpriteCache.playerBullets[k] = sp;
+    return sp;
+  }
+
+  function getBakedEnemyBullet(shape, color, radius) {
+    const rq = Math.max(2, Math.round(radius * 2) / 2);
+    const key = `${shape}_${color}_${rq}`;
+    if (SpriteCache.enemyBullets[key]) return SpriteCache.enemyBullets[key];
+    const r = rq;
+    let sp = null;
+    if (shape === "needle") {
+      const sz = Math.ceil(r * 6 + 6);
+      sp = makeOffscreen(sz, sz, (g) => {
+        g.fillStyle = "rgba(2, 6, 23, 0.55)";
+        g.beginPath(); g.arc(0, 0, r * 2.1, 0, TWO_PI); g.fill();
+        g.fillStyle = "#020617";
+        g.beginPath();
+        g.moveTo(0, -r * 2.65); g.lineTo(r * 1.3, r * 0.85); g.lineTo(0, r * 1.75); g.lineTo(-r * 1.3, r * 0.85);
+        g.closePath(); g.fill();
+        g.fillStyle = color;
+        g.beginPath();
+        g.moveTo(0, -r * 2.15); g.lineTo(r * 0.92, r * 0.68); g.lineTo(0, r * 1.32); g.lineTo(-r * 0.92, r * 0.68);
+        g.closePath(); g.fill();
+        g.fillStyle = "#ffffff";
+        g.beginPath();
+        g.moveTo(0, -r * 1.45); g.lineTo(r * 0.48, r * 0.48); g.lineTo(0, r * 0.92); g.lineTo(-r * 0.48, r * 0.48);
+        g.closePath(); g.fill();
+      });
+    } else if (shape === "plasma") {
+      const sz = Math.ceil(r * 5 + 6);
+      sp = makeOffscreen(sz, sz, (g) => {
+        g.fillStyle = "rgba(2, 6, 23, 0.5)";
+        g.beginPath(); g.ellipse(0, 0, r * 1.55, r * 2.1, 0, 0, TWO_PI); g.fill();
+        g.fillStyle = "#020617";
+        g.beginPath(); g.ellipse(0, 0, r * 1.28, r * 1.88, 0, 0, TWO_PI); g.fill();
+        g.fillStyle = color;
+        g.beginPath(); g.ellipse(0, 0, r * 0.96, r * 1.48, 0, 0, TWO_PI); g.fill();
+        g.fillStyle = "#ffffff";
+        g.beginPath(); g.ellipse(0, -r * 0.12, r * 0.52, r * 0.95, 0, 0, TWO_PI); g.fill();
+      });
+    } else if (shape === "diamond") {
+      const s = r * 1.44;
+      const sz = Math.ceil((s + 4) * 2.2);
+      sp = makeOffscreen(sz, sz, (g) => {
+        g.fillStyle = "#020617";
+        g.beginPath(); g.moveTo(0, -s - 2.2); g.lineTo(s + 2.2, 0); g.lineTo(0, s + 2.2); g.lineTo(-s - 2.2, 0); g.closePath(); g.fill();
+        g.fillStyle = color;
+        g.beginPath(); g.moveTo(0, -s); g.lineTo(s, 0); g.lineTo(0, s); g.lineTo(-s, 0); g.closePath(); g.fill();
+        g.fillStyle = "#ffffff";
+        g.beginPath(); g.moveTo(0, -s * 0.6); g.lineTo(s * 0.6, 0); g.lineTo(0, s * 0.6); g.lineTo(-s * 0.6, 0); g.closePath(); g.fill();
+      });
+    } else {
+      const sz = Math.ceil((r + 4.5) * 2.2);
+      sp = makeOffscreen(sz, sz, (g) => {
+        g.fillStyle = "rgba(2, 6, 23, 0.52)";
+        g.beginPath(); g.arc(0, 0, r + 3.4, 0, TWO_PI); g.fill();
+        g.fillStyle = "#020617";
+        g.beginPath(); g.arc(0, 0, r + 2.2, 0, TWO_PI); g.fill();
+        g.fillStyle = color;
+        g.beginPath(); g.arc(0, 0, r + 0.9, 0, TWO_PI); g.fill();
+        g.fillStyle = "#ffffff";
+        g.beginPath(); g.arc(0, 0, Math.max(2.2, r * 0.62), 0, TWO_PI); g.fill();
+      });
+    }
+    if (sp) SpriteCache.enemyBullets[key] = sp;
+    return sp;
+  }
+
   function drawEnemyBullets(bullets, timeSec) {
     for (let i = 0; i < bullets.length; i++) {
       const b = bullets[i];
       const shape = b.shape || "orb";
-      const r = b.radius;
-
-      ctx.save();
-      ctx.translate(b.x, b.y);
-
-      if (shape === "needle") {
-        // 침탄 (길쭉한 화살촉형 — 모바일 고대비 외곽 링 강화)
-        const ang = Math.atan2(b.vy, b.vx) + Math.PI * 0.5;
-        ctx.rotate(ang);
-
-        ctx.fillStyle = "rgba(2, 6, 23, 0.55)";
-        ctx.beginPath();
-        ctx.arc(0, 0, r * 2.1, 0, TWO_PI);
-        ctx.fill();
-
-        ctx.fillStyle = "#020617";
-        ctx.beginPath();
-        ctx.moveTo(0, -r * 2.65);
-        ctx.lineTo(r * 1.3, r * 0.85);
-        ctx.lineTo(0, r * 1.75);
-        ctx.lineTo(-r * 1.3, r * 0.85);
-        ctx.closePath();
-        ctx.fill();
-
-        ctx.fillStyle = b.color;
-        ctx.beginPath();
-        ctx.moveTo(0, -r * 2.15);
-        ctx.lineTo(r * 0.92, r * 0.68);
-        ctx.lineTo(0, r * 1.32);
-        ctx.lineTo(-r * 0.92, r * 0.68);
-        ctx.closePath();
-        ctx.fill();
-
-        ctx.fillStyle = "#ffffff";
-        ctx.beginPath();
-        ctx.moveTo(0, -r * 1.45);
-        ctx.lineTo(r * 0.48, r * 0.48);
-        ctx.lineTo(0, r * 0.92);
-        ctx.lineTo(-r * 0.48, r * 0.48);
-        ctx.closePath();
-        ctx.fill();
-      } else if (shape === "plasma") {
-        // 타원 플라즈마탄 (고대비 외곽 강화)
-        const ang = Math.atan2(b.vy, b.vx) + Math.PI * 0.5;
-        ctx.rotate(ang);
-
-        ctx.fillStyle = "rgba(2, 6, 23, 0.5)";
-        ctx.beginPath();
-        ctx.ellipse(0, 0, r * 1.55, r * 2.1, 0, 0, TWO_PI);
-        ctx.fill();
-
-        ctx.fillStyle = "#020617";
-        ctx.beginPath();
-        ctx.ellipse(0, 0, r * 1.28, r * 1.88, 0, 0, TWO_PI);
-        ctx.fill();
-
-        ctx.fillStyle = b.color;
-        ctx.beginPath();
-        ctx.ellipse(0, 0, r * 0.96, r * 1.48, 0, 0, TWO_PI);
-        ctx.fill();
-
-        ctx.fillStyle = "#ffffff";
-        ctx.beginPath();
-        ctx.ellipse(0, -r * 0.12, r * 0.52, r * 0.95, 0, 0, TWO_PI);
-        ctx.fill();
-      } else if (shape === "diamond") {
-        // 회전 다이아몬드탄 (고대비 외곽 강화)
-        ctx.rotate(timeSec * 7 + i * 0.7);
-        const s = r * 1.44;
-
-        ctx.fillStyle = "#020617";
-        ctx.beginPath();
-        ctx.moveTo(0, -s - 2.2);
-        ctx.lineTo(s + 2.2, 0);
-        ctx.lineTo(0, s + 2.2);
-        ctx.lineTo(-s - 2.2, 0);
-        ctx.closePath();
-        ctx.fill();
-
-        ctx.fillStyle = b.color;
-        ctx.beginPath();
-        ctx.moveTo(0, -s);
-        ctx.lineTo(s, 0);
-        ctx.lineTo(0, s);
-        ctx.lineTo(-s, 0);
-        ctx.closePath();
-        ctx.fill();
-
-        ctx.fillStyle = "#ffffff";
-        ctx.beginPath();
-        ctx.moveTo(0, -s * 0.6);
-        ctx.lineTo(s * 0.6, 0);
-        ctx.lineTo(0, s * 0.6);
-        ctx.lineTo(-s * 0.6, 0);
-        ctx.closePath();
-        ctx.fill();
-      } else {
-        // 대형 에너지구 (고대비 어두운 외곽선 + 네온 테두리 + 흰색 발광 코어)
-        const pulse = 1 + Math.sin(timeSec * 18 + i) * 0.08;
-        ctx.scale(pulse, pulse);
-
-        ctx.fillStyle = "rgba(2, 6, 23, 0.52)";
-        ctx.beginPath();
-        ctx.arc(0, 0, r + 3.4, 0, TWO_PI);
-        ctx.fill();
-
-        ctx.fillStyle = "#020617";
-        ctx.beginPath();
-        ctx.arc(0, 0, r + 2.2, 0, TWO_PI);
-        ctx.fill();
-
-        ctx.fillStyle = b.color;
-        ctx.beginPath();
-        ctx.arc(0, 0, r + 0.9, 0, TWO_PI);
-        ctx.fill();
-
-        ctx.fillStyle = "#ffffff";
-        ctx.beginPath();
-        ctx.arc(0, 0, Math.max(2.2, r * 0.62), 0, TWO_PI);
-        ctx.fill();
+      const sp = getBakedEnemyBullet(shape, b.color || "#fb7185", b.radius);
+      if (sp) {
+        if (shape === "orb") {
+          ctx.drawImage(sp.canvas, b.x - sp.hw, b.y - sp.hh, sp.w, sp.h);
+        } else {
+          ctx.save();
+          ctx.translate(b.x, b.y);
+          if (shape === "diamond") {
+            ctx.rotate(timeSec * 7 + i * 0.7);
+          } else {
+            ctx.rotate(Math.atan2(b.vy, b.vx) + Math.PI * 0.5);
+          }
+          ctx.drawImage(sp.canvas, -sp.hw, -sp.hh, sp.w, sp.h);
+          ctx.restore();
+        }
       }
-      ctx.restore();
     }
   }
 
@@ -4426,19 +4485,15 @@ const RENDERER = (() => {
     ctx.save();
     ctx.globalAlpha = alpha;
 
-    // 어두운 아케이드 띠 배경
-    const bg = ctx.createLinearGradient(0, cy - 34, 0, cy + 36);
-    bg.addColorStop(0, "rgba(7, 13, 24, 0)");
-    bg.addColorStop(0.2, "rgba(7, 13, 24, 0.84)");
-    bg.addColorStop(0.8, "rgba(7, 13, 24, 0.84)");
-    bg.addColorStop(1, "rgba(7, 13, 24, 0)");
-    ctx.fillStyle = bg;
-    ctx.fillRect(0, cy - 34, CFG.width, 70);
-
-    // 금색 수평 라인
-    ctx.fillStyle = "#f5b942";
-    ctx.fillRect(28 + slideX * 0.4, cy - 26, CFG.width - 56, 1.5);
-    ctx.fillRect(28 - slideX * 0.4, cy + 28, CFG.width - 56, 1.5);
+    // 90년대 오락실 각진 메탈 컷인 배너
+    ctx.fillStyle = "rgba(5, 10, 20, 0.92)";
+    ctx.fillRect(0, cy - 34, CFG.width, 68);
+    ctx.fillStyle = "#facc15";
+    ctx.fillRect(0, cy - 34, CFG.width, 3);
+    ctx.fillRect(0, cy + 31, CFG.width, 3);
+    ctx.fillStyle = "#dc2626";
+    ctx.fillRect(14 + slideX * 0.4, cy - 28, CFG.width - 28, 2);
+    ctx.fillRect(14 - slideX * 0.4, cy + 26, CFG.width - 28, 2);
 
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
@@ -4449,16 +4504,17 @@ const RENDERER = (() => {
         ? `STAGE ${state.stageDef.number}-${state.loop + 1} · ${introName}${diffSuffix}`
         : `STAGE ${state.stageDef.number} · ${introName}${diffSuffix}`;
 
-    ctx.font = '800 12px "Courier New", monospace';
-    ctx.fillStyle = "#f5b942";
-    ctx.fillText(stageLabel, CFG.width * 0.5 + slideX, cy - 10);
+    ctx.font = '800 11px "Courier New", monospace';
+    ctx.fillStyle = "#38bdf8";
+    ctx.fillText(stageLabel, CFG.width * 0.5 + slideX, cy - 13);
 
-    const readyBlink = Math.floor(elapsed * 10) % 2 === 0;
-    ctx.font = '900 22px "Arial Black", Impact, sans-serif';
+    const readyBlink = Math.floor(elapsed * 12) % 2 === 0;
+    const cutinText = `STAGE ${state.stageDef.number} · READY!`;
+    ctx.font = '900 20px "Arial Black", Impact, sans-serif';
     ctx.fillStyle = "#020617";
-    ctx.fillText("READY!", CFG.width * 0.5 + slideX + 2, cy + 13);
+    ctx.fillText(cutinText, CFG.width * 0.5 + slideX + 2.5, cy + 12.5);
     ctx.fillStyle = readyBlink ? "#ffffff" : "#fef08a";
-    ctx.fillText("READY!", CFG.width * 0.5 + slideX, cy + 11);
+    ctx.fillText(cutinText, CFG.width * 0.5 + slideX, cy + 10);
 
     ctx.restore();
   }
@@ -4524,6 +4580,152 @@ const RENDERER = (() => {
       scale: opts.scale || 1.05,
       skinId: opts.skinId || "default",
     });
+  }
+
+  // v3.1 기체 선택 격납고 중앙 라이브 시연 미니 캔버스 (좌우 비행 + 주무기/보조기/LV.1->LV.4 진화 탄환 발사)
+  function drawShipShowcase(targetCanvas, shipId, demo, dt, timeSec, skinId = "default") {
+    const sc = targetCanvas.getContext("2d");
+    const rect = targetCanvas.getBoundingClientRect();
+    const cssW = Math.max(240, Math.round(rect.width || 320));
+    const cssH = Math.max(120, Math.round(rect.height || 142));
+    const sdpr = Math.min(window.devicePixelRatio || 1, qualityMode === "lite" ? 1 : 1.5);
+    const tw = Math.round(cssW * sdpr);
+    const th = Math.round(cssH * sdpr);
+    if (targetCanvas.width !== tw || targetCanvas.height !== th) {
+      targetCanvas.width = tw;
+      targetCanvas.height = th;
+    }
+    sc.setTransform(sdpr, 0, 0, sdpr, 0, 0);
+
+    // 1) 격납고 메탈 그리드 배경 (스크롤)
+    sc.fillStyle = "#060e1c";
+    sc.fillRect(0, 0, cssW, cssH);
+    const gridStep = 24;
+    const gridOff = (timeSec * 42) % gridStep;
+    sc.strokeStyle = "rgba(56, 189, 248, 0.14)";
+    sc.lineWidth = 1;
+    sc.beginPath();
+    for (let x = 0; x <= cssW; x += gridStep) {
+      sc.moveTo(x, 0);
+      sc.lineTo(x, cssH);
+    }
+    for (let y = -gridStep; y <= cssH + gridStep; y += gridStep) {
+      sc.moveTo(0, y + gridOff);
+      sc.lineTo(cssW, y + gridOff);
+    }
+    sc.stroke();
+
+    // 2) 데모 상태 업데이트 (LV.1 -> LV.4 순환 + 탄환 발사)
+    demo.time += dt;
+    const lv = (Math.floor(demo.time / 2.2) % 4) + 1;
+    demo.level = lv;
+
+    const shipX = cssW * 0.5 + Math.sin(demo.time * 1.6) * (cssW * 0.24);
+    const shipY = cssH * 0.72;
+    const bank = Math.cos(demo.time * 1.6) * 0.65;
+
+    const fireRate = shipId === "spit" ? 0.11 : shipId === "fortress" ? 0.2 : 0.14;
+    demo.fireAcc += dt;
+    if (demo.fireAcc >= fireRate) {
+      demo.fireAcc -= fireRate;
+      const spreadCount = lv === 1 ? 2 : lv === 2 ? 3 : lv === 3 ? 4 : 5;
+      for (let i = 0; i < spreadCount; i++) {
+        const frac = spreadCount === 1 ? 0 : i / (spreadCount - 1) - 0.5;
+        const vx = frac * (shipId === "fortress" ? 90 : shipId === "valkyrie" ? 130 : 75);
+        const vy = shipId === "spit" ? -420 : shipId === "fortress" ? -290 : -350;
+        const col =
+          shipId === "spit"
+            ? "#38bdf8"
+            : shipId === "fortress"
+            ? lv >= 4
+              ? "#ef4444"
+              : "#f97316"
+            : shipId === "valkyrie"
+            ? i % 2 === 0
+              ? "#e879f9"
+              : "#38bdf8"
+            : lv >= 3
+            ? "#f97316"
+            : "#facc15";
+        demo.bullets.push({
+          x: shipX + frac * 18,
+          y: shipY - 14,
+          vx,
+          vy,
+          color: col,
+          w: shipId === "fortress" ? 5 : 3,
+          h: shipId === "spit" ? 16 : 11,
+        });
+      }
+      if (lv >= 2) {
+        [-24, 24].forEach((ox) => {
+          demo.bullets.push({
+            x: shipX + ox,
+            y: shipY + 2,
+            vx: ox * 0.4,
+            vy: -310,
+            color: shipId === "valkyrie" ? "#c084fc" : "#fef08a",
+            w: 2.5,
+            h: 9,
+          });
+        });
+      }
+    }
+
+    // 3) 데모 탄환 업데이트 및 렌더 (in-place compaction)
+    let write = 0;
+    for (let i = 0; i < demo.bullets.length; i++) {
+      const b = demo.bullets[i];
+      b.x += b.vx * dt;
+      b.y += b.vy * dt;
+      if (b.y > -20 && b.x > -20 && b.x < cssW + 20) {
+        demo.bullets[write++] = b;
+        sc.fillStyle = b.color;
+        sc.fillRect(b.x - b.w * 0.5, b.y - b.h * 0.5, b.w, b.h);
+        sc.fillStyle = "#ffffff";
+        sc.fillRect(b.x - b.w * 0.25, b.y - b.h * 0.4, b.w * 0.5, b.h * 0.65);
+      }
+    }
+    demo.bullets.length = write;
+
+    // 스핏-Z LV.4 연속 플라즈마 빔 시연
+    if (shipId === "spit" && lv >= 4) {
+      sc.fillStyle = "rgba(56, 189, 248, 0.35)";
+      sc.fillRect(shipX - 7, 0, 14, shipY - 12);
+      sc.fillStyle = "#e0f2fe";
+      sc.fillRect(shipX - 2.5, 0, 5, shipY - 12);
+    }
+
+    // 4) 보조기(윙맨) LV.2+ 시연
+    if (lv >= 2) {
+      [-24, 24].forEach((ox) => {
+        sc.fillStyle = "#38bdf8";
+        sc.beginPath();
+        sc.moveTo(shipX + ox, shipY - 4);
+        sc.lineTo(shipX + ox + 5, shipY + 6);
+        sc.lineTo(shipX + ox - 5, shipY + 6);
+        sc.closePath();
+        sc.fill();
+      });
+    }
+
+    // 5) 기체 그림자 + 본체
+    drawPlayerAircraft(sc, shipId, shipX + 10, shipY + 12, {
+      bank,
+      shadow: true,
+      scale: 0.9,
+    });
+    drawPlayerAircraft(sc, shipId, shipX, shipY, {
+      bank,
+      propPhase: timeSec * 44,
+      timeSec,
+      boost: 1.35,
+      scale: 0.98,
+      skinId,
+      power: lv,
+    });
+
+    return lv;
   }
 
   // 어트랙트 타이틀 화면용 3기체 V자 편대 라이브 비행 데모
@@ -5132,7 +5334,7 @@ const RENDERER = (() => {
           ? "x1.2"
           : "";
       const cx = CFG.width - 10;
-      const cy = 62;
+      const cy = 82;
       ctx.save();
       ctx.textAlign = "right";
       ctx.font = '900 16px "Arial Black", Impact, sans-serif';
@@ -5200,5 +5402,8 @@ const RENDERER = (() => {
     resize,
     renderGame,
     drawShipPreview,
+    drawShipShowcase,
+    setQuality,
+    setDeckMode,
   };
 })();

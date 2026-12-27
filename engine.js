@@ -14,9 +14,11 @@
   const ONECC_KEY = "iron_wings_1944_1cc";
   const TOUCH_MODE_KEY = "iron_wings_1944_touch_mode";
   const TOUCH_SENS_KEY = "iron_wings_1944_touch_sens";
+  const TOUCH_LAYOUT_KEY = "iron_wings_1944_touch_layout";
+  const QUALITY_KEY = "iron_wings_1944_quality";
   const FORMATION_KEY = "iron_wings_1944_formation";
   const QUICK_CLEAR_DURATION = 2.8;
-  const TOUCH_OFFSET_Y = 58; // 오프셋 추종 시 손가락 위쪽으로 기체를 띄우는 거리(논리 px)
+  const TOUCH_OFFSET_Y = 105; // FULL 모드 오프셋 추종 시 손가락 위쪽으로 기체를 띄우는 거리(논리 px)
   const TOUCH_SENS_STEPS = [1.15, 1.35, 1.6];
   const CFG = GAME_DATA.CONFIG;
 
@@ -39,8 +41,8 @@
   // DOM 참조
   const el = {
     crtOverlay: document.getElementById("crt-overlay"),
+    arcadeShutter: document.getElementById("arcade-shutter"),
     hud: document.getElementById("hud"),
-    hudBottom: document.getElementById("hud-bottom"),
     hudScore: document.getElementById("hud-score"),
     hudBest: document.getElementById("hud-best"),
     hudStage: document.getElementById("hud-stage"),
@@ -50,16 +52,29 @@
     hudLives: document.getElementById("hud-lives"),
     hudPower: document.getElementById("hud-power"),
     hudBombs: document.getElementById("hud-bombs"),
+    hudExtendPieces: document.getElementById("hud-extend-pieces"),
+    chargeBarWrap: document.getElementById("charge-bar-wrap"),
+    chargeBarFill: document.getElementById("charge-bar-fill"),
+    chargeBarOver: document.getElementById("charge-bar-over"),
     chargeText: document.getElementById("charge-text"),
-    chargeLed: document.getElementById("charge-led"),
-    btnFormation: document.getElementById("btn-formation"),
-    btnMute: document.getElementById("btn-mute"),
     btnPause: document.getElementById("btn-pause"),
     quickClearOverlay: document.getElementById("quick-clear-overlay"),
     qcTitle: document.getElementById("qc-title"),
     qcLines: document.getElementById("qc-lines"),
-    btnCharge: document.getElementById("btn-charge"),
-    btnBomb: document.getElementById("btn-bomb"),
+
+    // v3.1 모바일 하단 조종 덱 & FULL 플로팅 바
+    mobileDeck: document.getElementById("mobile-control-deck"),
+    deckTrackpad: document.getElementById("deck-trackpad"),
+    deckBtnBomb: document.getElementById("deck-btn-bomb"),
+    deckBombCount: document.getElementById("deck-bomb-count"),
+    deckBtnCharge: document.getElementById("deck-btn-charge"),
+    deckChargePct: document.getElementById("deck-charge-pct"),
+    deckBtnForm: document.getElementById("deck-btn-form"),
+    fullActionBar: document.getElementById("full-action-bar"),
+    fullBtnBomb: document.getElementById("full-btn-bomb"),
+    fullBombCount: document.getElementById("full-bomb-count"),
+    fullBtnCharge: document.getElementById("full-btn-charge"),
+    fullBtnForm: document.getElementById("full-btn-form"),
 
     bossBarWrap: document.getElementById("boss-bar-wrap"),
     bossName: document.getElementById("boss-name"),
@@ -92,7 +107,6 @@
 
     // 어트랙트 요소
     appSplash: document.getElementById("app-splash"),
-    mobileThumbPad: document.getElementById("mobile-thumb-pad"),
     btnInstallApp: document.getElementById("btn-install-app"),
     attract1up: document.getElementById("attract-1up"),
     attractHi: document.getElementById("attract-hi"),
@@ -101,6 +115,11 @@
     attractRanking: document.getElementById("attract-ranking"),
     rankingBody: document.getElementById("ranking-body"),
     attractPrompt: document.getElementById("attract-prompt"),
+    btnTitleModeArcade: document.getElementById("btn-title-mode-arcade"),
+    btnTitleModeRush: document.getElementById("btn-title-mode-rush"),
+    btnTitleModePractice: document.getElementById("btn-title-mode-practice"),
+    btnTitleDiffNormal: document.getElementById("btn-title-diff-normal"),
+    btnTitleDiffAce: document.getElementById("btn-title-diff-ace"),
     btnInsertCoin: document.getElementById("btn-insert-coin"),
     btnPressStart: document.getElementById("btn-press-start"),
     btnToggleRank: document.getElementById("btn-toggle-rank"),
@@ -111,7 +130,13 @@
     // 기체 선택 격납고 요소
     btnBackAttract: document.getElementById("btn-back-attract"),
     btnSelectFullscreen: document.getElementById("btn-select-fullscreen"),
+    selectTimer: document.getElementById("select-timer"),
     selectCredit: document.getElementById("select-credit"),
+    showcaseCanvas: document.getElementById("ship-showcase-canvas"),
+    showcaseShipName: document.getElementById("showcase-ship-name"),
+    showcaseDemoLv: document.getElementById("showcase-demo-lv"),
+    showcaseRole: document.getElementById("showcase-role"),
+    showcaseHi: document.getElementById("showcase-hi"),
     shipList: document.getElementById("ship-list"),
     shipDetail: document.getElementById("ship-detail"),
     btnModeArcade: document.getElementById("btn-mode-arcade"),
@@ -132,8 +157,10 @@
     btnToggleBgm: document.getElementById("btn-toggle-bgm"),
     btnToggleSfx: document.getElementById("btn-toggle-sfx"),
     btnToggleCrt: document.getElementById("btn-toggle-crt"),
+    btnToggleQuality: document.getElementById("btn-toggle-quality"),
     btnToggleAutoBomb: document.getElementById("btn-toggle-autobomb"),
     btnToggleRadio: document.getElementById("btn-toggle-radio"),
+    btnToggleLayout: document.getElementById("btn-toggle-layout"),
     btnToggleTouchMode: document.getElementById("btn-toggle-touchmode"),
     btnToggleTouchSens: document.getElementById("btn-toggle-touchsens"),
     btnToggleFormation: document.getElementById("btn-toggle-formation"),
@@ -174,6 +201,7 @@
     cabBtnCrt: document.getElementById("cab-btn-crt"),
     cabBtnBgm: document.getElementById("cab-btn-bgm"),
     cabBtnSfx: document.getElementById("cab-btn-sfx"),
+    cabBtnQuality: document.getElementById("cab-btn-quality"),
     cabBtnAutoBomb: document.getElementById("cab-btn-autobomb"),
     cabBtnRadio: document.getElementById("cab-btn-radio"),
   };
@@ -197,7 +225,18 @@
   let autoBombEnabled = loadAutoBombSetting();
   let touchMode = loadTouchModeSetting(); // "relative" | "offset"
   let touchSens = loadTouchSensSetting(); // 1.15 | 1.35 | 1.6
+  let touchLayout = loadTouchLayoutSetting(); // "deck" | "full"
+  let qualityMode = loadQualitySetting(); // "high" | "lite"
   let wingFormationMode = loadFormationSetting(); // "auto" | "focus" | "wide"
+  let selectTimerVal = 20;
+  let selectTimerPaused = false;
+  const showcaseDemo = {
+    shipId: null,
+    time: 0,
+    fireAcc: 0,
+    level: 1,
+    bullets: [],
+  };
   let deferredInstallPrompt = null;
   let manualFullscreenExit = false;
   let autoFullscreenAttempted = false;
@@ -247,8 +286,8 @@
   // HUD DOM 변경 최소화 캐시
   let cachedLives = -1;
   let cachedBombs = -1;
-  let cachedLedLit = -1;
-  const ledSegs = el.chargeLed ? Array.from(el.chargeLed.querySelectorAll(".led-seg")) : [];
+  let cachedExtendPieces = -1;
+  let cachedChargePct = -1;
 
   // 입력 상태
   const keys = {};
@@ -269,7 +308,7 @@
   // ==================== 저장소 & 포맷 유틸 ====================
 
   function padScore(num) {
-    return String(Math.max(0, Math.floor(num || 0))).padStart(7, "0");
+    return String(Math.max(0, Math.floor(num || 0))).padStart(8, "0");
   }
 
   function padCredit(num) {
@@ -387,10 +426,11 @@
         : wingFormationMode === "wide"
         ? "FORM: WIDE"
         : "FORM: AUTO";
-    if (el.btnFormation) {
-      el.btnFormation.textContent = shortLabel;
-      el.btnFormation.classList.toggle("muted", wingFormationMode === "wide");
-    }
+    [el.deckBtnForm, el.fullBtnForm].forEach((btn) => {
+      if (!btn) return;
+      btn.textContent = shortLabel;
+      btn.classList.toggle("wide", wingFormationMode === "wide");
+    });
     if (el.btnToggleFormation) {
       el.btnToggleFormation.textContent = fullLabel;
       el.btnToggleFormation.classList.toggle("on", wingFormationMode !== "wide");
@@ -460,6 +500,83 @@
     } catch (_) {
       return 1.35;
     }
+  }
+
+  function loadTouchLayoutSetting() {
+    try {
+      return localStorage.getItem(TOUCH_LAYOUT_KEY) === "full" ? "full" : "deck";
+    } catch (_) {
+      return "deck";
+    }
+  }
+
+  function loadQualitySetting() {
+    try {
+      return localStorage.getItem(QUALITY_KEY) === "lite" ? "lite" : "high";
+    } catch (_) {
+      return "high";
+    }
+  }
+
+  function applyTouchLayoutUi() {
+    document.body.classList.toggle("layout-deck", touchLayout === "deck");
+    document.body.classList.toggle("layout-full", touchLayout === "full");
+    if (el.btnToggleLayout) {
+      el.btnToggleLayout.textContent = touchLayout === "deck" ? "LAY: DECK" : "LAY: FULL";
+      el.btnToggleLayout.classList.toggle("on", touchLayout === "deck");
+    }
+    if (el.mobileDeck) {
+      el.mobileDeck.classList.toggle("hidden", !(mode === "PLAYING" && touchLayout === "deck"));
+    }
+    if (el.fullActionBar) {
+      el.fullActionBar.classList.toggle("hidden", !(mode === "PLAYING" && touchLayout === "full"));
+    }
+    if (RENDERER && RENDERER.setDeckMode) {
+      RENDERER.setDeckMode(mode === "PLAYING" && touchLayout === "deck");
+    }
+    if (RENDERER && RENDERER.resize) {
+      requestAnimationFrame(() => RENDERER.resize());
+    }
+  }
+
+  function toggleTouchLayout() {
+    AUDIO.unlock();
+    AUDIO.playUi();
+    touchLayout = touchLayout === "deck" ? "full" : "deck";
+    try { localStorage.setItem(TOUCH_LAYOUT_KEY, touchLayout); } catch (_) {}
+    applyTouchLayoutUi();
+  }
+
+  function applyQualityUi() {
+    CFG.quality = qualityMode;
+    CFG.activeMaxParticles = qualityMode === "lite" ? 80 : CFG.maxParticles || 150;
+    if (RENDERER && RENDERER.setQuality) {
+      RENDERER.setQuality(qualityMode);
+    }
+    if (el.btnToggleQuality) {
+      el.btnToggleQuality.textContent = qualityMode === "lite" ? "QUAL: LITE" : "QUAL: HIGH";
+      el.btnToggleQuality.classList.toggle("on", qualityMode === "high");
+    }
+    if (el.cabBtnQuality) {
+      el.cabBtnQuality.classList.toggle("on", qualityMode === "high");
+      const st = el.cabBtnQuality.querySelector(".dip-state");
+      if (st) st.textContent = qualityMode === "lite" ? "LITE" : "HIGH";
+    }
+  }
+
+  function toggleQuality() {
+    AUDIO.unlock();
+    AUDIO.playUi();
+    qualityMode = qualityMode === "high" ? "lite" : "high";
+    try { localStorage.setItem(QUALITY_KEY, qualityMode); } catch (_) {}
+    applyQualityUi();
+  }
+
+  function triggerShutter() {
+    if (!el.arcadeShutter) return;
+    el.arcadeShutter.classList.remove("active");
+    void el.arcadeShutter.offsetWidth;
+    el.arcadeShutter.classList.add("active");
   }
 
   function applyTouchUi() {
@@ -701,15 +818,16 @@
   }
 
   function updateGameModeUi() {
-    if (el.btnModeArcade) {
-      el.btnModeArcade.classList.toggle("selected", selectedGameMode === "arcade");
-    }
-    if (el.btnModeRush) {
-      el.btnModeRush.classList.toggle("selected", selectedGameMode === "boss_rush");
-    }
-    if (el.btnModePractice) {
-      el.btnModePractice.classList.toggle("selected", selectedGameMode === "practice");
-    }
+    [
+      [el.btnModeArcade, "arcade"],
+      [el.btnModeRush, "boss_rush"],
+      [el.btnModePractice, "practice"],
+      [el.btnTitleModeArcade, "arcade"],
+      [el.btnTitleModeRush, "boss_rush"],
+      [el.btnTitleModePractice, "practice"],
+    ].forEach(([btn, gm]) => {
+      if (btn) btn.classList.toggle("selected", selectedGameMode === gm);
+    });
     updatePracticeUi();
     if (el.btnStart) {
       el.btnStart.innerHTML =
@@ -733,7 +851,7 @@
         el.attractPrompt.textContent = "PRESS 1P START";
         el.attractPrompt.classList.add("ready");
       } else {
-        el.attractPrompt.textContent = "INSERT COIN";
+        el.attractPrompt.textContent = "INSERT COIN / TOUCH TO START";
         el.attractPrompt.classList.remove("ready");
       }
     }
@@ -976,12 +1094,12 @@
   }
 
   function updateDifficultyUi() {
-    if (el.btnDiffNormal) {
-      el.btnDiffNormal.classList.toggle("selected", selectedDiffId === "normal");
-    }
-    if (el.btnDiffAce) {
-      el.btnDiffAce.classList.toggle("selected", selectedDiffId === "ace");
-    }
+    [el.btnDiffNormal, el.btnTitleDiffNormal].forEach((b) => {
+      if (b) b.classList.toggle("selected", selectedDiffId === "normal");
+    });
+    [el.btnDiffAce, el.btnTitleDiffAce].forEach((b) => {
+      if (b) b.classList.toggle("selected", selectedDiffId === "ace");
+    });
   }
 
   // ==================== 어트랙트 랭킹 & 뷰 전환 ====================
@@ -1018,6 +1136,30 @@
 
   // ==================== 격납고 기체 선택 UI ====================
 
+  function buildBlockGaugeHtml(pct, cls) {
+    const blocks = Math.max(1, Math.min(7, Math.round((pct / 100) * 7)));
+    let html = '<div class="block-gauge">';
+    for (let i = 0; i < 7; i++) {
+      html += `<span class="bg-pip${i < blocks ? " on " + cls : ""}"></span>`;
+    }
+    html += "</div>";
+    return html;
+  }
+
+  function resetShowcaseDemo(shipId) {
+    showcaseDemo.shipId = shipId;
+    showcaseDemo.time = 0;
+    showcaseDemo.fireAcc = 0;
+    showcaseDemo.level = 1;
+    showcaseDemo.bullets = [];
+  }
+
+  function resetSelectTimer(pauseIt = true) {
+    selectTimerVal = 20;
+    if (pauseIt) selectTimerPaused = true;
+    if (el.selectTimer) el.selectTimer.textContent = String(Math.ceil(selectTimerVal)).padStart(2, "0");
+  }
+
   function renderShipSelector() {
     if (!el.shipList) return;
     el.shipList.innerHTML = "";
@@ -1035,29 +1177,25 @@
 
       const preview = document.createElement("canvas");
       preview.className = "ship-preview";
-      RENDERER.drawShipPreview(preview, ship.id, { size: 44, skinId: selectedSkinId });
+      RENDERER.drawShipPreview(preview, ship.id, { size: 34, skinId: selectedSkinId });
       previewCanvases[ship.id] = preview;
 
       const nameEl = document.createElement("div");
       nameEl.className = "ship-name";
       nameEl.textContent = unlocked ? ship.name : "???";
 
-      const roleEl = document.createElement("div");
-      roleEl.className = "ship-role";
-      roleEl.textContent = unlocked ? ship.role : "LOCKED";
-
       const hiEl = document.createElement("div");
       hiEl.className = "ship-hi";
       const sBest = shipBestScores[ship.id] || 0;
-      hiEl.textContent = unlocked ? `HI ${sBest.toLocaleString()}` : "CLEAR UNLOCK";
+      hiEl.textContent = unlocked ? `HI ${sBest.toLocaleString()}` : "LOCKED";
 
       btn.appendChild(preview);
       btn.appendChild(nameEl);
-      btn.appendChild(roleEl);
       btn.appendChild(hiEl);
 
       btn.addEventListener("click", () => {
         AUDIO.unlock();
+        resetSelectTimer(true);
         if (!unlocked) {
           secretTapCount += 1;
           if (secretTapCount >= 5) {
@@ -1071,11 +1209,9 @@
           AUDIO.playUi();
           if (el.shipDetail) {
             el.shipDetail.innerHTML = `
-              <div class="detail-head">
-                <span class="detail-title">SECRET AIRCRAFT · LOCKED</span>
-                <span class="detail-tag">HIDDEN</span>
+              <div class="detail-weapons-compact">
+                <div><strong>SECRET</strong> ${ship.unlockHint || "올클리어 시 해금됩니다."}</div>
               </div>
-              <p class="detail-desc">${ship.unlockHint || "올클리어 시 해금됩니다."}</p>
             `;
           }
           return;
@@ -1092,30 +1228,37 @@
 
     const cur = GAME_DATA.SHIPS.find((s) => s.id === selectedShipId) || GAME_DATA.SHIPS[0];
     const curBest = shipBestScores[cur.id] || 0;
+    const bombStat = cur.id === "fortress" ? 95 : cur.id === "valkyrie" ? 92 : cur.id === "falcon" ? 82 : 76;
+
+    if (showcaseDemo.shipId !== cur.id) {
+      resetShowcaseDemo(cur.id);
+    }
+    if (el.showcaseShipName) el.showcaseShipName.textContent = cur.name.toUpperCase();
+    if (el.showcaseRole) el.showcaseRole.textContent = cur.role;
+    if (el.showcaseHi) el.showcaseHi.textContent = `HI ${curBest.toLocaleString()}`;
+
     el.shipDetail.innerHTML = `
-      <div class="detail-head">
-        <span class="detail-title">${cur.name}</span>
-        <span class="detail-tag">${cur.role} · HI ${curBest.toLocaleString()}</span>
+      <div class="block-stats-grid">
+        <div class="block-stat-row">
+          <span class="block-stat-label">FIRE</span>
+          ${buildBlockGaugeHtml(cur.specs.power, "fire")}
+        </div>
+        <div class="block-stat-row">
+          <span class="block-stat-label">SPEED</span>
+          ${buildBlockGaugeHtml(cur.specs.speed, "speed")}
+        </div>
+        <div class="block-stat-row">
+          <span class="block-stat-label">ARMOR</span>
+          ${buildBlockGaugeHtml(cur.specs.armor, "armor")}
+        </div>
+        <div class="block-stat-row">
+          <span class="block-stat-label">BOMB</span>
+          ${buildBlockGaugeHtml(bombStat, "bomb")}
+        </div>
       </div>
-      <p class="detail-desc">${cur.desc}</p>
-      <div class="detail-weapons">
-        <div><strong>기관포</strong> ${cur.weaponText}</div>
-        <div><strong>차지샷</strong> ${cur.chargeText}</div>
-        <div><strong>지원폭격</strong> ${cur.bombText}</div>
-      </div>
-      <div class="detail-specs">
-        <div class="spec-row">
-          <span class="spec-label">화력</span>
-          <div class="spec-bar"><div class="spec-fill" style="width:${cur.specs.power}%"></div></div>
-        </div>
-        <div class="spec-row">
-          <span class="spec-label">기동성</span>
-          <div class="spec-bar"><div class="spec-fill" style="width:${cur.specs.speed}%"></div></div>
-        </div>
-        <div class="spec-row">
-          <span class="spec-label">장갑</span>
-          <div class="spec-bar"><div class="spec-fill" style="width:${cur.specs.armor}%"></div></div>
-        </div>
+      <div class="detail-weapons-compact">
+        <div><strong>MAIN</strong> ${cur.weaponText}</div>
+        <div><strong>CHG / BOMB</strong> ${cur.chargeText} · ${cur.bombText}</div>
       </div>
     `;
   }
@@ -1335,7 +1478,17 @@
   // ==================== 화면 상태 전환 (Arcade State Machine) ====================
 
   function setMode(nextMode) {
+    const prevMode = mode;
     mode = nextMode;
+
+    if (
+      (prevMode === "ATTRACT" && nextMode === "SELECT") ||
+      (prevMode === "SELECT" && nextMode === "PLAYING") ||
+      (prevMode === "SELECT" && nextMode === "ATTRACT") ||
+      (prevMode === "PLAYING" && nextMode === "ATTRACT")
+    ) {
+      triggerShutter();
+    }
 
     el.screenAttract.classList.toggle("hidden", mode !== "ATTRACT");
     el.screenSelect.classList.toggle("hidden", mode !== "SELECT");
@@ -1351,16 +1504,14 @@
 
     const showHud = mode !== "ATTRACT" && mode !== "SELECT";
     el.hud.classList.toggle("hidden", !showHud);
-    el.hudBottom.classList.toggle("hidden", !showHud || mode === "QUICK_CLEAR");
-    if (el.mobileThumbPad) {
-      el.mobileThumbPad.classList.toggle("hidden", mode !== "PLAYING");
-    }
+    document.body.classList.toggle("mode-playing", mode === "PLAYING");
+    applyTouchLayoutUi();
+
     if (mode !== "PLAYING") {
       drag.active = false;
       drag.pointerId = null;
       drag.targetX = null;
       drag.targetY = null;
-      el.hudBottom.classList.remove("touch-dragging");
     }
 
     syncCreditsUi();
@@ -1371,11 +1522,17 @@
       el.bossWarning.classList.add("hidden");
       if (el.attract1up) el.attract1up.textContent = padScore(lastScore);
       if (el.attractHi) el.attractHi.textContent = padScore(bestScore);
+      updateGameModeUi();
+      updateDifficultyUi();
       renderRankingTable();
       setAttractView(lastHighlightRank >= 0 ? "ranking" : "hero");
     } else if (mode === "SELECT") {
       el.bossBarWrap.classList.add("hidden");
       el.bossWarning.classList.add("hidden");
+      selectTimerVal = 20;
+      selectTimerPaused = false;
+      if (el.selectTimer) el.selectTimer.textContent = "20";
+      resetShowcaseDemo(selectedShipId);
       updateSkinUi();
       renderShipSelector();
       updateGameModeUi();
@@ -1386,9 +1543,11 @@
       el.pauseStats.innerHTML = buildStatsHtml(state);
       updateAudioUi();
       applyCrtSetting();
+      applyQualityUi();
       applyAutoBombUi();
       applyRadioUi();
       applyTouchUi();
+      applyTouchLayoutUi();
       applyFormationUi();
       updateFullscreenUi();
     } else if (mode === "QUICK_CLEAR" && state) {
@@ -1556,7 +1715,8 @@
     queuedActions.bomb = false;
     cachedLives = -1;
     cachedBombs = -1;
-    cachedLedLit = -1;
+    cachedExtendPieces = -1;
+    cachedChargePct = -1;
 
     state = COMBAT.createState(selectedShipId, effectiveStageIdx, loop, carry, selectedDiffId, {
       gameMode: selectedGameMode,
@@ -1680,59 +1840,76 @@
     // 잔기 SVG 아이콘
     if (p.lives !== cachedLives) {
       cachedLives = p.lives;
-      el.hudLives.innerHTML = p.lives > 0 ? LIFE_SVG.repeat(Math.min(p.lives, 6)) : "—";
+      el.hudLives.innerHTML = p.lives > 0 ? LIFE_SVG.repeat(Math.min(p.lives, 5)) : "—";
     }
 
-    // 폭탄 SVG 아이콘
+    // 폭탄 SVG 아이콘 + 모바일 덱 폭탄 수 배지
     if (p.bombs !== cachedBombs) {
       cachedBombs = p.bombs;
-      el.hudBombs.innerHTML = p.bombs > 0 ? BOMB_SVG.repeat(Math.min(p.bombs, 6)) : "—";
+      el.hudBombs.innerHTML = p.bombs > 0 ? BOMB_SVG.repeat(Math.min(p.bombs, 5)) : "—";
+      if (el.deckBombCount) el.deckBombCount.textContent = String(Math.max(0, p.bombs));
+      if (el.fullBombCount) el.fullBombCount.textContent = String(Math.max(0, p.bombs));
+    }
+
+    // 1UP 조각 표시
+    const pieces = state.extendPieces || 0;
+    if (pieces !== cachedExtendPieces) {
+      cachedExtendPieces = pieces;
+      if (el.hudExtendPieces) {
+        el.hudExtendPieces.textContent = `1UP ${pieces}/3`;
+        el.hudExtendPieces.classList.toggle("hidden", pieces <= 0);
+      }
     }
 
     // 주무기 파워
     const isMax = p.power >= CFG.maxPowerLevel;
-    el.hudPower.textContent = isMax ? "MAX" : `LV.${p.power}`;
+    el.hudPower.textContent = isMax ? "PWR MAX" : `PWR LV.${p.power}`;
     el.hudPower.classList.toggle("max", isMax);
 
-    // 10칸 세그먼트 LED 2단계 차지/하이퍼 게이지 (0~100% 시안 / 100~200% 골드 과충전)
+    // 상단 통합 차지 / 하이퍼 게이지 바 (0~100% 시안/골드 -> 100~200% 무지개/마젠타 점멸)
     const pct = Math.floor((p.charge / CFG.chargeMax) * 100);
     const isHyperActive = p.hyperTimer > 0;
     const isHyperReady = pct >= 200;
+
     if (isHyperActive) {
-      const hRatio = Math.max(0, p.hyperTimer / (CFG.hyperDuration || 6.5));
-      const hLit = Math.ceil(hRatio * 10);
-      el.chargeText.textContent = `HYPER ${p.hyperTimer.toFixed(1)}s`;
-      for (let i = 0; i < ledSegs.length; i++) {
-        ledSegs[i].classList.toggle("lit", i < hLit);
-        ledSegs[i].classList.toggle("over", i < hLit);
+      const hRatio = Math.max(0, Math.min(100, (p.hyperTimer / (CFG.hyperDuration || 6.5)) * 100));
+      if (el.chargeBarFill) el.chargeBarFill.style.width = "100%";
+      if (el.chargeBarOver) el.chargeBarOver.style.width = `${hRatio.toFixed(1)}%`;
+      if (el.chargeText) el.chargeText.textContent = `HYP ${p.hyperTimer.toFixed(1)}`;
+      if (el.chargeBarWrap) {
+        el.chargeBarWrap.classList.add("ready", "hyper");
       }
-      if (el.chargeLed) {
-        el.chargeLed.classList.add("ready", "hyper");
+      cachedChargePct = -1;
+    } else if (pct !== cachedChargePct) {
+      cachedChargePct = pct;
+      const baseW = Math.min(100, Math.max(0, pct));
+      const overW = pct > 100 ? Math.min(100, pct - 100) : 0;
+      if (el.chargeBarFill) el.chargeBarFill.style.width = `${baseW}%`;
+      if (el.chargeBarOver) el.chargeBarOver.style.width = `${overW}%`;
+      if (el.chargeText) {
+        el.chargeText.textContent = isHyperReady ? "HYPER" : pct >= 100 ? "READY" : `${pct}%`;
       }
-      cachedLedLit = -1;
-    } else {
-      el.chargeText.textContent = isHyperReady ? "HYPER 200%!" : pct >= 100 ? `CHG ${pct}%` : `${pct}%`;
-      const baseLit = Math.min(10, Math.floor(pct / 10));
-      const overLit = pct > 100 ? Math.min(10, Math.floor((pct - 100) / 10)) : 0;
-      const ledKey = baseLit * 100 + overLit;
-      if (ledKey !== cachedLedLit) {
-        cachedLedLit = ledKey;
-        for (let i = 0; i < ledSegs.length; i++) {
-          ledSegs[i].classList.toggle("lit", i < baseLit);
-          ledSegs[i].classList.toggle("over", i < overLit);
-        }
-      }
-      if (el.chargeLed) {
-        el.chargeLed.classList.toggle("ready", pct >= 100);
-        el.chargeLed.classList.toggle("hyper", isHyperReady);
+      if (el.chargeBarWrap) {
+        el.chargeBarWrap.classList.toggle("ready", pct >= 100);
+        el.chargeBarWrap.classList.toggle("hyper", isHyperReady);
       }
     }
 
-    el.btnCharge.disabled = pct < 100 || mode !== "PLAYING" || isHyperActive;
-    el.btnCharge.classList.toggle("hyper-ready", isHyperReady && mode === "PLAYING");
-    const chgMain = el.btnCharge.querySelector(".btn-main");
-    if (chgMain) chgMain.textContent = isHyperReady ? "HYP" : "CHG";
-    el.btnBomb.disabled = p.bombs <= 0 || state.bombs.length > 0 || mode !== "PLAYING";
+    // 모바일 덱 & FULL 모드 원형 버튼 상태 동기화
+    const chargeDisabled = pct < 100 || mode !== "PLAYING" || isHyperActive;
+    const bombDisabled = p.bombs <= 0 || state.bombs.length > 0 || mode !== "PLAYING";
+    [el.deckBtnCharge, el.fullBtnCharge].forEach((btn) => {
+      if (!btn) return;
+      btn.disabled = chargeDisabled;
+      btn.classList.toggle("hyper-ready", isHyperReady && mode === "PLAYING");
+      const mainSpan = btn.querySelector(".btn-main");
+      const keySpan = btn.querySelector(".btn-key");
+      if (mainSpan) mainSpan.textContent = isHyperReady ? "HYPER!" : pct >= 100 ? "READY" : "CHG";
+      if (keySpan) keySpan.textContent = isHyperActive ? `${p.hyperTimer.toFixed(1)}s` : `${pct}%`;
+    });
+    [el.deckBtnBomb, el.fullBtnBomb].forEach((btn) => {
+      if (btn) btn.disabled = bombDisabled;
+    });
 
     // 보스 경고 배너
     if (state.bossWarningTimer > 0) {
@@ -1860,6 +2037,7 @@
           setAttractView(attractView === "hero" ? "ranking" : "hero");
         }
       } else if (mode === "SELECT") {
+        resetSelectTimer(true);
         if (e.code === "ArrowLeft" || e.code === "KeyA") cycleShip(-1);
         else if (e.code === "ArrowRight" || e.code === "KeyD") cycleShip(1);
         else if (e.code === "ArrowUp" || e.code === "ArrowDown" || e.code === "KeyW" || e.code === "KeyS") {
@@ -1945,13 +2123,12 @@
         drag.fromPad = fromPad;
         drag.lastX = e.clientX;
         drag.lastY = e.clientY;
-        if (touchMode === "offset" && !fromPad) {
+        if (touchMode === "offset" && !fromPad && touchLayout === "full") {
           updateOffsetTarget(e.clientX, e.clientY);
         } else {
           drag.targetX = null;
           drag.targetY = null;
         }
-        el.hudBottom.classList.add("touch-dragging");
         try {
           targetEl.setPointerCapture(e.pointerId);
         } catch (_) {}
@@ -1962,7 +2139,7 @@
         const rect = canvas.getBoundingClientRect();
         const scaleX = CFG.width / Math.max(1, rect.width);
         const scaleY = CFG.height / Math.max(1, rect.height);
-        if (touchMode === "offset" && !drag.fromPad) {
+        if (touchMode === "offset" && !drag.fromPad && touchLayout === "full") {
           updateOffsetTarget(e.clientX, e.clientY);
         } else {
           drag.dx += (e.clientX - drag.lastX) * scaleX;
@@ -1979,7 +2156,6 @@
           drag.fromPad = false;
           drag.targetX = null;
           drag.targetY = null;
-          el.hudBottom.classList.remove("touch-dragging");
         }
       };
       targetEl.addEventListener("pointerup", endDrag);
@@ -1987,7 +2163,7 @@
     }
 
     bindDragSurface(canvas, false);
-    bindDragSurface(el.mobileThumbPad, true);
+    bindDragSurface(el.deckTrackpad, true);
 
     // 화면 크기/방향 변경 및 전체화면 전환 시 즉시 캔버스 리사이즈 + 플레이어 Y 좌표 안전 보정
     const clampPlayerToViewport = () => {
@@ -2053,11 +2229,36 @@
       }
     });
 
-    // 어트랙트 버튼
+    // 어트랙트 버튼 & 1줄 아케이드 셀렉트 바
+    el.attractPrompt?.addEventListener("click", () => {
+      tryAutoImmersiveFullscreen();
+      if (credits <= 0) insertCoin();
+      triggerStartFromAttract();
+    });
     el.btnInsertCoin?.addEventListener("click", insertCoin);
     el.btnPressStart?.addEventListener("click", () => {
       tryAutoImmersiveFullscreen();
       triggerStartFromAttract();
+    });
+    [el.btnTitleModeArcade, el.btnTitleModeRush, el.btnTitleModePractice].forEach((btn) => {
+      if (!btn) return;
+      btn.addEventListener("click", () => {
+        AUDIO.unlock();
+        if (AUDIO.playCursor) AUDIO.playCursor();
+        selectedGameMode = btn.dataset.mode || "arcade";
+        try { localStorage.setItem(MODE_KEY, selectedGameMode); } catch (_) {}
+        updateGameModeUi();
+      });
+    });
+    [el.btnTitleDiffNormal, el.btnTitleDiffAce].forEach((btn) => {
+      if (!btn) return;
+      btn.addEventListener("click", () => {
+        AUDIO.unlock();
+        if (AUDIO.playCursor) AUDIO.playCursor();
+        selectedDiffId = btn.dataset.diff === "ace" ? "ace" : "normal";
+        try { localStorage.setItem(DIFF_KEY, selectedDiffId); } catch (_) {}
+        updateDifficultyUi();
+      });
     });
     el.btnToggleRank?.addEventListener("click", () => {
       AUDIO.unlock();
@@ -2091,6 +2292,7 @@
       else if (mode === "GAMEOVER") startNewGame(0, 0, null, true);
     });
     el.cabBtnCrt?.addEventListener("click", toggleCrt);
+    el.cabBtnQuality?.addEventListener("click", toggleQuality);
     el.cabBtnBgm?.addEventListener("click", () => {
       if (AUDIO.toggleBgm) AUDIO.toggleBgm();
       updateAudioUi();
@@ -2166,32 +2368,42 @@
       startNewGame(0, 0, null, true);
     });
 
-    // 인게임 HUD 버튼
-    el.btnFormation?.addEventListener("click", cycleFormationMode);
-    el.btnMute?.addEventListener("click", () => {
-      AUDIO.toggleMute();
-      updateAudioUi();
-    });
+    // 인게임 HUD & 모바일 조종 덱 / FULL 액션 버튼
     el.btnPause?.addEventListener("click", () => togglePause());
     el.quickClearOverlay?.addEventListener("pointerdown", () => {
       if (mode === "QUICK_CLEAR") proceedToNextStage();
     });
 
-    el.btnCharge?.addEventListener("pointerdown", (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      AUDIO.unlock();
-      if (mode === "PLAYING") queuedActions.charge = true;
+    [el.deckBtnForm, el.fullBtnForm].forEach((btn) => {
+      if (!btn) return;
+      btn.addEventListener("pointerdown", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        cycleFormationMode();
+      });
     });
 
-    el.btnBomb?.addEventListener("pointerdown", (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      AUDIO.unlock();
-      if (mode === "PLAYING") queuedActions.bomb = true;
+    [el.deckBtnCharge, el.fullBtnCharge].forEach((btn) => {
+      if (!btn) return;
+      btn.addEventListener("pointerdown", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        AUDIO.unlock();
+        if (mode === "PLAYING") queuedActions.charge = true;
+      });
     });
 
-    // 일시정지 버튼
+    [el.deckBtnBomb, el.fullBtnBomb].forEach((btn) => {
+      if (!btn) return;
+      btn.addEventListener("pointerdown", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        AUDIO.unlock();
+        if (mode === "PLAYING") queuedActions.bomb = true;
+      });
+    });
+
+    // 일시정지 버튼 (SERVICE / DIP SWITCH)
     el.btnToggleBgm?.addEventListener("click", () => {
       if (AUDIO.toggleBgm) AUDIO.toggleBgm();
       updateAudioUi();
@@ -2201,8 +2413,10 @@
       updateAudioUi();
     });
     el.btnToggleCrt?.addEventListener("click", toggleCrt);
+    el.btnToggleQuality?.addEventListener("click", toggleQuality);
     el.btnToggleAutoBomb?.addEventListener("click", toggleAutoBomb);
     el.btnToggleRadio?.addEventListener("click", toggleRadio);
+    el.btnToggleLayout?.addEventListener("click", toggleTouchLayout);
     el.btnToggleTouchMode?.addEventListener("click", toggleTouchMode);
     el.btnToggleTouchSens?.addEventListener("click", cycleTouchSens);
     el.btnToggleFormation?.addEventListener("click", cycleFormationMode);
@@ -2277,11 +2491,37 @@
         }
       } else if (mode === "SELECT") {
         titleScrollY += CFG.scrollSpeed * 0.55 * dt;
-        // 선택된 기체 프리뷰 프로펠러 라이브 애니메이션
+        // 카운트다운 표시 (사용자 조작 시 멈춤/리셋)
+        if (!selectTimerPaused && selectTimerVal > 0) {
+          selectTimerVal = Math.max(0, selectTimerVal - dt);
+          if (el.selectTimer) {
+            el.selectTimer.textContent = String(Math.ceil(selectTimerVal)).padStart(2, "0");
+          }
+          if (selectTimerVal <= 0) {
+            selectTimerVal = 20;
+            if (el.selectTimer) el.selectTimer.textContent = "20";
+          }
+        }
+        // 중앙 라이브 미니 캔버스 시연 (LV.1 -> LV.4 진화 탄환 발사)
+        if (el.showcaseCanvas && RENDERER.drawShipShowcase) {
+          const demoLv = RENDERER.drawShipShowcase(
+            el.showcaseCanvas,
+            selectedShipId,
+            showcaseDemo,
+            dt,
+            timeSec,
+            selectedSkinId
+          );
+          if (el.showcaseDemoLv) {
+            el.showcaseDemoLv.textContent = demoLv >= 4 ? "DEMO LV.4 MAX" : `DEMO LV.${demoLv}`;
+            el.showcaseDemoLv.classList.toggle("max", demoLv >= 4);
+          }
+        }
+        // 선택된 기체 슬롯 프리뷰 프로펠러 애니메이션
         const activeCanvas = previewCanvases[selectedShipId];
         if (activeCanvas) {
           RENDERER.drawShipPreview(activeCanvas, selectedShipId, {
-            size: 44,
+            size: 34,
             propPhase: timeSec * 42,
             timeSec,
             boost: 1.25,
@@ -2426,13 +2666,17 @@
   function init() {
     RENDERER.init(canvas);
     applyCrtSetting();
+    applyQualityUi();
     applyAutoBombUi();
     applyRadioUi();
     applyTouchUi();
+    applyTouchLayoutUi();
     applyFormationUi();
     updateFullscreenUi();
     updateAudioUi();
     updateSkinUi();
+    updateGameModeUi();
+    updateDifficultyUi();
     syncCreditsUi();
     bindEvents();
     initPwa();

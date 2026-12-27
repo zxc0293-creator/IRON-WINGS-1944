@@ -6,8 +6,8 @@
     name="viewport"
     content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
   />
-  <title>IRON WINGS 1944 v3.0 — ARCADE EDITION</title>
-  <meta name="theme-color" content="#0d2238" />
+  <title>IRON WINGS 1944 v3.1 — ARCADE EDITION</title>
+  <meta name="theme-color" content="#081221" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -25,14 +25,14 @@
 </head>
 <body>
   <main id="game-shell">
-    <!-- 데스크톱 오락실 캐비닛 프레임 (모바일에서는 자동으로 9:16 풀스크린 전환) -->
+    <!-- 데스크톱 오락실 캐비닛 프레임 (모바일에서는 전투 화면 + 하단 조종 덱으로 전환) -->
     <div id="arcade-cabinet" class="arcade-cabinet">
       <!-- 상단 백라이트 마키 간판 (데스크톱 전용) -->
       <div class="cabinet-marquee" aria-hidden="true">
         <div class="marquee-bolts"><span></span><span></span></div>
         <div class="marquee-content">
           <span class="marquee-tag">VERTICAL ARCADE SHOOTER</span>
-          <span class="marquee-title">IRON WINGS <em>1944</em><span class="marquee-ver">VER 3.0</span></span>
+          <span class="marquee-title">IRON WINGS <em>1944</em><span class="marquee-ver">VER 3.1</span></span>
           <span class="marquee-tag">1P · 60FPS · HI-RES</span>
         </div>
         <div class="marquee-bolts"><span></span><span></span></div>
@@ -48,9 +48,10 @@
               <li><kbd>SHIFT</kbd><span>저속 집중 · 코어 표시</span></li>
               <li><kbd>X / Z</kbd><span>차지 샷(100%) / 하이퍼(200%)</span></li>
               <li><kbd>SPACE</kbd><span>지원 폭격 (BOMB)</span></li>
+              <li><kbd>F</kbd><span>보조기 포메이션 전환</span></li>
               <li><kbd>5 / C</kbd><span>코인 투입 (+1)</span></li>
               <li><kbd>1 / ENT</kbd><span>1P 스타트 / 확정</span></li>
-              <li><kbd>P / ESC</kbd><span>일시정지</span></li>
+              <li><kbd>P / ESC</kbd><span>일시정지 (SERVICE)</span></li>
             </ul>
           </div>
           <div class="side-plate side-tips">
@@ -67,40 +68,65 @@
           </div>
         </aside>
 
-        <!-- 중앙 CRT 모니터 베젤 & 9:16 게임 화면 -->
+        <!-- 중앙 CRT 모니터 베젤 & 9:16 게임 화면 + 모바일 조종 덱 -->
         <div class="cabinet-bezel">
           <div id="game-wrap">
-            <!-- 9:16 논리 해상도 (360 x 640, HiDPI 스케일링) -->
+            <!-- 9:16 논리 해상도 (360 x 640~700, HiDPI 스케일링) -->
             <canvas id="game-canvas" width="360" height="640"></canvas>
-            <!-- 아케이드 CRT 스캔라인 & 비네팅 오버레이 -->
+            <!-- 아케이드 CRT 스캔라인 오버레이 (경량 단층) -->
             <div id="crt-overlay" class="crt-overlay" aria-hidden="true"></div>
+            <!-- 아케이드 셔터 와이프 전환막 -->
+            <div id="arcade-shutter" class="arcade-shutter" aria-hidden="true"></div>
 
-            <!-- ==================== 인게임 상단 HUD ==================== -->
+            <!-- ==================== v3.1 상단 통합 2줄 아케이드 HUD ==================== -->
             <header id="hud" class="hud hidden">
-              <div class="hud-left">
-                <div class="hud-1up">1UP</div>
-                <div id="hud-score" class="hud-value">0000000</div>
-              </div>
-
-              <div class="hud-center">
-                <div class="hud-hi-label">HI-SCORE</div>
-                <div id="hud-best" class="hud-hi-val">0050000</div>
-                <div class="hud-badges">
-                  <div id="hud-stage" class="stage-badge">ST.1</div>
-                  <div id="hud-graze" class="graze-badge hidden">GRZ 0</div>
-                  <div id="hud-chain" class="chain-badge hidden">CHAIN x2</div>
-                  <div id="hud-medal" class="medal-badge hidden">MAX +2000</div>
+              <!-- 1행: 1P 점수 | HI-SCORE | ST.X + 일시정지 -->
+              <div class="hud-row hud-row-1">
+                <div class="hud-r1-left">
+                  <span class="hud-1up">1P</span>
+                  <span id="hud-score" class="hud-value">00000000</span>
+                </div>
+                <div class="hud-r1-center">
+                  <span class="hud-hi-label">HI</span>
+                  <span id="hud-best" class="hud-hi-val">00050000</span>
+                </div>
+                <div class="hud-r1-right">
+                  <span id="hud-stage" class="stage-badge">ST.1</span>
+                  <button id="btn-pause" class="hw-mini-btn" type="button" aria-label="일시정지" title="일시정지">⏸</button>
                 </div>
               </div>
 
-              <div class="hud-right">
-                <button id="btn-formation" class="hw-mini-btn" type="button" aria-label="보조기 포메이션 전환" title="보조기 대형">AUTO</button>
-                <button id="btn-mute" class="hw-mini-btn" type="button" aria-label="사운드 켜기/끄기" title="사운드">SFX</button>
-                <button id="btn-pause" class="hw-mini-btn" type="button" aria-label="일시정지" title="일시정지">❚❚</button>
+              <!-- 2행: 목숨 + 폭탄 + 1UP 조각 | PWR 배지 | 차지/하이퍼 게이지 바 -->
+              <div class="hud-row hud-row-2">
+                <div class="hud-r2-left">
+                  <div id="hud-lives" class="icon-strip" aria-label="잔기"></div>
+                  <span class="hud-sep" aria-hidden="true"></span>
+                  <div id="hud-bombs" class="icon-strip" aria-label="폭탄"></div>
+                  <span id="hud-extend-pieces" class="extend-chip hidden" title="1UP 조각">1UP 0/3</span>
+                </div>
+                <div class="hud-r2-center">
+                  <span id="hud-power" class="pwr-badge">PWR LV.1</span>
+                </div>
+                <div class="hud-r2-right">
+                  <div id="charge-bar-wrap" class="hud-charge-wrap">
+                    <div class="hud-charge-track">
+                      <div id="charge-bar-fill" class="hud-charge-fill"></div>
+                      <div id="charge-bar-over" class="hud-charge-over"></div>
+                    </div>
+                    <span id="charge-text" class="hud-charge-label">0%</span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- 상태 보조 배지 스트립 (그레이즈 / 체인 / MAX 금괴) -->
+              <div class="hud-sub-badges">
+                <span id="hud-graze" class="graze-badge hidden">GRZ 0</span>
+                <span id="hud-chain" class="chain-badge hidden">CHAIN x2</span>
+                <span id="hud-medal" class="medal-badge hidden">MAX +2000</span>
               </div>
             </header>
 
-            <!-- 보스 체력바 -->
+            <!-- 보스 체력바 (상단 2줄 HUD 바로 아래 정렬) -->
             <div id="boss-bar-wrap" class="boss-bar-wrap hidden">
               <div class="boss-bar-head">
                 <span id="boss-name">IRON DREADNOUGHT</span>
@@ -111,7 +137,7 @@
               </div>
             </div>
 
-            <!-- v2.0 실시간 무전 통신 배너 (논블로킹) -->
+            <!-- 실시간 무전 통신 배너 (논블로킹) -->
             <div id="radio-banner" class="radio-banner hidden" aria-live="polite">
               <div class="radio-badge">COMMS</div>
               <div class="radio-body">
@@ -120,7 +146,7 @@
               </div>
             </div>
 
-            <!-- v2.0 훈장(업적) 해금 토스트 -->
+            <!-- 훈장(업적) 해금 토스트 -->
             <div id="medal-toast" class="medal-toast hidden" aria-live="polite">
               <span id="medal-toast-icon" class="medal-toast-icon">🏆</span>
               <div class="medal-toast-body">
@@ -139,53 +165,31 @@
               <div class="hazard-strip"></div>
             </div>
 
-            <!-- v3.0 Stage 1~4 간이 아케이드 스테이지 정산 오버레이 (2.8초 자동 진행 / 터치·키 스킵) -->
+            <!-- Stage 1~4 간이 아케이드 스테이지 정산 오버레이 -->
             <div id="quick-clear-overlay" class="quick-clear-overlay hidden" aria-live="polite">
               <div id="qc-title" class="qc-title">STAGE 1 CLEAR</div>
               <div id="qc-lines" class="qc-lines"></div>
               <div class="qc-hint">AUTO NEXT · TAP OR PRESS KEY TO SKIP</div>
             </div>
 
-            <!-- ==================== 인게임 하단 HUD & 푸시버튼 ==================== -->
-            <footer id="hud-bottom" class="hud-bottom hidden">
-              <div class="status-panel">
-                <div class="status-row">
-                  <span class="status-tag">LIFE</span>
-                  <div id="hud-lives" class="icon-strip" aria-label="잔기"></div>
-                </div>
-                <div class="status-row">
-                  <span class="status-tag">BOMB</span>
-                  <div id="hud-bombs" class="icon-strip" aria-label="폭탄"></div>
-                  <span class="status-tag pwr-tag">PWR</span>
-                  <span id="hud-power" class="pwr-badge">LV.1</span>
-                </div>
-                <div class="charge-wrap">
-                  <div class="charge-head">
-                    <span>CHARGE</span>
-                    <span id="charge-text">0%</span>
-                  </div>
-                  <div id="charge-led" class="charge-led-bar" aria-label="차지 게이지">
-                    <span class="led-seg"></span><span class="led-seg"></span><span class="led-seg"></span><span class="led-seg"></span><span class="led-seg"></span>
-                    <span class="led-seg"></span><span class="led-seg"></span><span class="led-seg"></span><span class="led-seg"></span><span class="led-seg"></span>
-                  </div>
-                </div>
-              </div>
-
-              <div class="action-buttons">
-                <button id="btn-charge" class="arcade-push-btn push-charge" type="button" disabled>
+            <!-- FULL 모드 전용 하단 플로팅 액션 버튼 (DECK 모드 및 데스크톱에서는 숨김) -->
+            <div id="full-action-bar" class="full-action-bar hidden">
+              <button id="full-btn-bomb" class="arcade-push-btn push-bomb mini-push" type="button">
+                <span class="push-cap">
+                  <span class="btn-main">BOMB</span>
+                  <span id="full-bomb-count" class="btn-key">3</span>
+                </span>
+              </button>
+              <div class="full-right-group">
+                <button id="full-btn-form" class="deck-aux-btn" type="button">AUTO</button>
+                <button id="full-btn-charge" class="arcade-push-btn push-charge mini-push" type="button" disabled>
                   <span class="push-cap">
                     <span class="btn-main">CHG</span>
-                    <span class="btn-key">X</span>
-                  </span>
-                </button>
-                <button id="btn-bomb" class="arcade-push-btn push-bomb" type="button">
-                  <span class="push-cap">
-                    <span class="btn-main">BOMB</span>
-                    <span class="btn-key">SPC</span>
+                    <span class="btn-key">0%</span>
                   </span>
                 </button>
               </div>
-            </footer>
+            </div>
 
             <!-- ==================== 앱 실행 스플래시 화면 ==================== -->
             <section id="app-splash" class="app-splash" aria-label="IRON WINGS 1944 로딩 화면">
@@ -193,7 +197,7 @@
               <div class="splash-vignette" aria-hidden="true"></div>
               <div class="splash-footer">
                 <div class="splash-bar"><div class="splash-bar-fill"></div></div>
-                <div class="splash-hint">ARCADE EDITION · TAP TO SKIP</div>
+                <div class="splash-hint">ARCADE EDITION v3.1 · TAP TO SKIP</div>
               </div>
             </section>
 
@@ -203,11 +207,11 @@
               <div class="arcade-topbar">
                 <div class="topbar-col">
                   <span class="tb-label red">1UP</span>
-                  <span id="attract-1up" class="tb-val">0000000</span>
+                  <span id="attract-1up" class="tb-val">00000000</span>
                 </div>
                 <div class="topbar-col center">
                   <span class="tb-label gold">HI-SCORE</span>
-                  <span id="attract-hi" class="tb-val gold">0050000</span>
+                  <span id="attract-hi" class="tb-val gold">00050000</span>
                 </div>
                 <div class="topbar-col right">
                   <span class="tb-label cyan">CREDIT</span>
@@ -215,15 +219,15 @@
                 </div>
               </div>
 
-              <!-- 중앙 뷰 1: 아케이드 키아트 배지 (배경 키아트 로고가 그대로 드러나도록 상단 컴팩트 배치) -->
+              <!-- 중앙 뷰 1: 상단 컴팩트 v3.1 아케이드 배지 -->
               <div id="attract-hero" class="attract-hero">
                 <div class="logo-emblem keyart-badge-only">
-                  <div class="logo-update-emblem" aria-label="3.0 업데이트">
+                  <div class="logo-update-emblem" aria-label="3.1 아케이드 에디션">
                     <svg class="update-wing left" viewBox="0 0 26 14" aria-hidden="true">
                       <path d="M25 2H6l4 3.5H2l5 3.5h8l10 3z" fill="currentColor"/>
                     </svg>
                     <div class="update-badge-core">
-                      <span class="update-ver">3.0</span>
+                      <span class="update-ver">VER 3.1</span>
                       <span class="update-divider"></span>
                       <span class="update-label">ARCADE</span>
                     </div>
@@ -245,9 +249,24 @@
                 </div>
               </div>
 
-              <!-- 하단 INSERT COIN / PRESS 1P START 영역 -->
+              <!-- 하단 INSERT COIN / TOUCH TO START & 1줄 아케이드 셀렉트 바 -->
               <div class="attract-footer">
-                <div id="attract-prompt" class="arcade-prompt blink-fast">INSERT COIN</div>
+                <div id="attract-prompt" class="arcade-prompt blink-fast">INSERT COIN / TOUCH TO START</div>
+
+                <!-- 1줄 아케이드 셀렉트 바 (모드 + 난이도 즉시 선택) -->
+                <div class="attract-select-bar" role="group" aria-label="모드 및 난이도 선택">
+                  <div class="asb-group">
+                    <button id="btn-title-mode-arcade" class="asb-btn selected" type="button" data-mode="arcade">ARCADE</button>
+                    <button id="btn-title-mode-rush" class="asb-btn rush" type="button" data-mode="boss_rush">RUSH</button>
+                    <button id="btn-title-mode-practice" class="asb-btn practice" type="button" data-mode="practice">PRAC</button>
+                  </div>
+                  <span class="asb-sep" aria-hidden="true"></span>
+                  <div class="asb-group">
+                    <button id="btn-title-diff-normal" class="asb-btn selected" type="button" data-diff="normal">NORM</button>
+                    <button id="btn-title-diff-ace" class="asb-btn ace" type="button" data-diff="ace">ACE</button>
+                  </div>
+                </div>
+
                 <div class="attract-btn-row">
                   <button id="btn-insert-coin" class="coin-btn" type="button">
                     <svg class="coin-svg" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.5" fill="#facc15" stroke="#78350f" stroke-width="1.4"/><circle cx="8" cy="8" r="4.2" fill="none" stroke="#fef08a" stroke-width="1"/><rect x="7.2" y="4.8" width="1.6" height="6.4" fill="#78350f"/></svg>
@@ -258,50 +277,79 @@
                   </button>
                 </div>
                 <div class="attract-sub-row">
-                  <button id="btn-toggle-rank" class="mini-arcade-btn" type="button">HIGH SCORES</button>
+                  <button id="btn-toggle-rank" class="mini-arcade-btn" type="button">SCORES</button>
                   <button id="btn-open-medals" class="mini-arcade-btn" type="button">MEDALS</button>
                   <button id="btn-attract-crt" class="mini-arcade-btn" type="button">CRT ON</button>
                   <button id="btn-attract-sound" class="mini-arcade-btn" type="button">SFX ON</button>
-                  <button id="btn-attract-fullscreen" class="mini-arcade-btn" type="button" aria-label="전체화면 전환">FULLSCREEN</button>
-                  <button id="btn-install-app" class="mini-arcade-btn install-btn hidden" type="button">INSTALL APP</button>
+                  <button id="btn-attract-fullscreen" class="mini-arcade-btn" type="button" aria-label="전체화면 전환">FULL</button>
+                  <button id="btn-install-app" class="mini-arcade-btn install-btn hidden" type="button">INSTALL</button>
                 </div>
-                <div class="attract-copy">© 1994 IRON WINGS · PRESS 5 TO COIN · 1 TO START</div>
+                <div class="attract-copy">© 1994 IRON WINGS v3.1 · [5] COIN · [1] START</div>
               </div>
             </section>
 
-            <!-- ==================== 2단계 로비: 기체 선택 격납고 ==================== -->
+            <!-- ==================== 2단계 로비: 기체 선택 격납고 (라이브 시연) ==================== -->
             <section id="screen-select" class="overlay select-overlay hidden">
               <div class="select-topbar">
                 <button id="btn-back-attract" class="back-arcade-btn" type="button">◀ TITLE</button>
                 <div class="select-title-wrap">
                   <span class="select-p1">PLAYER 1</span>
-                  <span class="select-heading">SELECT AIRCRAFT</span>
+                  <span class="select-heading">SELECT FIGHTER</span>
                 </div>
                 <div class="select-topbar-right">
-                  <button id="btn-select-fullscreen" class="back-arcade-btn fullscreen-mini-btn" type="button" aria-label="전체화면 전환" title="전체화면">FULL</button>
+                  <div class="select-timer-pill">TIME <strong id="select-timer">20</strong></div>
                   <div class="select-credit-pill">CR <strong id="select-credit">01</strong></div>
                 </div>
               </div>
 
               <div class="select-section">
-                <div id="ship-list" class="ship-list"></div>
-                <div id="ship-detail" class="ship-detail"></div>
-
-                <div class="difficulty-row">
-                  <span class="diff-label">PAINT · SKIN</span>
-                  <div id="skin-toggle" class="diff-toggle" role="group" aria-label="기체 도색 선택">
-                    <button id="btn-skin-default" class="diff-btn selected" type="button" data-skin="default">STD</button>
-                    <button id="btn-skin-night" class="diff-btn" type="button" data-skin="night_ops">BLK</button>
-                    <button id="btn-skin-gold" class="diff-btn ace" type="button" data-skin="royal_gold">GLD</button>
+                <!-- 중앙 라이브 미니 캔버스 시연 프리뷰 -->
+                <div class="showcase-frame">
+                  <canvas id="ship-showcase-canvas" class="showcase-canvas" width="320" height="148"></canvas>
+                  <div class="showcase-hud-top">
+                    <span id="showcase-ship-name" class="showcase-name">FALCON-P</span>
+                    <span id="showcase-demo-lv" class="showcase-lv">DEMO LV.1</span>
+                  </div>
+                  <div class="showcase-hud-bot">
+                    <span id="showcase-role" class="showcase-role">밸런스 주력기</span>
+                    <span id="showcase-hi" class="showcase-hi">HI 0</span>
                   </div>
                 </div>
 
-                <div class="difficulty-row">
-                  <span class="diff-label">GAME · MODE</span>
-                  <div class="diff-toggle" role="group" aria-label="게임 모드 선택">
-                    <button id="btn-mode-arcade" class="diff-btn selected" type="button" data-mode="arcade">ARCADE</button>
-                    <button id="btn-mode-rush" class="diff-btn rush" type="button" data-mode="boss_rush">RUSH</button>
-                    <button id="btn-mode-practice" class="diff-btn practice" type="button" data-mode="practice">PRAC</button>
+                <!-- 4기체 아케이드 슬롯 -->
+                <div id="ship-list" class="ship-list"></div>
+
+                <!-- 아케이드 블록 스탯 바 + 요약 -->
+                <div id="ship-detail" class="ship-detail"></div>
+
+                <!-- 도색 스킨 & 연습 모드 옵션 -->
+                <div class="select-compact-row">
+                  <div class="difficulty-row compact">
+                    <span class="diff-label">PAINT</span>
+                    <div id="skin-toggle" class="diff-toggle triple" role="group" aria-label="기체 도색 선택">
+                      <button id="btn-skin-default" class="diff-btn selected" type="button" data-skin="default">STD</button>
+                      <button id="btn-skin-night" class="diff-btn" type="button" data-skin="night_ops">BLK</button>
+                      <button id="btn-skin-gold" class="diff-btn ace" type="button" data-skin="royal_gold">GLD</button>
+                    </div>
+                  </div>
+                  <button id="btn-select-fullscreen" class="back-arcade-btn fullscreen-mini-btn" type="button" aria-label="전체화면 전환">FULL</button>
+                </div>
+
+                <div class="select-compact-row">
+                  <div class="difficulty-row compact">
+                    <span class="diff-label">MODE</span>
+                    <div class="diff-toggle triple" role="group" aria-label="게임 모드 선택">
+                      <button id="btn-mode-arcade" class="diff-btn selected" type="button" data-mode="arcade">ARC</button>
+                      <button id="btn-mode-rush" class="diff-btn rush" type="button" data-mode="boss_rush">RUSH</button>
+                      <button id="btn-mode-practice" class="diff-btn practice" type="button" data-mode="practice">PRAC</button>
+                    </div>
+                  </div>
+                  <div class="difficulty-row compact">
+                    <span class="diff-label">RANK</span>
+                    <div class="diff-toggle" role="group" aria-label="난이도 선택">
+                      <button id="btn-diff-normal" class="diff-btn selected" type="button" data-diff="normal">NORM</button>
+                      <button id="btn-diff-ace" class="diff-btn ace" type="button" data-diff="ace">ACE</button>
+                    </div>
                   </div>
                 </div>
 
@@ -312,14 +360,6 @@
                     <button id="btn-prac-power" class="diff-btn" type="button">PWR LV.1</button>
                   </div>
                 </div>
-
-                <div class="difficulty-row">
-                  <span class="diff-label">DIP · RANK</span>
-                  <div class="diff-toggle" role="group" aria-label="난이도 선택">
-                    <button id="btn-diff-normal" class="diff-btn selected" type="button" data-diff="normal">NORMAL</button>
-                    <button id="btn-diff-ace" class="diff-btn ace" type="button" data-diff="ace">ACE <small>×1.5</small></button>
-                  </div>
-                </div>
               </div>
 
               <div class="title-footer">
@@ -327,32 +367,43 @@
                   SCRAMBLE! <span>출격하기 (1 CREDIT)</span>
                 </button>
                 <p class="controls-hint">
-                  ◀▶ 기체선택 · ▲▼ 난이도 · ENTER 출격 · 모바일 드래그
+                  ◀▶ 기체선택 · ▲▼ 난이도 · ENTER 출격
                 </p>
               </div>
             </section>
 
-            <!-- ==================== 일시정지 오버레이 ==================== -->
+            <!-- ==================== 일시정지 오버레이 (SERVICE / DIP SWITCH) ==================== -->
             <section id="screen-pause" class="overlay modal-overlay hidden">
-              <div class="modal-card">
-                <div class="modal-kicker">SYSTEM HALTED</div>
-                <h2 class="modal-title">PAUSED</h2>
+              <div class="modal-card service-card">
+                <div class="modal-kicker">PCB SERVICE MODE</div>
+                <h2 class="modal-title">DIP SWITCH</h2>
                 <div id="pause-stats" class="modal-stats"></div>
+
+                <div class="dip-group-label">AUDIO · VIDEO</div>
                 <div class="option-toggles">
                   <button id="btn-toggle-bgm" class="toggle-pill on" type="button">BGM ON</button>
                   <button id="btn-toggle-sfx" class="toggle-pill on" type="button">SFX ON</button>
                   <button id="btn-toggle-crt" class="toggle-pill on" type="button">CRT ON</button>
-                  <button id="btn-toggle-autobomb" class="toggle-pill" type="button">AUTO BOMB OFF</button>
+                  <button id="btn-toggle-quality" class="toggle-pill on" type="button">QUAL: HIGH</button>
+                  <button id="btn-toggle-fullscreen" class="toggle-pill" type="button">FULL OFF</button>
                   <button id="btn-toggle-radio" class="toggle-pill on" type="button">RADIO ON</button>
+                </div>
+
+                <div class="dip-group-label">CONTROLS · SYSTEM</div>
+                <div class="option-toggles">
+                  <button id="btn-toggle-autobomb" class="toggle-pill" type="button">AUTO BOMB</button>
+                  <button id="btn-toggle-layout" class="toggle-pill on" type="button">LAY: DECK</button>
                   <button id="btn-toggle-touchmode" class="toggle-pill on" type="button">TOUCH: DRAG</button>
                   <button id="btn-toggle-touchsens" class="toggle-pill on" type="button">SENS: 1.35x</button>
                   <button id="btn-toggle-formation" class="toggle-pill on" type="button">FORM: AUTO</button>
-                  <button id="btn-toggle-fullscreen" class="toggle-pill" type="button">FULLSCREEN OFF</button>
                 </div>
+
                 <div class="modal-actions">
                   <button id="btn-resume" class="arcade-cta-btn" type="button">RESUME · 계속하기</button>
-                  <button id="btn-restart-pause" class="secondary-btn" type="button">RESTART · 다시 시작</button>
-                  <button id="btn-to-title-pause" class="ghost-btn" type="button">END MISSION · 작전 종료</button>
+                  <div class="modal-actions-row">
+                    <button id="btn-restart-pause" class="secondary-btn" type="button">RESTART</button>
+                    <button id="btn-to-title-pause" class="ghost-btn" type="button">END MISSION</button>
+                  </div>
                 </div>
               </div>
             </section>
@@ -396,7 +447,7 @@
               <div class="modal-card entry-card">
                 <div class="modal-kicker gold">HALL OF FAME</div>
                 <h2 class="modal-title gold">ENTER INITIALS</h2>
-                <div id="entry-rank-info" class="entry-rank-info">RANK #1 · 0125400</div>
+                <div id="entry-rank-info" class="entry-rank-info">RANK #1 · 00125400</div>
 
                 <div id="entry-slots" class="entry-slots" aria-label="3글자 이니셜 입력">
                   <!-- engine.js에서 3개 슬롯 생성 -->
@@ -422,7 +473,7 @@
               </div>
             </section>
 
-            <!-- ==================== v2.0 파일럿 훈장 도감 오버레이 ==================== -->
+            <!-- ==================== 파일럿 훈장 도감 오버레이 ==================== -->
             <section id="screen-medals" class="overlay modal-overlay hidden">
               <div class="modal-card medals-card">
                 <div class="modal-kicker gold">PILOT DOSSIER</div>
@@ -434,10 +485,34 @@
               </div>
             </section>
           </div>
-          <!-- 모바일 세로 긴 화면 전용 하단 엄지 조작 패드 (손가락이 탄막을 가리지 않도록 하단 여백 활용) -->
-          <div id="mobile-thumb-pad" class="mobile-thumb-pad hidden" aria-label="엄지 터치 조작 영역">
-            <span class="thumb-pad-label">THUMB PAD · DRAG HERE · 2-FINGER TAP = CHG</span>
-          </div>
+
+          <!-- ==================== v3.1 모바일 하단 전용 아케이드 조종 덱 ==================== -->
+          <section id="mobile-control-deck" class="mobile-control-deck hidden" aria-label="아케이드 터치 조종 덱">
+            <div class="deck-col deck-left">
+              <button id="deck-btn-bomb" class="arcade-push-btn push-bomb deck-push" type="button" aria-label="지원 폭격">
+                <span class="push-cap">
+                  <span class="btn-main">BOMB</span>
+                  <span id="deck-bomb-count" class="deck-badge">3</span>
+                </span>
+              </button>
+            </div>
+
+            <div id="deck-trackpad" class="deck-trackpad" aria-label="기체 조종 트랙패드">
+              <div class="trackpad-crosshair" aria-hidden="true"></div>
+              <div class="trackpad-ring" aria-hidden="true"></div>
+              <span class="trackpad-label">CONTROL DECK · DRAG</span>
+            </div>
+
+            <div class="deck-col deck-right">
+              <button id="deck-btn-form" class="deck-aux-btn" type="button" aria-label="보조기 포메이션">AUTO</button>
+              <button id="deck-btn-charge" class="arcade-push-btn push-charge deck-push" type="button" disabled aria-label="차지샷 / 하이퍼">
+                <span class="push-cap">
+                  <span class="btn-main">CHG</span>
+                  <span id="deck-charge-pct" class="btn-key">0%</span>
+                </span>
+              </button>
+            </div>
+          </section>
         </div>
 
         <!-- 우측 사이드 하드웨어 스위치 패널 (데스크톱 전용) -->
@@ -468,6 +543,9 @@
               </button>
               <button id="cab-btn-sfx" class="dip-switch on" type="button">
                 <span>ARCADE SFX</span><strong class="dip-state">ON</strong>
+              </button>
+              <button id="cab-btn-quality" class="dip-switch on" type="button">
+                <span>GFX QUALITY</span><strong class="dip-state">HIGH</strong>
               </button>
               <button id="cab-btn-autobomb" class="dip-switch" type="button">
                 <span>AUTO BOMB</span><strong class="dip-state">OFF</strong>

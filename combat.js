@@ -307,7 +307,7 @@ const COMBAT = (() => {
   }
 
   function pushParticle(state, particle) {
-    const cap = GAME_DATA.CONFIG.maxParticles || 150;
+    const cap = GAME_DATA.CONFIG.activeMaxParticles || GAME_DATA.CONFIG.maxParticles || 150;
     if (state.particles.length >= cap) {
       if (particle.kind === "smoke") return;
       state.particles.shift();
@@ -343,8 +343,9 @@ const COMBAT = (() => {
       life: isLarge ? 0.56 : 0.42,
     });
 
-    // ④ 튀어 나가는 금속 파편(debris) & 잔불 스파크(spark) & 연기(smoke)
-    const debrisCount = isLarge ? 10 : radius >= 16 ? 6 : 4;
+    // ④ 튀어 나가는 금속 파편(debris) & 잔불 스파크(spark) & 연기(smoke) (LITE 모드 시 절반 축소)
+    const baseDebris = isLarge ? 10 : radius >= 16 ? 6 : 4;
+    const debrisCount = GAME_DATA.CONFIG.quality === "lite" ? Math.max(2, Math.floor(baseDebris * 0.5)) : baseDebris;
     for (let i = 0; i < debrisCount; i++) {
       const ang = Math.random() * Math.PI * 2;
       const spd = 65 + Math.random() * (radius * 4.5);
@@ -2290,7 +2291,7 @@ const COMBAT = (() => {
     boss.techWindow = 2.2;
     boss.techDamage = 0;
     boss.techTriggered = false;
-    boss.invuln = 1.0;
+    boss.invuln = 1.25;
     boss.submerged = false;
     boss.submergeTimer = 0;
     boss.activePattern = null;
@@ -2392,8 +2393,8 @@ const COMBAT = (() => {
     boss.hitFlash = 0.07;
     AUDIO.playHit(true);
 
-    // v3.0 스트라이커즈 1945식 테크니컬 보너스 판정 (변신 직후 2.2초 내 차지샷 또는 근접 150px 누적 450 피해)
-    if (boss.phase === 2 && boss.transformTimer <= 0 && boss.techWindow > 0 && !boss.techTriggered) {
+    // v3.1 스트라이커즈 1945식 테크니컬 보너스 판정 (변신 + 무적 완료 후 온전 2.2초 내 차지샷 또는 근접 150px 누적 450 피해)
+    if (boss.phase === 2 && boss.transformTimer <= 0 && boss.invuln <= 0 && boss.techWindow > 0 && !boss.techTriggered) {
       const p = state.player;
       const closeEnough = p && p.alive && distSq(p.x, p.y, boss.x, boss.y) <= 150 * 150;
       if (closeEnough) boss.techDamage = (boss.techDamage || 0) + dmg;
@@ -2465,7 +2466,7 @@ const COMBAT = (() => {
     } else if (boss.phase >= 2 && boss.phase2Anim < 1) {
       boss.phase2Anim = Math.min(1, boss.phase2Anim + dt * 1.15);
     }
-    if (boss.transformTimer <= 0 && boss.techWindow > 0 && !boss.techTriggered) {
+    if (boss.transformTimer <= 0 && boss.invuln <= 0 && boss.techWindow > 0 && !boss.techTriggered) {
       boss.techWindow = Math.max(0, boss.techWindow - dt);
     }
     if (boss.phase >= 3 && boss.phase3Anim < 1) {
@@ -2829,9 +2830,12 @@ const COMBAT = (() => {
 
   function updatePlayerBullets(state, dt) {
     const cfg = GAME_DATA.CONFIG;
+    const bullets = state.playerBullets;
+    const initialLen = bullets.length;
+    let write = 0;
 
-    for (let i = state.playerBullets.length - 1; i >= 0; i--) {
-      const b = state.playerBullets[i];
+    for (let i = 0; i < initialLen; i++) {
+      const b = bullets[i];
 
       // 유도 로켓 추적 조향
       if (b.kind === "rocket") {
@@ -2847,7 +2851,6 @@ const COMBAT = (() => {
           b.vx = Math.cos(next) * b.speed;
           b.vy = Math.sin(next) * b.speed;
         }
-        // 연기 꼬리 파티클
         if (Math.random() < 0.45) {
           pushParticle(state, {
             x: b.x,
@@ -2867,7 +2870,6 @@ const COMBAT = (() => {
         b.age += dt;
         if (b.age >= b.detonateTime) {
           detonateFlak(state, b);
-          state.playerBullets.splice(i, 1);
           continue;
         }
       }
@@ -2875,7 +2877,7 @@ const COMBAT = (() => {
       // 포트리스 중구경 로켓 & 팔콘 윙맨 미니 로켓: 짧은 회색 연기 꼬리 (과밀 시 생략)
       if (
         (b.style === "fortress_rocket" || b.style === "falcon_mini_rocket") &&
-        state.particles.length < (cfg.maxParticles || 150) - 24 &&
+        state.particles.length < (cfg.activeMaxParticles || cfg.maxParticles || 150) - 24 &&
         Math.random() < (b.style === "fortress_rocket" ? 0.32 : 0.4)
       ) {
         pushParticle(state, {
@@ -2895,7 +2897,6 @@ const COMBAT = (() => {
       if (b.kind === "shrapnel") {
         b.age = (b.age || 0) + dt;
         if (b.age >= (b.maxLife || 0.24)) {
-          state.playerBullets.splice(i, 1);
           continue;
         }
       }
@@ -2927,7 +2928,6 @@ const COMBAT = (() => {
       }
 
       if (b.y < -30 || b.y > cfg.height + 30 || b.x < -30 || b.x > cfg.width + 30) {
-        state.playerBullets.splice(i, 1);
         continue;
       }
 
@@ -3011,10 +3011,16 @@ const COMBAT = (() => {
         }
       }
 
-      if (hit) {
-        state.playerBullets.splice(i, 1);
+      if (!hit) {
+        bullets[write++] = b;
       }
     }
+
+    // 루프 중 새로 추가된 파편 탄환 보존
+    for (let i = initialLen; i < bullets.length; i++) {
+      bullets[write++] = bullets[i];
+    }
+    bullets.length = write;
   }
 
   function updatePlayerBeams(state, dt) {
@@ -3074,25 +3080,27 @@ const COMBAT = (() => {
   function updateEnemyBullets(state, dt) {
     const cfg = GAME_DATA.CONFIG;
     const p = state.player;
+    const bullets = state.enemyBullets;
+    const canHitPlayer = p.alive && p.respawnState === "active" && p.invuln <= 0;
+    let write = 0;
+    let playerHit = false;
 
-    for (let i = state.enemyBullets.length - 1; i >= 0; i--) {
-      const b = state.enemyBullets[i];
+    for (let i = 0; i < bullets.length; i++) {
+      const b = bullets[i];
       if (!b) continue;
       b.x += b.vx * dt;
       b.y += b.vy * dt;
 
       if (b.x < -20 || b.x > cfg.width + 20 || b.y < -20 || b.y > cfg.height + 20) {
-        state.enemyBullets.splice(i, 1);
         continue;
       }
 
-      if (p.alive && p.respawnState === "active" && p.invuln <= 0) {
+      if (canHitPlayer && !playerHit) {
         const dSq = distSq(b.x, b.y, p.x, p.y);
         const hitR = b.radius * 0.8 + p.shipDef.stats.hitboxRadius;
         if (dSq <= hitR * hitR) {
-          state.enemyBullets.splice(i, 1);
-          damagePlayer(state);
-          break;
+          playerHit = true;
+          continue;
         }
         // 그레이즈(스치기 회피) 판정
         const grazeR = (cfg.grazeRadius || 22) + b.radius * 0.5;
@@ -3123,6 +3131,13 @@ const COMBAT = (() => {
           }
         }
       }
+
+      bullets[write++] = b;
+    }
+    bullets.length = write;
+
+    if (playerHit) {
+      damagePlayer(state);
     }
   }
 
@@ -3184,13 +3199,14 @@ const COMBAT = (() => {
     const p = state.player;
     const inOutroCollect =
       state.stageOutro && state.stageOutro.active && state.stageOutro.phase === 1 && p.alive && p.respawnState !== "dead";
+    const items = state.items;
+    let write = 0;
 
-    for (let i = state.items.length - 1; i >= 0; i--) {
-      const it = state.items[i];
+    for (let i = 0; i < items.length; i++) {
+      const it = items[i];
       it.age += dt;
 
       if (inOutroCollect && (it.type === "medal" || it.type === "hidden_medal" || it.type === "star" || it.type === "power")) {
-        // 스테이지 클리어 Phase 1 (0.0~0.65s): 남은 금괴·별·P 아이템 고속 자석 흡수
         const ang = Math.atan2(p.y - it.y, p.x - it.x);
         const magSpd = 920;
         it.vx = Math.cos(ang) * magSpd;
@@ -3198,7 +3214,6 @@ const COMBAT = (() => {
         it.x += it.vx * dt;
         it.y += it.vy * dt;
       } else if (it.type === "star") {
-        // 탄 소거 황금 별: 생성 직후 homingDelay(0.1~0.25s) 떠올랐다가 플레이어에게 고속 자석 흡인
         const hDelay = it.homingDelay !== undefined ? it.homingDelay : 0.1;
         if (p.alive && p.respawnState !== "dead" && it.age > hDelay) {
           const ang = Math.atan2(p.y - it.y, p.x - it.x);
@@ -3212,7 +3227,6 @@ const COMBAT = (() => {
         it.x += it.vx * dt;
         it.y += it.vy * dt;
       } else {
-        // P / B 아이템 중력 + 벽면 통통 튕김 (피격 산개 P는 초반 0.95초 하강 가속 완화 & +3회 튕김 유예)
         const softFall = it.isRecovery && it.age < 0.95;
         const grav = softFall ? 28 : 75;
         const maxVy = softFall ? 58 : 115;
@@ -3243,18 +3257,19 @@ const COMBAT = (() => {
         }
       }
 
-      // 플레이어 획득 판정 ("dead" 중에는 비활성화, "active" / "entering" 상태에서는 허용)
       const pickR = it.type === "star" ? 28 : 24;
       if (p.alive && p.respawnState !== "dead" && distSq(it.x, it.y, p.x, p.y) <= pickR * pickR) {
         collectItem(state, it);
-        state.items.splice(i, 1);
         continue;
       }
 
       if (it.y > cfg.height + 36 || it.x < -36 || it.x > cfg.width + 36) {
-        state.items.splice(i, 1);
+        continue;
       }
+
+      items[write++] = it;
     }
+    items.length = write;
   }
 
   function collectItem(state, it) {
@@ -3340,32 +3355,45 @@ const COMBAT = (() => {
 
   function updateEffects(state, dt) {
     const cfg = GAME_DATA.CONFIG;
+    let w = 0;
 
-    // 지상 잔해는 배경과 같은 속도로 스크롤
-    for (let i = state.wrecks.length - 1; i >= 0; i--) {
-      state.wrecks[i].y += cfg.scrollSpeed * dt;
-      if (state.wrecks[i].y > cfg.height + 40) state.wrecks.splice(i, 1);
+    // 지상 잔해 (in-place compaction)
+    for (let i = 0; i < state.wrecks.length; i++) {
+      const wr = state.wrecks[i];
+      wr.y += cfg.scrollSpeed * dt;
+      if (wr.y <= cfg.height + 40) state.wrecks[w++] = wr;
     }
+    state.wrecks.length = w;
 
-    for (let i = state.explosions.length - 1; i >= 0; i--) {
-      state.explosions[i].age += dt;
-      if (state.explosions[i].age >= state.explosions[i].life) state.explosions.splice(i, 1);
+    w = 0;
+    for (let i = 0; i < state.explosions.length; i++) {
+      const ex = state.explosions[i];
+      ex.age += dt;
+      if (ex.age < ex.life) state.explosions[w++] = ex;
     }
+    state.explosions.length = w;
 
-    for (let i = state.muzzleFlashes.length - 1; i >= 0; i--) {
-      state.muzzleFlashes[i].age += dt;
-      if (state.muzzleFlashes[i].age >= state.muzzleFlashes[i].life) state.muzzleFlashes.splice(i, 1);
+    w = 0;
+    for (let i = 0; i < state.muzzleFlashes.length; i++) {
+      const mf = state.muzzleFlashes[i];
+      mf.age += dt;
+      if (mf.age < mf.life) state.muzzleFlashes[w++] = mf;
     }
+    state.muzzleFlashes.length = w;
 
     if (state.novaRings) {
-      for (let i = state.novaRings.length - 1; i >= 0; i--) {
-        state.novaRings[i].age += dt;
-        if (state.novaRings[i].age >= state.novaRings[i].life) state.novaRings.splice(i, 1);
+      w = 0;
+      for (let i = 0; i < state.novaRings.length; i++) {
+        const nr = state.novaRings[i];
+        nr.age += dt;
+        if (nr.age < nr.life) state.novaRings[w++] = nr;
       }
+      state.novaRings.length = w;
     }
 
     if (state.lockReticles) {
-      for (let i = state.lockReticles.length - 1; i >= 0; i--) {
+      w = 0;
+      for (let i = 0; i < state.lockReticles.length; i++) {
         const lr = state.lockReticles[i];
         lr.age += dt;
         if (lr.ref && !lr.ref.dead) {
@@ -3375,15 +3403,19 @@ const COMBAT = (() => {
           lr.x = lr.pt ? lr.boss.x + lr.pt.def.offsetX : lr.boss.x;
           lr.y = lr.pt ? lr.boss.y + lr.pt.def.offsetY : lr.boss.y;
         }
-        if (lr.age >= lr.life) state.lockReticles.splice(i, 1);
+        if (lr.age < lr.life) state.lockReticles[w++] = lr;
       }
+      state.lockReticles.length = w;
     }
 
     if (state.lightningArcs) {
-      for (let i = state.lightningArcs.length - 1; i >= 0; i--) {
-        state.lightningArcs[i].age += dt;
-        if (state.lightningArcs[i].age >= state.lightningArcs[i].life) state.lightningArcs.splice(i, 1);
+      w = 0;
+      for (let i = 0; i < state.lightningArcs.length; i++) {
+        const la = state.lightningArcs[i];
+        la.age += dt;
+        if (la.age < la.life) state.lightningArcs[w++] = la;
       }
+      state.lightningArcs.length = w;
     }
 
     // 히트 콤보 타이머 감소
@@ -3396,7 +3428,8 @@ const COMBAT = (() => {
       }
     }
 
-    for (let i = state.particles.length - 1; i >= 0; i--) {
+    w = 0;
+    for (let i = 0; i < state.particles.length; i++) {
       const pt = state.particles[i];
       pt.age += dt;
       if (pt.kind === "casing") {
@@ -3404,15 +3437,18 @@ const COMBAT = (() => {
       }
       pt.x += pt.vx * dt;
       pt.y += pt.vy * dt;
-      if (pt.age >= pt.life) state.particles.splice(i, 1);
+      if (pt.age < pt.life) state.particles[w++] = pt;
     }
+    state.particles.length = w;
 
-    for (let i = state.floatingTexts.length - 1; i >= 0; i--) {
+    w = 0;
+    for (let i = 0; i < state.floatingTexts.length; i++) {
       const ft = state.floatingTexts[i];
       ft.age += dt;
       ft.y += ft.vy * dt;
-      if (ft.age >= ft.life) state.floatingTexts.splice(i, 1);
+      if (ft.age < ft.life) state.floatingTexts[w++] = ft;
     }
+    state.floatingTexts.length = w;
 
     if (state.medalBanner.timer > 0) {
       state.medalBanner.timer = Math.max(0, state.medalBanner.timer - dt);

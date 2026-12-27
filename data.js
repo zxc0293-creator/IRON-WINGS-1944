@@ -1,4 +1,4 @@
-// data.js - IRON WINGS 1944 v3.0 전역 밸런스, 스테이지, 기체/보스 데이터
+// data.js - IRON WINGS 1944 v3.1 전역 밸런스, 스테이지, 기체/보스 데이터
 const GAME_DATA = {
   // 1. 기본 게임 규칙 및 아케이드 파라미터
   CONFIG: {
