@@ -527,14 +527,15 @@ const COMBAT = (() => {
           });
         } else {
           pushParticle(state, {
+            kind: "spark",
             x: b.x,
             y: b.y,
-            vx: (Math.random() - 0.5) * 40,
-            vy: (Math.random() - 0.5) * 40,
-            size: 3,
-            color: "#e0f2fe",
+            vx: (Math.random() - 0.5) * 90,
+            vy: (Math.random() - 0.5) * 90,
+            size: 2.4,
+            color: b.color || "#e0f2fe",
             age: 0,
-            life: 0.2,
+            life: 0.24,
           });
         }
       } else {
@@ -2242,30 +2243,61 @@ const COMBAT = (() => {
     const def = GAME_DATA.BOSSES[bossId];
     if (!def) return;
 
+    const cfg = GAME_DATA.CONFIG;
     const maxHp = Math.round(def.maxHp * state.loopScale.hp);
     state.boss = {
       def,
-      x: GAME_DATA.CONFIG.width * 0.5,
-      y: -86,
+      x: cfg.width * 0.5,
+      y: -110,
+      vx: 0,
+      vy: 0,
+      tilt: 0,
+      recoilY: 0,
+      hoverPhase: 0,
       hp: maxHp,
       maxHp,
       phase: 1,
+      visualPhase: 1,
       phase2Anim: 0,
       phase3Anim: 0,
       transformTimer: 0,
+      transformDuration: 1.8,
+      transformSwapped: false,
+      transformExplodeCd: 0,
+      transformPopScale: 1.0,
       techWindow: 0,
       techDamage: 0,
       techTriggered: false,
       state: "enter", // "enter" | "fight" | "dying"
       moveDir: 1,
-      invuln: 1.0,
+      invuln: 2.2,
       hitFlash: 0,
-      patternTimer: 1.0,
+      patternTimer: 0.8,
       patternIdx: 0,
       activePattern: null,
-      cannon: null, // 2/3페이즈 주포 레이저 상태
+      cannon: null,
+      // v3.4 상태 머신 기반 다중 패턴 AI
+      aiState: "maneuver", // "maneuver" | "charge_prep" | "charge_fire" | "rush_prep" | "rush_in" | "rush_burst" | "rush_out"
+      aiTimer: 2.8,
+      aiCycleIdx: 0,
+      targetX: cfg.width * 0.5,
+      targetY: def.entryY,
+      movePickCd: 0.4,
+      maneuverFireCd: 0.65,
+      chargeMode: "laser", // "laser" | "barrage"
+      chargeProgress: 0,
+      chargeAimX: cfg.width * 0.5,
+      chargeAimAngle: Math.PI * 0.5,
+      chargeBurstLeft: 0,
+      chargeBurstCd: 0,
+      rushTargetX: cfg.width * 0.5,
+      rushTargetY: Math.min(cfg.height * 0.48, 305),
+      rushBurstsLeft: 0,
+      rushBurstCd: 0,
+      thrusterCd: 0,
+      dyingExplodeCd: 0,
       spinAngle: 0,
-      submergeCooldown: def.canSubmerge ? 8.5 : 999,
+      submergeCooldown: def.canSubmerge ? 11.5 : 999,
       submergeTimer: 0,
       submerged: false,
       parts: def.parts.map((pt) => ({
@@ -2284,20 +2316,32 @@ const COMBAT = (() => {
     if (!boss || boss.phase >= 2) return;
 
     boss.phase = 2;
-    // 양 부위 파괴로 2페이즈 조기 개방 시 HP를 2페이즈 기준 비율 이하로 보정
-    boss.hp = Math.min(boss.hp, Math.round(boss.maxHp * boss.def.phase2HpRatio));
+    boss.visualPhase = 1; // 절정 순간까지 p1 유지 후 교체
+    // 양 부위 파괴로 2페이즈 조기 개방 시 HP를 2페이즈 기준 비율(50%) 이하로 보정
+    boss.hp = Math.min(boss.hp, Math.round(boss.maxHp * (boss.def.phase2HpRatio || 0.5)));
     boss.phase2Anim = 0;
-    boss.transformTimer = 1.0;
+    boss.transformDuration = 1.8;
+    boss.transformTimer = 1.8;
+    boss.transformSwapped = false;
+    boss.transformExplodeCd = 0.05;
+    boss.transformPopScale = 1.0;
     boss.techWindow = 2.2;
     boss.techDamage = 0;
     boss.techTriggered = false;
-    boss.invuln = 1.25;
+    boss.invuln = 1.85;
     boss.submerged = false;
     boss.submergeTimer = 0;
     boss.activePattern = null;
     boss.cannon = null;
     boss.patternIdx = 0;
-    boss.patternTimer = 1.15;
+    boss.patternTimer = 0.5;
+    boss.aiState = "maneuver";
+    boss.aiTimer = 2.2;
+    boss.aiCycleIdx = 0;
+    boss.maneuverFireCd = 0.45;
+    boss.chargeProgress = 0;
+    boss.targetX = GAME_DATA.CONFIG.width * 0.5;
+    boss.targetY = boss.def.entryY;
 
     // 남아 있는 부위 주포 일괄 파쇄 연출
     boss.parts.forEach((pt) => {
@@ -2308,13 +2352,15 @@ const COMBAT = (() => {
       }
     });
 
-    clearEnemyBullets(state, null, Infinity, true, 0.2);
+    // 기존 화면의 적탄 전부 파티클로 소멸
+    clearEnemyBullets(state, null, Infinity, false);
     if (AUDIO.playBossTransform) AUDIO.playBossTransform();
     else AUDIO.playBossPhase();
-    addHitstop(state, 0.05);
-    addShake(state, 9, 0.55);
-    addFlash(state, "#fef08a", 0.35);
-    addFloatingText(state, boss.x, boss.y + 18, "MECHA TRANSFORM!", "#38bdf8");
+    // 짧은 히트스톱 0.15초
+    addHitstop(state, 0.15);
+    addShake(state, 7, 1.35);
+    addFlash(state, "#fef08a", 0.25);
+    addFloatingText(state, boss.x, boss.y + 18, "PHASE 2 · TRANSFORM!", "#38bdf8");
     if (GAME_DATA.RADIO_COMMS && GAME_DATA.RADIO_COMMS.bossPhase2 && GAME_DATA.RADIO_COMMS.bossPhase2[boss.def.id]) {
       pushRadio(state, GAME_DATA.RADIO_COMMS.bossPhase2[boss.def.id]);
     }
@@ -2390,7 +2436,23 @@ const COMBAT = (() => {
 
     // 본체(또는 2/3페이즈 코어) 피격 처리
     boss.hp -= dmg;
-    boss.hitFlash = 0.07;
+    boss.hitFlash = 0.08;
+    // 피격 시 effects_sheet.png 4행 스파크 보장 출력
+    if (Math.random() < 0.72) {
+      const sx = boss.x + (Math.random() - 0.5) * boss.def.width * 0.55;
+      const sy = boss.y + (Math.random() - 0.5) * boss.def.height * 0.45;
+      pushParticle(state, {
+        kind: "spark",
+        x: sx,
+        y: sy,
+        vx: (Math.random() - 0.5) * 140,
+        vy: 45 + Math.random() * 110,
+        size: 2.4 + Math.random() * 1.4,
+        color: "#fef08a",
+        age: 0,
+        life: 0.16 + Math.random() * 0.08,
+      });
+    }
     AUDIO.playHit(true);
 
     // v3.1 스트라이커즈 1945식 테크니컬 보너스 판정 (변신 + 무적 완료 후 온전 2.2초 내 차지샷 또는 근접 150px 누적 450 피해)
@@ -2435,37 +2497,155 @@ const COMBAT = (() => {
       boss.submerged = false;
       boss.cannon = null;
       boss.activePattern = null;
-      state.bossDyingTimer = 1.9;
+      boss.chargeProgress = 0;
+      boss.dyingExplodeCd = 0.02;
+      state.bossDyingTimer = 1.5;
       state.bossKilledCount = (state.bossKilledCount || 0) + 1;
-      // v3.0 보스 격파 0.45초 슬로우 모션 + 전체 적탄 황금 별 변환 샤워
-      state.slowMoTimer = 0.45;
+      // v3.4 보스 격파 1.5초 연쇄 폭발 + 파편 비산 + 화면 흔들림 후 마지막 대폭발
+      state.slowMoTimer = 0.35;
       clearEnemyBullets(state, null, Infinity, true, 0.25);
       addScore(state, boss.def.score);
-      AUDIO.playExplosion("boss");
+      AUDIO.playExplosion("large");
       if (AUDIO.stopBgm) AUDIO.stopBgm();
-      addHitstop(state, 0.06);
-      addShake(state, 11, 1.4);
-      addFlash(state, "#ffffff", 0.55);
+      addHitstop(state, 0.08);
+      addShake(state, 10, 1.5);
+      addFlash(state, "#ffffff", 0.45);
       addFloatingText(state, boss.x, boss.y, `+${Math.round(boss.def.score * state.loopScale.score)}`, "#facc15");
       // 보스 격파 축하 금괴 3개 드롭
       [-42, 0, 42].forEach((ox) => spawnItem(state, "medal", boss.x + ox, boss.y + 10));
     }
   }
 
+  function kickBossRecoil(boss, amount = 6) {
+    boss.recoilY = Math.max(-15, (boss.recoilY || 0) - amount);
+  }
+
+  function emitBossMetalDebris(state, cx, cy, count, spreadSpeed = 190) {
+    const isLite = GAME_DATA.CONFIG.quality === "lite";
+    const n = isLite ? Math.max(2, Math.floor(count * 0.5)) : count;
+    for (let i = 0; i < n; i++) {
+      const ang = Math.random() * Math.PI * 2;
+      const spd = 75 + Math.random() * spreadSpeed;
+      pushParticle(state, {
+        kind: i % 3 === 0 ? "spark" : "debris",
+        x: cx + (Math.random() - 0.5) * 32,
+        y: cy + (Math.random() - 0.5) * 24,
+        vx: Math.cos(ang) * spd,
+        vy: Math.sin(ang) * spd,
+        size: i % 3 === 0 ? 2.4 + Math.random() * 1.4 : 3.2 + Math.random() * 2.8,
+        color: i % 3 === 0 ? "#fef08a" : i % 2 === 0 ? "#cbd5e1" : "#64748b",
+        rot: Math.random() * Math.PI * 2,
+        vrot: (Math.random() - 0.5) * 20,
+        age: 0,
+        life: 0.35 + Math.random() * 0.38,
+      });
+    }
+  }
+
+  function pickBossManeuverTarget(boss, cfg) {
+    const minX = 76;
+    const maxX = cfg.width - 76;
+    const goRight = boss.x < cfg.width * 0.5;
+    const span = (maxX - minX) * 0.42;
+    const baseX = goRight ? cfg.width * 0.5 + 24 + Math.random() * span : cfg.width * 0.5 - 24 - Math.random() * span;
+    boss.targetX = clamp(baseX, minX, maxX);
+    boss.targetY = boss.def.entryY + (Math.random() - 0.35) * 34;
+  }
+
   function updateBoss(state, dt) {
     const boss = state.boss;
     if (!boss) return;
 
+    const cfg = GAME_DATA.CONFIG;
     const def = boss.def;
     const p = state.player;
+    const prevX = boss.x;
+
     if (boss.invuln > 0) boss.invuln = Math.max(0, boss.invuln - dt);
     if (boss.hitFlash > 0) boss.hitFlash = Math.max(0, boss.hitFlash - dt);
-    if (boss.transformTimer > 0) {
-      boss.transformTimer = Math.max(0, boss.transformTimer - dt);
-      boss.phase2Anim = Math.min(1, 1 - boss.transformTimer);
-    } else if (boss.phase >= 2 && boss.phase2Anim < 1) {
-      boss.phase2Anim = Math.min(1, boss.phase2Anim + dt * 1.15);
+    boss.hoverPhase = (boss.hoverPhase || 0) + dt;
+    // 사격 반동 부드러운 복귀
+    if (boss.recoilY) {
+      boss.recoilY *= Math.pow(0.0012, dt);
+      if (Math.abs(boss.recoilY) < 0.05) boss.recoilY = 0;
     }
+
+    // 0) 1페이즈 -> 2페이즈 1.8초 변신 시퀀스
+    if (boss.transformTimer > 0) {
+      const totalDur = boss.transformDuration || 1.8;
+      boss.transformTimer = Math.max(0, boss.transformTimer - dt);
+      boss.phase2Anim = Math.min(1, 1 - boss.transformTimer / totalDur);
+      boss.x += (cfg.width * 0.5 - boss.x) * Math.min(1, dt * 2.5);
+      boss.y += (def.entryY - boss.y) * Math.min(1, dt * 3.0);
+      boss.vx *= Math.pow(0.02, dt);
+      boss.tilt *= Math.pow(0.02, dt);
+
+      const climaxThreshold = 0.52;
+      if (!boss.transformSwapped && boss.transformTimer > climaxThreshold) {
+        // 격렬한 진동 + 연쇄 폭발 + 금속 파편 비산
+        boss.transformExplodeCd = (boss.transformExplodeCd || 0) - dt;
+        if (boss.transformExplodeCd <= 0) {
+          boss.transformExplodeCd = 0.14;
+          const ex = boss.x + (Math.random() - 0.5) * def.width * 0.72;
+          const ey = boss.y + (Math.random() - 0.5) * def.height * 0.75;
+          spawnExplosion(state, ex, ey, 22 + Math.random() * 16, "#f97316");
+          emitBossMetalDebris(state, ex, ey, 6, 210);
+          AUDIO.playExplosion("small");
+          addShake(state, 7 + boss.phase2Anim * 5, 0.18);
+        }
+      } else if (!boss.transformSwapped) {
+        // 절정 순간: 화면 화이트 플래시 + 강한 흔들림 + 원형 충격파 링 + p1 -> p2 교체
+        boss.transformSwapped = true;
+        boss.visualPhase = 2;
+        boss.transformPopScale = 1.22;
+        addFlash(state, "#ffffff", 0.78);
+        addShake(state, 14, 0.52);
+        state.novaRings.push({
+          x: boss.x,
+          y: boss.y,
+          maxRadius: 225,
+          age: 0,
+          life: 0.52,
+          color: "#ffffff",
+        });
+        state.novaRings.push({
+          x: boss.x,
+          y: boss.y,
+          maxRadius: 155,
+          age: 0,
+          life: 0.42,
+          color: "#38bdf8",
+        });
+        spawnExplosion(state, boss.x, boss.y, 44, "#fef08a");
+        emitBossMetalDebris(state, boss.x, boss.y, 14, 260);
+        AUDIO.playExplosion("large");
+        AUDIO.playBossPhase();
+      }
+
+      if (boss.transformSwapped) {
+        // 교체 직후 scale 1.22 -> 1.0 묵직하게 착지
+        const postProg = 1 - boss.transformTimer / climaxThreshold;
+        const ease = Math.pow(1 - clamp(postProg, 0, 1), 2.2);
+        boss.transformPopScale = 1.0 + 0.22 * ease;
+      }
+
+      if (boss.transformTimer <= 0) {
+        boss.transformPopScale = 1.0;
+        boss.visualPhase = Math.max(2, boss.phase);
+      }
+      return;
+    } else {
+      if (boss.phase >= 2) {
+        boss.visualPhase = boss.phase;
+        if (boss.phase2Anim < 1) boss.phase2Anim = Math.min(1, boss.phase2Anim + dt * 1.15);
+      }
+      if (boss.transformPopScale > 1.001) {
+        boss.transformPopScale = 1.0 + (boss.transformPopScale - 1.0) * Math.pow(0.01, dt);
+      } else {
+        boss.transformPopScale = 1.0;
+      }
+    }
+
     if (boss.transformTimer <= 0 && boss.invuln <= 0 && boss.techWindow > 0 && !boss.techTriggered) {
       boss.techWindow = Math.max(0, boss.techWindow - dt);
     }
@@ -2473,46 +2653,64 @@ const COMBAT = (() => {
       boss.phase3Anim = Math.min(1, boss.phase3Anim + dt * 1.3);
     }
 
-    // Stage 4 잠수항모(LEVIATHAN SUB) 잠수/부상 기믹
-    if (def.canSubmerge && boss.state === "fight" && !boss.cannon) {
-      if (boss.submerged) {
-        boss.submergeTimer -= dt;
-        boss.x += boss.moveDir * 92 * dt;
-        if (boss.x <= def.moveBoundsX[0]) { boss.x = def.moveBoundsX[0]; boss.moveDir = 1; }
-        else if (boss.x >= def.moveBoundsX[1]) { boss.x = def.moveBoundsX[1]; boss.moveDir = -1; }
-        if (boss.submergeTimer <= 0) {
-          boss.submerged = false;
-          boss.submergeCooldown = 11.5;
-          addShake(state, 5, 0.25);
-          addFloatingText(state, boss.x, boss.y + 10, "SURFACING!", "#38bdf8");
-        }
-        return;
-      } else {
-        boss.submergeCooldown -= dt;
-        if (boss.submergeCooldown <= 0 && !boss.activePattern) {
-          boss.submerged = true;
-          boss.submergeTimer = 1.85;
-          addFloatingText(state, boss.x, boss.y + 10, "DIVE!", "#bae6fd");
-          return;
-        }
+    // 추진기 불꽃 파티클 실시간 분사
+    if (boss.state !== "dying" && !boss.submerged && cfg.quality !== "lite") {
+      boss.thrusterCd = (boss.thrusterCd || 0) - dt;
+      if (boss.thrusterCd <= 0) {
+        boss.thrusterCd = boss.aiState === "rush_in" ? 0.045 : 0.085;
+        const side = Math.random() < 0.5 ? -1 : 1;
+        const ox = side * (def.width * 0.24);
+        const oy = -def.height * 0.36;
+        pushParticle(state, {
+          kind: "thruster",
+          x: boss.x + ox + (Math.random() - 0.5) * 6,
+          y: boss.y + oy,
+          vx: (Math.random() - 0.5) * 18,
+          vy: -(55 + Math.random() * 55),
+          size: boss.aiState === "rush_in" ? 4.2 : 3.0,
+          color: boss.phase >= 2 ? "#38bdf8" : "#fb923c",
+          age: 0,
+          life: 0.16 + Math.random() * 0.1,
+        });
       }
     }
 
-    // 체력 50% 이하 보스 본체에서 검은 연기/스파크
-    if (boss.state === "fight" && boss.hp <= boss.maxHp * 0.5) {
-      emitDamageSmoke(state, boss.x + (Math.random() - 0.5) * 90, boss.y + (Math.random() - 0.5) * 30, dt, 22);
-    }
-
-    // 1) 보스 격파 연쇄 폭발 연출
+    // 1) 보스 격파 1.5초 연쇄 폭발 + 파편 비산 + 화면 흔들림 후 마지막 대폭발
     if (boss.state === "dying") {
       state.bossDyingTimer -= dt;
-      if (Math.random() < dt * 11) {
+      boss.dyingExplodeCd = (boss.dyingExplodeCd || 0) - dt;
+      if (boss.dyingExplodeCd <= 0) {
+        boss.dyingExplodeCd = 0.1 + Math.random() * 0.06;
         const ex = boss.x + (Math.random() - 0.5) * def.width * 0.85;
-        const ey = boss.y + (Math.random() - 0.5) * def.height * 0.8;
-        spawnExplosion(state, ex, ey, 22 + Math.random() * 18, "#f97316");
+        const ey = boss.y + (Math.random() - 0.5) * def.height * 0.85;
+        spawnExplosion(state, ex, ey, 24 + Math.random() * 20, "#f97316");
+        emitBossMetalDebris(state, ex, ey, 5, 220);
+        AUDIO.playExplosion("small");
+        addShake(state, 9, 0.22);
       }
       if (state.bossDyingTimer <= 0) {
-        spawnExplosion(state, boss.x, boss.y, 58, "#fef08a");
+        // 마지막 대폭발 + 원형 충격파 + 화이트 플래시 + 클리어 처리
+        spawnExplosion(state, boss.x, boss.y, 64, "#fef08a");
+        [
+          [-38, -22],
+          [38, -22],
+          [-32, 24],
+          [32, 24],
+        ].forEach(([ox, oy]) => {
+          spawnExplosion(state, boss.x + ox, boss.y + oy, 36, "#f97316");
+        });
+        emitBossMetalDebris(state, boss.x, boss.y, 18, 280);
+        state.novaRings.push({
+          x: boss.x,
+          y: boss.y,
+          maxRadius: 245,
+          age: 0,
+          life: 0.58,
+          color: "#fef08a",
+        });
+        addFlash(state, "#ffffff", 0.82);
+        addShake(state, 16, 0.65);
+        AUDIO.playExplosion("boss");
         state.lastBossSpeedKillTime = boss.def.speedKillTime || 45;
         state.boss = null;
         clearEnemyBullets(state);
@@ -2527,34 +2725,64 @@ const COMBAT = (() => {
       return;
     }
 
-    // 2) 보스 등장 진입
+    // 2) 보스 등장 연출 (화면 상단 밖에서 묵직하게 하강, 등장 중 무적)
     if (boss.state === "enter") {
-      boss.y += 72 * dt;
-      if (boss.y >= def.entryY) {
+      boss.invuln = Math.max(boss.invuln, 0.25);
+      const remY = def.entryY - boss.y;
+      const stepY = Math.max(54, remY * 2.15) * dt;
+      boss.y += stepY;
+      if (boss.y >= def.entryY - 0.5) {
         boss.y = def.entryY;
         boss.state = "fight";
-        boss.invuln = 0.2;
+        boss.invuln = 0.15;
+        boss.aiState = "maneuver";
+        boss.aiTimer = 2.8;
+        boss.maneuverFireCd = 0.55;
+        pickBossManeuverTarget(boss, cfg);
       }
       return;
     }
 
-    // 3) 보스 좌우 기동 (중앙 레이저 발사 중에는 정지)
-    state.bossFightTime += dt;
-    const phaseCfg = boss.phase === 3 && def.phase3 ? def.phase3 : boss.phase === 2 ? def.phase2 : def.phase1;
-    const trueModeMult =
-      boss.phase === 3 && (state.continues === 0 || state.difficultyId === "ace") ? 0.88 : 1.0;
-    if (!boss.cannon) {
-      boss.x += boss.moveDir * phaseCfg.moveSpeed * dt;
-      if (boss.x <= def.moveBoundsX[0]) {
-        boss.x = def.moveBoundsX[0];
-        boss.moveDir = 1;
-      } else if (boss.x >= def.moveBoundsX[1]) {
-        boss.x = def.moveBoundsX[1];
-        boss.moveDir = -1;
+    // Stage 4 잠수항모(LEVIATHAN SUB) 잠수/부상 기믹 유지
+    if (def.canSubmerge && boss.state === "fight" && !boss.cannon && boss.aiState === "maneuver") {
+      if (boss.submerged) {
+        boss.submergeTimer -= dt;
+        boss.x += boss.moveDir * 96 * dt;
+        if (boss.x <= def.moveBoundsX[0]) { boss.x = def.moveBoundsX[0]; boss.moveDir = 1; }
+        else if (boss.x >= def.moveBoundsX[1]) { boss.x = def.moveBoundsX[1]; boss.moveDir = -1; }
+        if (boss.submergeTimer <= 0) {
+          boss.submerged = false;
+          boss.submergeCooldown = 12.0;
+          addShake(state, 5, 0.25);
+          addFloatingText(state, boss.x, boss.y + 10, "SURFACING!", "#38bdf8");
+        }
+        return;
+      } else {
+        boss.submergeCooldown -= dt;
+        if (boss.submergeCooldown <= 0 && !boss.activePattern) {
+          boss.submerged = true;
+          boss.submergeTimer = 1.75;
+          addFloatingText(state, boss.x, boss.y + 10, "DIVE!", "#bae6fd");
+          return;
+        }
       }
     }
 
-    // 4) 1페이즈 살아 있는 부위 주포/객차/엔진 개별 사격 + 손상 연기
+    // 체력 50% 이하 보스 본체에서 검은 연기/스파크
+    if (boss.hp <= boss.maxHp * 0.5) {
+      emitDamageSmoke(state, boss.x + (Math.random() - 0.5) * 90, boss.y + (Math.random() - 0.5) * 30, dt, 22);
+    }
+
+    state.bossFightTime += dt;
+    const isP2 = boss.phase >= 2;
+    const isP3 = boss.phase >= 3;
+    const tempo = isP3 ? 1.48 : isP2 ? 1.32 : 1.0;
+    const extra = state.loopScale.extraBullets || 0;
+    const bSpdMult = state.loopScale.bulletSpeed;
+    const cdMult = state.loopScale.cooldown;
+    const trueModeMult = isP3 && (state.continues === 0 || state.difficultyId === "ace") ? 0.88 : 1.0;
+
+    // 3) 1페이즈 살아 있는 부위 주포 개별 사격 + 손상 연기
     if (boss.phase === 1) {
       boss.parts.forEach((pt) => {
         const ox = boss.x + pt.def.offsetX;
@@ -2570,10 +2798,9 @@ const COMBAT = (() => {
         pt.fireTimer -= dt;
         if (pt.fireTimer <= 0) {
           const atk = pt.def.attack;
-          pt.fireTimer += atk.cooldown * state.loopScale.cooldown;
+          pt.fireTimer += atk.cooldown * cdMult;
           const aim = Math.atan2(p.y - (oy + 10), p.x - ox);
-          const spd = atk.speed * state.loopScale.bulletSpeed;
-          const extra = state.loopScale.extraBullets || 0;
+          const spd = atk.speed * bSpdMult;
           pt.attackToggle = (pt.attackToggle || 0) + 1;
           if (atk.type === "car_barrage" || atk.type === "engine_barrage") {
             if (pt.attackToggle % 2 === 1) {
@@ -2601,36 +2828,34 @@ const COMBAT = (() => {
       });
     }
 
-    // 5) 2페이즈 중앙/쌍둥이 레이저(center_cannon / twin_cannon) 진행 + 측면 느린 견제탄
+    // 4) 레이저 캐논(boss.cannon) 진행 & 충돌 판정
     if (boss.cannon) {
       boss.cannon.age += dt;
       const isFiring = boss.cannon.age >= boss.cannon.telegraph;
       if (isFiring) {
-        // 레이저 발사 구간 동안 보스 좌우에서 느린 측면 견제탄(2~3발, speed 175) 2회 발사
+        if (!boss.cannon.didRecoil) {
+          boss.cannon.didRecoil = true;
+          kickBossRecoil(boss, 12);
+          addShake(state, 7, 0.35);
+          AUDIO.playExplosion("medium");
+        }
+        // 레이저 발사 구간 동안 보스 좌우에서 측면 견제탄 발사 (2페이즈 추가 강화)
         const firingElapsed = boss.cannon.age - boss.cannon.telegraph;
         const flankShotsDone = boss.cannon.flankShotsDone || 0;
-        const nextFlankTime = flankShotsDone === 0 ? 0.14 : 0.54;
-        if (flankShotsDone < 2 && firingElapsed >= nextFlankTime) {
+        const maxFlanks = isP2 ? 3 : 2;
+        const nextFlankTime = 0.14 + flankShotsDone * 0.32;
+        if (flankShotsDone < maxFlanks && firingElapsed >= nextFlankTime) {
           boss.cannon.flankShotsDone = flankShotsDone + 1;
-          const flankSpd = 175 * state.loopScale.bulletSpeed;
-          const flankOffsets = boss.cannon.kind === "twin_cannon" ? [-24, 24] : [-72, 72];
-          const spreadDegs = flankShotsDone === 0 ? [-18, 0, 18] : [-12, 12];
+          const flankSpd = (isP2 ? 195 : 175) * bSpdMult;
+          const flankOffsets = boss.cannon.kind === "twin_cannon" ? [-26, 26] : [-72, 72];
+          const spreadDegs = flankShotsDone % 2 === 0 ? [-18, 0, 18] : [-12, 12];
           flankOffsets.forEach((ox) => {
             const sx = boss.x + ox;
             const sy = boss.y + 22;
             const baseAng = Math.PI * 0.5 + (ox < 0 ? -0.18 : 0.18);
             spreadDegs.forEach((deg) => {
               const a = baseAng + deg * DEG2RAD;
-              spawnEnemyBullet(
-                state,
-                sx,
-                sy,
-                Math.cos(a) * flankSpd,
-                Math.sin(a) * flankSpd,
-                3.8,
-                "#facc15",
-                "orb"
-              );
+              spawnEnemyBullet(state, sx, sy, Math.cos(a) * flankSpd, Math.sin(a) * flankSpd, 3.8, "#facc15", "orb");
             });
           });
         }
@@ -2652,44 +2877,237 @@ const COMBAT = (() => {
       }
     }
 
-    // 6) 본체 탄막 패턴 실행기
-    if (boss.activePattern) {
-      boss.activePattern.timer -= dt;
-      if (boss.activePattern.timer <= 0) {
-        executeBossPatternStep(state, boss, boss.activePattern);
-        boss.activePattern.left -= 1;
-        if (boss.activePattern.left <= 0) {
-          boss.activePattern = null;
-        } else {
-          boss.activePattern.timer = boss.activePattern.def.delay;
+    // 5) 상태 머신 기반 다중 패턴 AI (패턴 A: 기동 견제 -> 패턴 B: 차징 강공격 -> 패턴 C: 압박 돌진)
+    if (boss.aiState === "maneuver") {
+      // 패턴 A: 목표 지점으로 부드럽게 기동하며 부채꼴 + 플레이어 조준탄 조합
+      boss.chargeProgress = 0;
+      const dx = boss.targetX - boss.x;
+      const dy = boss.targetY - boss.y;
+      const dist = Math.hypot(dx, dy);
+      const moveSpd = (isP2 ? 132 : 90) * (isP3 ? 1.15 : 1);
+      if (dist > 6) {
+        const step = Math.min(dist, moveSpd * dt);
+        boss.x += (dx / dist) * step;
+        boss.y += (dy / dist) * step;
+      } else {
+        boss.movePickCd = (boss.movePickCd || 0) - dt;
+        if (boss.movePickCd <= 0) {
+          pickBossManeuverTarget(boss, cfg);
+          boss.movePickCd = isP2 ? 0.3 : 0.55;
         }
       }
-    } else if (!boss.cannon) {
-      boss.patternTimer -= dt;
-      if (boss.patternTimer <= 0) {
-        boss.patternTimer = phaseCfg.patternInterval * state.loopScale.cooldown * trueModeMult;
-        const pat = phaseCfg.patterns[boss.patternIdx % phaseCfg.patterns.length];
-        boss.patternIdx += 1;
 
-        if (pat.type === "center_cannon" || pat.type === "twin_cannon") {
-          boss.cannon = {
-            kind: pat.type,
-            offsetsX: pat.offsetsX || [0],
-            telegraph: pat.telegraph,
-            duration: pat.duration,
-            width: pat.width,
-            age: 0,
-          };
+      boss.maneuverFireCd = (boss.maneuverFireCd || 0) - dt;
+      if (boss.maneuverFireCd <= 0) {
+        boss.maneuverFireCd = (isP2 ? 0.78 : 1.12) * cdMult * trueModeMult;
+        boss.patternIdx = (boss.patternIdx || 0) + 1;
+        kickBossRecoil(boss, 5.5);
+
+        // 부채꼴 탄막
+        const fanBase = isP2 ? [-42, -28, -14, 0, 14, 28, 42] : [-30, -15, 0, 15, 30];
+        const fanAngs = buildSpreadAngles(fanBase, boss.patternIdx, true, extra);
+        const fanSpd = (isP2 ? 225 : 198) * bSpdMult;
+        fanAngs.forEach((deg) => {
+          const a = Math.PI * 0.5 + deg * DEG2RAD;
+          spawnEnemyBullet(state, boss.x, boss.y + 22, Math.cos(a) * fanSpd, Math.sin(a) * fanSpd, 4.0, isP2 ? "#f97316" : "#facc15", "orb");
+        });
+
+        // 플레이어 조준탄 조합
+        const aimSpd = (isP2 ? 290 : 255) * bSpdMult;
+        const aim = getAimAngle(boss.x, boss.y + 20, p, aimSpd, isP2 ? 0.22 : 0.08);
+        const aimSpread = isP2 ? [-14, -7, 0, 7, 14] : [-10, 0, 10];
+        aimSpread.forEach((deg) => {
+          const a = aim + deg * DEG2RAD;
+          spawnEnemyBullet(state, boss.x, boss.y + 20, Math.cos(a) * aimSpd, Math.sin(a) * aimSpd, 3.6, "#38bdf8", "needle");
+        });
+      }
+
+      boss.aiTimer -= dt;
+      if (boss.aiTimer <= 0) {
+        // 다음 패턴 선택: B (차징 강공격) 또는 C (압박 돌진) 교대
+        boss.aiCycleIdx = (boss.aiCycleIdx || 0) + 1;
+        if (boss.aiCycleIdx % 2 === 1) {
+          // 패턴 B 진입 (0.8초 차징 예고)
+          boss.aiState = "charge_prep";
+          boss.aiTimer = 0.8;
+          boss.chargeProgress = 0;
+          boss.chargeMode = Math.floor(boss.aiCycleIdx / 2) % 2 === 0 ? "laser" : "barrage";
+          boss.chargeAimX = p.x;
+          boss.chargeAimAngle = Math.atan2(p.y - (boss.y + 18), p.x - boss.x);
           AUDIO.playChargeReady();
+          if (boss.chargeMode === "laser") {
+            const isTwin = isP2 && (def.id === "sky_citadel" || def.id === "leviathan_sub" || def.id === "eclipse_emperor");
+            boss.cannon = {
+              kind: isTwin ? "twin_cannon" : "center_cannon",
+              offsetsX: isTwin ? [-48, 48] : [0],
+              telegraph: 0.8,
+              duration: isP2 ? 1.05 : 0.85,
+              width: isP2 ? (isTwin ? 34 : 48) : 38,
+              age: 0,
+            };
+          }
         } else {
-          boss.activePattern = {
-            def: pat,
-            left: pat.repeat || 1,
-            timer: 0,
-          };
+          // 패턴 C 진입 (압박 돌진 예고)
+          boss.aiState = "rush_prep";
+          boss.aiTimer = isP2 ? 0.28 : 0.38;
+          boss.rushTargetX = clamp(p.x * 0.65 + cfg.width * 0.175, 84, cfg.width - 84);
+          boss.rushTargetY = Math.min(cfg.height * 0.48, isP2 ? 320 : 295);
+          AUDIO.playChargeReady();
         }
+      }
+    } else if (boss.aiState === "charge_prep") {
+      // 패턴 B 예고: 제자리 정지 + 0.8초간 코어 에너지 수렴 & 붉은 조준선
+      boss.chargeProgress = clamp(1 - boss.aiTimer / 0.8, 0, 1);
+      if (boss.chargeMode === "barrage") {
+        // 조준선은 초반 0.5초간 플레이어를 추적 후 락온
+        if (boss.chargeProgress < 0.65) {
+          boss.chargeAimX = p.x;
+          boss.chargeAimAngle = Math.atan2(p.y - (boss.y + 18), p.x - boss.x);
+        }
+      }
+      // 코어로 빨려 들어가는 차징 파티클
+      if (Math.random() < dt * 28) {
+        const ang = Math.random() * Math.PI * 2;
+        const dist = 42 + Math.random() * 26;
+        pushParticle(state, {
+          kind: "spark",
+          x: boss.x + Math.cos(ang) * dist,
+          y: boss.y + 12 + Math.sin(ang) * dist,
+          vx: -Math.cos(ang) * (dist * 4.5),
+          vy: -Math.sin(ang) * (dist * 4.5),
+          size: 2.1,
+          color: boss.chargeMode === "laser" ? "#f43f5e" : "#fde047",
+          age: 0,
+          life: 0.18,
+        });
+      }
+
+      boss.aiTimer -= dt;
+      if (boss.aiTimer <= 0) {
+        boss.aiState = "charge_fire";
+        boss.chargeProgress = 1;
+        if (boss.chargeMode === "laser") {
+          boss.aiTimer = isP2 ? 1.08 : 0.88;
+        } else {
+          boss.chargeBurstLeft = isP2 ? 7 : 5;
+          boss.chargeBurstCd = 0;
+          boss.aiTimer = isP2 ? 1.1 : 0.9;
+        }
+      }
+    } else if (boss.aiState === "charge_fire") {
+      // 패턴 B 발사: 굵은 레이저 또는 고속 집중 탄막
+      if (boss.chargeMode === "barrage") {
+        boss.chargeBurstCd -= dt;
+        if (boss.chargeBurstLeft > 0 && boss.chargeBurstCd <= 0) {
+          boss.chargeBurstLeft -= 1;
+          boss.chargeBurstCd = isP2 ? 0.1 : 0.13;
+          kickBossRecoil(boss, 7.5);
+          const spd = (isP2 ? 345 : 310) * bSpdMult;
+          const angs = isP2 ? [-10, -5, 0, 5, 10] : [-6, 0, 6];
+          angs.forEach((deg) => {
+            const a = boss.chargeAimAngle + deg * DEG2RAD;
+            spawnEnemyBullet(state, boss.x, boss.y + 18, Math.cos(a) * spd, Math.sin(a) * spd, 4.0, "#ef4444", "needle");
+          });
+          if (isP2 && boss.chargeBurstLeft % 2 === 0) {
+            [-36, 36].forEach((ox) => {
+              const a = boss.chargeAimAngle + (ox < 0 ? -0.18 : 0.18);
+              spawnEnemyBullet(state, boss.x + ox, boss.y + 18, Math.cos(a) * (spd * 0.78), Math.sin(a) * (spd * 0.78), 4.0, "#facc15", "plasma");
+            });
+          }
+          AUDIO.playExplosion("small");
+        }
+        if (boss.chargeBurstLeft <= 0 && boss.aiTimer <= 0.15) {
+          boss.aiTimer = 0;
+        }
+      }
+
+      boss.aiTimer -= dt;
+      if (boss.aiTimer <= 0 && !boss.cannon) {
+        boss.chargeProgress = 0;
+        boss.aiState = "maneuver";
+        boss.aiTimer = (isP2 ? 2.1 : 3.0) * trueModeMult;
+        boss.maneuverFireCd = isP2 ? 0.42 : 0.65;
+        pickBossManeuverTarget(boss, cfg);
+      }
+    } else if (boss.aiState === "rush_prep") {
+      // 패턴 C 예고: 살짝 뒤로 당기며 추진기 부스트
+      boss.y += (def.entryY - 16 - boss.y) * Math.min(1, dt * 8);
+      boss.aiTimer -= dt;
+      if (boss.aiTimer <= 0) {
+        boss.aiState = "rush_in";
+        addShake(state, 4, 0.2);
+      }
+    } else if (boss.aiState === "rush_in") {
+      // 패턴 C 전진 돌진: 화면 중하단으로 빠르게 돌진
+      const dx = boss.rushTargetX - boss.x;
+      const dy = boss.rushTargetY - boss.y;
+      const dist = Math.hypot(dx, dy);
+      const rushSpd = (isP2 ? 360 : 275) * (isP3 ? 1.12 : 1);
+      if (dist > 8) {
+        const step = Math.min(dist, rushSpd * dt);
+        boss.x += (dx / dist) * step;
+        boss.y += (dy / dist) * step;
+      } else {
+        boss.aiState = "rush_burst";
+        boss.rushBurstsLeft = isP2 ? 3 : 2;
+        boss.rushBurstCd = 0.04;
+      }
+    } else if (boss.aiState === "rush_burst") {
+      // 패턴 C 정점: 원형 / 교차 나선 탄막 살포
+      boss.rushBurstCd -= dt;
+      if (boss.rushBurstsLeft > 0 && boss.rushBurstCd <= 0) {
+        boss.rushBurstsLeft -= 1;
+        boss.rushBurstCd = isP2 ? 0.22 : 0.30;
+        kickBossRecoil(boss, 7);
+        const count = (isP2 ? 14 : 12) + extra;
+        const spd = (isP2 ? 215 : 190) * bSpdMult;
+        for (let i = 0; i < count; i++) {
+          const a = boss.spinAngle + (Math.PI * 2 * i) / count;
+          spawnEnemyBullet(state, boss.x, boss.y + 12, Math.cos(a) * spd, Math.sin(a) * spd, 4.0, isP2 ? "#ef4444" : "#f97316", "diamond");
+          if (isP2) {
+            const a2 = -boss.spinAngle + (Math.PI * 2 * i) / count;
+            spawnEnemyBullet(state, boss.x, boss.y + 12, Math.cos(a2) * (spd * 0.82), Math.sin(a2) * (spd * 0.82), 3.8, "#facc15", "orb");
+          }
+        }
+        boss.spinAngle += (isP2 ? 18 : 14) * DEG2RAD;
+        AUDIO.playExplosion("small");
+      }
+      if (boss.rushBurstsLeft <= 0 && boss.rushBurstCd <= -0.18) {
+        boss.aiState = "rush_out";
+        pickBossManeuverTarget(boss, cfg);
+        boss.targetY = def.entryY;
+        if (isP2) {
+          // 2페이즈 후퇴 시작 시 추가 조준 견제탄
+          const aim = getAimAngle(boss.x, boss.y + 16, p, 265 * bSpdMult, 0.15);
+          [-18, 0, 18].forEach((deg) => {
+            const a = aim + deg * DEG2RAD;
+            spawnEnemyBullet(state, boss.x, boss.y + 16, Math.cos(a) * 265 * bSpdMult, Math.sin(a) * 265 * bSpdMult, 3.8, "#38bdf8", "needle");
+          });
+        }
+      }
+    } else if (boss.aiState === "rush_out") {
+      // 패턴 C 후퇴: 상단 전투 위치로 복귀
+      const dx = boss.targetX - boss.x;
+      const dy = boss.targetY - boss.y;
+      const dist = Math.hypot(dx, dy);
+      const backSpd = isP2 ? 265 : 210;
+      if (dist > 8) {
+        const step = Math.min(dist, backSpd * dt);
+        boss.x += (dx / dist) * step;
+        boss.y += (dy / dist) * step;
+      } else {
+        boss.aiState = "maneuver";
+        boss.aiTimer = (isP2 ? 2.2 : 3.0) * trueModeMult;
+        boss.maneuverFireCd = isP2 ? 0.45 : 0.65;
+        pickBossManeuverTarget(boss, cfg);
       }
     }
+
+    // 좌우 이동 속도에 비례한 미세 기울기 계산 (최대 ±5도)
+    const instVx = dt > 0.0001 ? (boss.x - prevX) / dt : 0;
+    boss.vx += (instVx - boss.vx) * Math.min(1, dt * 10);
+    const maxTilt = 5 * DEG2RAD;
+    boss.tilt = clamp((boss.vx / 135) * maxTilt, -maxTilt, maxTilt);
 
     // 7) 보스 선체와 플레이어 직접 충돌 체크
     if (p.alive && p.respawnState === "active" && p.invuln <= 0) {

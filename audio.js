@@ -1,4 +1,4 @@
-// audio.js - IRON WINGS 1944 v3.3 중앙 집중식 Web Audio API 90년대 아케이드 SoundEngine
+// audio.js - IRON WINGS 1944 v3.4 중앙 집중식 Web Audio API 90년대 아케이드 SoundEngine
 // 100% 코드 합성 (외부 오디오 파일 없음) · FM 신스 BGM 8트랙 시퀀서 + 아케이드 SFX 엔진
 const SoundEngine = (() => {
   const MUTE_KEY = "iron_wings_1944_muted";

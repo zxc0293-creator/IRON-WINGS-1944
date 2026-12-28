@@ -156,9 +156,76 @@ const RENDERER = (() => {
   let lastBgKey = null;
   const bgFade = { prevKey: null, alpha: 0 };
 
+  // v3.4 에셋 워터마크 자동 제거 (스프라이트/보스: 우측 하단 7%×7% 모서리 투명화)
+  function preprocessSpriteWatermark(img) {
+    const w = img.naturalWidth || img.width;
+    const h = img.naturalHeight || img.height;
+    if (typeof document === "undefined" || w <= 0 || h <= 0) return img;
+    const c = document.createElement("canvas");
+    c.width = w;
+    c.height = h;
+    const g = c.getContext("2d");
+    g.drawImage(img, 0, 0);
+    const maskW = Math.max(1, Math.ceil(w * 0.07));
+    const maskH = Math.max(1, Math.ceil(h * 0.07));
+    g.clearRect(w - maskW, h - maskH, maskW, maskH);
+    return c;
+  }
+
+  // v3.4 스테이지 배경 워터마크 하단 8% 크롭 + 상하 15% 알파 그라데이션 크로스페이드 심리스 타일 생성
+  function buildSeamlessBgTile(img) {
+    const srcW = img.naturalWidth || img.width;
+    const srcH = img.naturalHeight || img.height;
+    if (typeof document === "undefined" || srcW <= 0 || srcH <= 0) return img;
+
+    // 1) 하단 8% 크롭 (우측 하단 워터마크 완전 제거)
+    const cropSrcH = Math.max(2, Math.floor(srcH * 0.92));
+
+    // 논리 해상도 360px 기준 최대 2x(720px)로 정규화해 선명도 유지 & VRAM 절약
+    const tileW = Math.min(srcW, 720);
+    const croppedH = Math.max(4, Math.round(cropSrcH * (tileW / srcW)));
+    const blendH = Math.max(1, Math.round(croppedH * 0.15));
+    const tileH = Math.max(2, croppedH - blendH);
+
+    // 원본에서 상단 15% / 나머지 85%의 소스 픽셀 높이
+    const srcBlendH = cropSrcH * (blendH / croppedH);
+    const srcTileH = cropSrcH - srcBlendH;
+
+    const tileCanvas = document.createElement("canvas");
+    tileCanvas.width = tileW;
+    tileCanvas.height = tileH;
+    const tCtx = tileCanvas.getContext("2d");
+    tCtx.imageSmoothingEnabled = true;
+
+    // 2) [blendH .. croppedH] 구간을 타일 [0 .. tileH]에 배치 (상단 Mid + 하단 Bot)
+    tCtx.drawImage(img, 0, srcBlendH, srcW, srcTileH, 0, 0, tileW, tileH);
+
+    // 3) [0 .. blendH] 상단 15%를 알파 0→1 수직 그라데이션으로 마스킹해 타일 하단 15%에 크로스페이드
+    const blendCanvas = document.createElement("canvas");
+    blendCanvas.width = tileW;
+    blendCanvas.height = blendH;
+    const bCtx = blendCanvas.getContext("2d");
+    bCtx.imageSmoothingEnabled = true;
+    bCtx.drawImage(img, 0, 0, srcW, srcBlendH, 0, 0, tileW, blendH);
+    bCtx.globalCompositeOperation = "destination-in";
+    const grad = bCtx.createLinearGradient(0, 0, 0, blendH);
+    grad.addColorStop(0, "rgba(0, 0, 0, 0)");
+    grad.addColorStop(1, "rgba(0, 0, 0, 1)");
+    bCtx.fillStyle = grad;
+    bCtx.fillRect(0, 0, tileW, blendH);
+
+    tCtx.globalCompositeOperation = "source-over";
+    tCtx.drawImage(blendCanvas, 0, tileH - blendH);
+
+    // 임시 캔버스 메모리 즉시 반환
+    blendCanvas.width = 1;
+    blendCanvas.height = 1;
+    return tileCanvas;
+  }
+
   function computeTrimmedCells(img, cols, rows, noTrim) {
-    const w = img.naturalWidth;
-    const h = img.naturalHeight;
+    const w = img.naturalWidth || img.width;
+    const h = img.naturalHeight || img.height;
     const cells = new Array(cols * rows);
 
     if (noTrim || typeof document === "undefined") {
@@ -271,8 +338,12 @@ const RENDERER = (() => {
       img.decoding = "async";
       img.onload = () => {
         if (img.naturalWidth > 0 && img.naturalHeight > 0) {
-          entry.img = img;
-          entry.cells = computeTrimmedCells(img, def.cols, def.rows, !!def.noTrim);
+          const isStageBg = key.startsWith("bg_stage");
+          const processed = isStageBg
+            ? buildSeamlessBgTile(img)
+            : preprocessSpriteWatermark(img);
+          entry.img = processed;
+          entry.cells = computeTrimmedCells(processed, def.cols, def.rows, isStageBg || !!def.noTrim);
           entry.ready = true;
           if (key.startsWith("player_")) {
             const shipId = key.slice(7);
@@ -432,8 +503,11 @@ const RENDERER = (() => {
   };
 
   function drawTiledBackgroundImage(img, scrollY, alpha = 1) {
+    const imgW = img.naturalWidth || img.width;
+    const imgH = img.naturalHeight || img.height;
+    if (!imgW || !imgH) return;
     const drawW = CFG.width;
-    const drawH = Math.max(1, Math.round(drawW * (img.naturalHeight / img.naturalWidth)));
+    const drawH = Math.max(1, Math.round(drawW * (imgH / imgW)));
     const offsetY = ((scrollY % drawH) + drawH) % drawH;
     ctx.save();
     ctx.imageSmoothingEnabled = false;
@@ -3063,10 +3137,171 @@ const RENDERER = (() => {
     eclipse_emperor: "boss5",
   };
 
+  // 보스별 코어 및 추진기 상대 좌표 (캔버스 네온 글로우 + 추진기 불꽃 오버레이용)
+  const BOSS_FX_ANCHORS = {
+    iron_dreadnought: {
+      core: { x: 0, y: 6, r: 22, colorP1: "#38bdf8", colorP2: "#f43f5e" },
+      thrusters: [
+        { x: -58, y: -44, w: 12, len: 24 },
+        { x: 58, y: -44, w: 12, len: 24 },
+      ],
+    },
+    armored_train: {
+      core: { x: 0, y: 4, r: 20, colorP1: "#fb923c", colorP2: "#ef4444" },
+      thrusters: [
+        { x: -72, y: -32, w: 11, len: 20 },
+        { x: 72, y: -32, w: 11, len: 20 },
+      ],
+    },
+    sky_citadel: {
+      core: { x: 0, y: 8, r: 24, colorP1: "#facc15", colorP2: "#38bdf8" },
+      thrusters: [
+        { x: -64, y: -46, w: 14, len: 28 },
+        { x: 0, y: -50, w: 16, len: 32 },
+        { x: 64, y: -46, w: 14, len: 28 },
+      ],
+    },
+    leviathan_sub: {
+      core: { x: 0, y: 6, r: 22, colorP1: "#38bdf8", colorP2: "#22d3ee" },
+      thrusters: [
+        { x: -66, y: -42, w: 12, len: 24 },
+        { x: 66, y: -42, w: 12, len: 24 },
+      ],
+    },
+    eclipse_emperor: {
+      core: { x: 0, y: 4, r: 26, colorP1: "#c084fc", colorP2: "#f43f5e" },
+      thrusters: [
+        { x: -54, y: -48, w: 13, len: 30 },
+        { x: 54, y: -48, w: 13, len: 30 },
+      ],
+    },
+  };
+
+  function drawBossCoreAndThrusters(c, boss, timeSec, phaseNum) {
+    if (boss.submerged || boss.state === "dying") return;
+    const anchor = BOSS_FX_ANCHORS[boss.def.id] || BOSS_FX_ANCHORS.iron_dreadnought;
+    const isP2 = phaseNum >= 2;
+    const isRush = boss.aiState === "rush_in" || boss.aiState === "rush_prep";
+    const boost = (isP2 ? 1.25 : 1.0) * (isRush ? 1.55 : 1.0);
+
+    // 추진기 불꽃 (상단 후방으로 뿜어지는 아케이드 애프터버너)
+    for (let i = 0; i < anchor.thrusters.length; i++) {
+      const t = anchor.thrusters[i];
+      const flick = 0.8 + Math.sin(timeSec * 58 + i * 2.1) * 0.2;
+      const len = t.len * boost * flick;
+      const w = t.w * (isRush ? 1.2 : 1.0);
+      c.save();
+      c.globalCompositeOperation = "lighter";
+      const g = c.createLinearGradient(t.x, t.y, t.x, t.y - len);
+      g.addColorStop(0, "rgba(255, 255, 255, 0.92)");
+      g.addColorStop(0.35, isP2 ? "rgba(56, 189, 248, 0.85)" : "rgba(251, 146, 60, 0.85)");
+      g.addColorStop(1, "rgba(239, 68, 68, 0)");
+      c.fillStyle = g;
+      c.beginPath();
+      c.moveTo(t.x - w * 0.5, t.y);
+      c.lineTo(t.x + w * 0.5, t.y);
+      c.lineTo(t.x, t.y - len);
+      c.closePath();
+      c.fill();
+      c.restore();
+    }
+
+    // 보스 코어 맥동 네온 글로우 (shadowBlur 미사용, radialGradient + lighter)
+    const core = anchor.core;
+    const chargeBoost = boss.chargeProgress > 0 ? 1 + boss.chargeProgress * 1.1 : 1;
+    const pulse = (0.86 + Math.sin(timeSec * (isP2 ? 14 : 8)) * 0.14) * chargeBoost;
+    const r = core.r * (isP2 ? 1.22 : 0.95) * pulse;
+    const col = isP2 ? core.colorP2 : core.colorP1;
+
+    c.save();
+    c.globalCompositeOperation = "lighter";
+    const cg = c.createRadialGradient(core.x, core.y, 1, core.x, core.y, r);
+    cg.addColorStop(0, "rgba(255, 255, 255, 0.78)");
+    cg.addColorStop(0.38, col);
+    cg.addColorStop(1, "rgba(0, 0, 0, 0)");
+    c.globalAlpha = boss.chargeProgress > 0 ? 0.88 : isP2 ? 0.58 : 0.42;
+    c.fillStyle = cg;
+    c.beginPath();
+    c.arc(core.x, core.y, r, 0, TWO_PI);
+    c.fill();
+    c.restore();
+  }
+
+  function drawBossChargeTelegraph(boss, timeSec) {
+    if (boss.aiState !== "charge_prep" || boss.chargeProgress <= 0) return;
+    const prog = boss.chargeProgress;
+    const cx = boss.x;
+    const cy = boss.y + 12;
+
+    // 코어에 모이는 에너지 수렴 링 & 빛
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    const ringR = Math.max(6, (1 - prog) * 52 + 8);
+    ctx.strokeStyle = boss.chargeMode === "laser" ? "#f43f5e" : "#fde047";
+    ctx.lineWidth = 2.2;
+    ctx.globalAlpha = 0.45 + prog * 0.55;
+    ctx.beginPath();
+    ctx.arc(cx, cy, ringR, 0, TWO_PI);
+    ctx.stroke();
+
+    const coreR = 8 + prog * 18 + Math.sin(timeSec * 40) * 2.5;
+    const g = ctx.createRadialGradient(cx, cy, 1, cx, cy, coreR);
+    g.addColorStop(0, "#ffffff");
+    g.addColorStop(0.45, boss.chargeMode === "laser" ? "#f43f5e" : "#facc15");
+    g.addColorStop(1, "rgba(244, 63, 94, 0)");
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(cx, cy, coreR, 0, TWO_PI);
+    ctx.fill();
+    ctx.restore();
+
+    // 고속 집중 탄막용 얇은 붉은 조준선 (레이저 모드는 drawBossCannons에서 붉은 조준선 표시)
+    if (boss.chargeMode === "barrage") {
+      const ang = boss.chargeAimAngle || Math.PI * 0.5;
+      const len = CFG.height + 120;
+      const blink = Math.floor(timeSec * 26) % 2 === 0;
+      ctx.save();
+      ctx.strokeStyle = blink ? "rgba(239, 68, 68, 0.92)" : "rgba(254, 202, 202, 0.55)";
+      ctx.lineWidth = 1.4 + prog * 1.4;
+      ctx.setLineDash([8, 6]);
+      ctx.beginPath();
+      ctx.moveTo(cx, cy + 6);
+      ctx.lineTo(cx + Math.cos(ang) * len, cy + 6 + Math.sin(ang) * len);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+    }
+  }
+
   function drawBoss(boss, timeSec, player) {
     const bossPrefix = BOSS_SPRITE_PREFIX[boss.def.id] || "boss1";
-    const bossSpriteKey = `${bossPrefix}_${boss.phase >= 2 ? "p2" : "p1"}`;
+    const visPhase = boss.visualPhase || (boss.phase >= 2 ? 2 : 1);
+    const bossSpriteKey = `${bossPrefix}_${visPhase >= 2 ? "p2" : "p1"}`;
     const bossCell = getSpriteCell(bossSpriteKey, 0, 0);
+
+    // 평시 살아있는 모션: 미세 상하 부유 + 크기 맥동(1.00~1.02) + 이동 기울기(±5도) + 사격 반동 + 변신 팝 스케일
+    const isTransforming = boss.transformTimer > 0;
+    const isDying = boss.state === "dying";
+    const hoverY = isTransforming || isDying ? 0 : Math.sin(timeSec * 3.1) * 3.2;
+    const breathScale = isTransforming || isDying ? 1.0 : 1.01 + Math.sin(timeSec * 4.2) * 0.01;
+    const popScale = boss.transformPopScale || 1.0;
+    const totalScale = breathScale * popScale;
+    const recoilY = boss.recoilY || 0;
+    const tilt = isTransforming || isDying ? 0 : boss.tilt || 0;
+
+    let shakeX = 0;
+    let shakeY = 0;
+    if (isTransforming && !boss.transformSwapped) {
+      const intensity = 5 + (boss.phase2Anim || 0) * 10;
+      shakeX = (Math.random() - 0.5) * intensity * 2;
+      shakeY = (Math.random() - 0.5) * intensity * 1.5;
+    } else if (isDying) {
+      shakeX = (Math.random() - 0.5) * 14;
+      shakeY = (Math.random() - 0.5) * 10;
+    }
+
+    const drawX = boss.x + shakeX;
+    const drawY = boss.y + hoverY + recoilY + shakeY;
 
     if (bossCell) {
       const flash = boss.hitFlash > 0;
@@ -3080,23 +3315,53 @@ const RENDERER = (() => {
         ctx.ellipse(boss.x, boss.y, 68 + pulse * 54, 34 + pulse * 26, 0, 0, TWO_PI);
         ctx.stroke();
       }
+
       const targetW = Math.max(boss.def.width * 1.06, 230);
       const targetH = Math.max(boss.def.height * 1.85, 200);
-      const transformShakeX = boss.transformTimer > 0 ? (Math.random() - 0.5) * 6 : 0;
-      const transformShakeY = boss.transformTimer > 0 ? (Math.random() - 0.5) * 4 : 0;
-      drawTrimmedCell(ctx, bossCell, boss.x + transformShakeX, boss.y + transformShakeY, targetW, targetH, {
+
+      ctx.translate(drawX, drawY);
+      if (tilt) ctx.rotate(tilt);
+      if (totalScale !== 1) ctx.scale(totalScale, totalScale);
+
+      // 추진기 불꽃은 본체 뒤 레이어에 먼저 그림
+      drawBossCoreAndThrusters(ctx, boss, timeSec, visPhase);
+
+      const transformFlash = isTransforming && !boss.transformSwapped && Math.floor(timeSec * 24) % 2 === 0;
+      const dyingFlash = isDying && Math.floor(timeSec * 22) % 2 === 0;
+      drawTrimmedCell(ctx, bossCell, 0, 0, targetW, targetH, {
         alpha: boss.submerged ? 0.34 : 1,
-        flash: flash || (boss.transformTimer > 0 && Math.floor(timeSec * 24) % 2 === 0),
-        flashAlpha: 0.85,
-        flashPasses: 2,
+        flash: flash || transformFlash || dyingFlash,
+        flashAlpha: flash ? 0.92 : 0.82,
+        flashPasses: flash ? 3 : 2,
       });
+
+      // 코어 맥동 네온 글로우를 본체 위에도 은은하게 덧그림
+      if (!boss.submerged && !isDying) {
+        const anchor = BOSS_FX_ANCHORS[boss.def.id] || BOSS_FX_ANCHORS.iron_dreadnought;
+        const core = anchor.core;
+        const isP2 = visPhase >= 2;
+        const pulse = 0.85 + Math.sin(timeSec * (isP2 ? 14 : 8)) * 0.15;
+        const r = core.r * (isP2 ? 0.95 : 0.72) * pulse * (1 + (boss.chargeProgress || 0) * 0.8);
+        ctx.save();
+        ctx.globalCompositeOperation = "lighter";
+        const cg = ctx.createRadialGradient(core.x, core.y, 1, core.x, core.y, r);
+        cg.addColorStop(0, "rgba(255, 255, 255, 0.75)");
+        cg.addColorStop(0.42, isP2 ? core.colorP2 : core.colorP1);
+        cg.addColorStop(1, "rgba(0, 0, 0, 0)");
+        ctx.globalAlpha = boss.chargeProgress > 0 ? 0.85 : isP2 ? 0.55 : 0.36;
+        ctx.fillStyle = cg;
+        ctx.beginPath();
+        ctx.arc(core.x, core.y, r, 0, TWO_PI);
+        ctx.fill();
+        ctx.restore();
+      }
       ctx.restore();
     } else {
       // 폴백: 기존 도형 보스 렌더러
       if (boss.phase >= 2 && boss.phase2Anim > 0.02 && !boss.submerged) {
         const spread = boss.phase2Anim * 24;
         ctx.save();
-        ctx.translate(boss.x, boss.y);
+        ctx.translate(drawX, drawY);
         [-1, 1].forEach((side) => {
           const ax = side * (boss.def.width * 0.36 + spread);
           ctx.fillStyle = "#334155";
@@ -3124,6 +3389,20 @@ const RENDERER = (() => {
         drawDreadnoughtBoss(boss, timeSec, player);
       }
     }
+
+    // 등장 중 경고 표시 (화면 상단 밖에서 내려오는 동안 무적 경고)
+    if (boss.state === "enter") {
+      const blink = Math.floor(timeSec * 12) % 2 === 0;
+      ctx.save();
+      ctx.textAlign = "center";
+      ctx.font = '900 10px "Courier New", monospace';
+      ctx.fillStyle = blink ? "#ef4444" : "#fef08a";
+      ctx.fillText("⚠ WARNING · BOSS APPROACHING ⚠", CFG.width * 0.5, Math.max(74, boss.y + 72));
+      ctx.restore();
+    }
+
+    // 패턴 B 차징 예고 (에너지 수렴 + 붉은 조준선)
+    drawBossChargeTelegraph(boss, timeSec);
 
     // v3.1 테크니컬 보너스 약점 발광 코어 & 회전 조준 링 (변신 및 무적 완료 후 2.2초)
     if (
@@ -3361,17 +3640,28 @@ const RENDERER = (() => {
     for (let i = 0; i < offsets.length; i++) {
       const bx = boss.x + offsets[i];
       if (cn.age < cn.telegraph) {
-        const blink = Math.floor(cn.age * 24) % 2 === 0;
-        ctx.fillStyle = blink ? "rgba(239, 68, 68, 0.24)" : "rgba(250, 204, 21, 0.14)";
+        const prog = Math.min(1, cn.age / Math.max(0.01, cn.telegraph));
+        const blink = Math.floor(cn.age * 26) % 2 === 0;
+        ctx.fillStyle = blink ? "rgba(239, 68, 68, 0.22)" : "rgba(250, 204, 21, 0.12)";
         ctx.fillRect(bx - cn.width * 0.5, beamTop, cn.width, beamH);
-        ctx.strokeStyle = "#ef4444";
-        ctx.lineWidth = 2;
+        // 중앙 얇은 붉은 조준선 (텔래그래프)
+        ctx.strokeStyle = blink ? "#ef4444" : "#fecaca";
+        ctx.lineWidth = 1.6 + prog * 1.4;
+        ctx.beginPath();
+        ctx.moveTo(bx, beamTop);
+        ctx.lineTo(bx, CFG.height);
+        ctx.stroke();
+        // 양쪽 폭 경계 점선
+        ctx.strokeStyle = "rgba(239, 68, 68, 0.72)";
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([6, 6]);
         ctx.beginPath();
         ctx.moveTo(bx - cn.width * 0.5, beamTop);
         ctx.lineTo(bx - cn.width * 0.5, CFG.height);
         ctx.moveTo(bx + cn.width * 0.5, beamTop);
         ctx.lineTo(bx + cn.width * 0.5, CFG.height);
         ctx.stroke();
+        ctx.setLineDash([]);
       } else {
         const wobble = Math.sin(timeSec * 52 + i) * 3.5;
         const w = cn.width + wobble;
@@ -4039,32 +4329,82 @@ const RENDERER = (() => {
     max: { col: 1, row: 0, size: 26 },
     weapon: { col: 2, row: 0, size: 24 },
     bomb: { col: 0, row: 1, size: 24 },
-    medal_gold: { col: 1, row: 3, size: 22 },
-    medal_peak: { col: 2, row: 3, size: 25 },
     charge: { col: 2, row: 1, size: 22 },
     shield: { col: 0, row: 2, size: 24 },
     heal: { col: 1, row: 2, size: 24 },
     hidden_medal: { col: 2, row: 2, size: 26 },
-    star: { col: 0, row: 3, size: 15 },
+    // 4행 개별 고정 아이템: [0,3] 그린 메달(star), [1,3] 골드 메달(medal), [2,3] 왕관(crown)
+    star: { col: 0, row: 3, size: 16 },
+    medal_gold: { col: 1, row: 3, size: 22 },
+    medal_crown: { col: 2, row: 3, size: 24 },
   };
+
+  // v3.4 드롭 아이템 대각선 반짝임(Glint) 효과 (셀 교체 없이 코드 오버레이만 적용)
+  function drawItemGlint(c, x, y, size, timeSec, seed = 0, forceActive = false) {
+    const cycle = 2.4;
+    const phase = ((timeSec + seed * 0.73) % cycle) / cycle;
+    const glintWindow = forceActive ? 0.32 : 0.16;
+    if (phase > glintWindow) return;
+
+    const t = phase / glintWindow; // 0 -> 1
+    const half = size * 0.45;
+    const offset = (t * 2 - 1) * half * 1.15;
+    const alpha = Math.sin(t * Math.PI) * (forceActive ? 0.9 : 0.72);
+
+    c.save();
+    c.translate(x, y);
+    c.globalAlpha = alpha;
+    c.globalCompositeOperation = "lighter";
+    c.rotate(-Math.PI / 4);
+    c.fillStyle = "#ffffff";
+    c.fillRect(offset - 1.4, -half * 0.95, 2.8, half * 1.9);
+    c.fillStyle = "rgba(254, 240, 138, 0.75)";
+    c.fillRect(offset - 3.0, -half * 0.72, 6.0, half * 1.44);
+    c.restore();
+
+    // 정점 부근 4각 별빛 반짝임
+    if (t > 0.25 && t < 0.75) {
+      const sp = 1 - Math.abs(t - 0.5) * 4;
+      const sr = (3.5 + size * 0.16) * sp;
+      const sx = x + half * 0.32;
+      const sy = y - half * 0.32;
+      c.save();
+      c.translate(sx, sy);
+      c.globalAlpha = Math.min(1, sp * 0.95);
+      c.fillStyle = "#ffffff";
+      c.beginPath();
+      c.moveTo(0, -sr);
+      c.lineTo(sr * 0.22, -sr * 0.22);
+      c.lineTo(sr, 0);
+      c.lineTo(sr * 0.22, sr * 0.22);
+      c.lineTo(0, sr);
+      c.lineTo(-sr * 0.22, sr * 0.22);
+      c.lineTo(-sr, 0);
+      c.lineTo(-sr * 0.22, -sr * 0.22);
+      c.closePath();
+      c.fill();
+      c.restore();
+    }
+  }
 
   function drawItem(it, timeSec) {
     const x = it.x;
     const y = it.y;
+    const seed = (it.x * 0.03 + it.age * 1.1);
+    const floatBob = Math.sin(timeSec * 5.2 + it.age * 3.4) * 2.1;
 
     if (it.type === "star") {
+      // [0,3] 그린 메달 고정 셀 유지 + 미세 부유 & 간헐 대각선 반짝임
       const starCell = getSpriteCell("items_sheet", ITEM_SPRITE_MAP.star.col, ITEM_SPRITE_MAP.star.row);
       if (starCell) {
-        drawTrimmedCell(ctx, starCell, x, y, ITEM_SPRITE_MAP.star.size, ITEM_SPRITE_MAP.star.size, {
-          rotate: timeSec * 6 + it.age * 4,
-        });
+        drawTrimmedCell(ctx, starCell, x, y + floatBob * 0.7, ITEM_SPRITE_MAP.star.size, ITEM_SPRITE_MAP.star.size);
+        drawItemGlint(ctx, x, y + floatBob * 0.7, ITEM_SPRITE_MAP.star.size, timeSec, seed);
         return;
       }
       const sp = getBakedItemSprite("star");
       if (sp) {
         ctx.save();
-        ctx.translate(x, y);
-        ctx.rotate(timeSec * 8 + it.age * 5);
+        ctx.translate(x, y + floatBob * 0.7);
         ctx.drawImage(sp.canvas, -sp.hw, -sp.hh, sp.w, sp.h);
         ctx.restore();
         return;
@@ -4076,21 +4416,22 @@ const RENDERER = (() => {
       const maxBounces = it.bounceLimit || CFG.powerBounceLimit || 5;
       const remBounces = maxBounces - (it.bounces || 0);
       const lowBounceBlink = isP && remBounces <= 2 && Math.floor(timeSec * 16) % 2 === 0;
-      const pulse = 1 + Math.sin(timeSec * 10 + it.age * 4) * 0.06;
+      const pulse = 1 + Math.sin(timeSec * 10 + it.age * 4) * 0.05;
       const itemDef = ITEM_SPRITE_MAP[it.type];
       const itemCell = itemDef ? getSpriteCell("items_sheet", itemDef.col, itemDef.row) : null;
       if (itemCell) {
         const s = itemDef.size * pulse;
-        drawTrimmedCell(ctx, itemCell, x, y, s, s, {
+        drawTrimmedCell(ctx, itemCell, x, y + floatBob, s, s, {
           alpha: lowBounceBlink ? 0.3 : 1,
         });
+        if (!lowBounceBlink) drawItemGlint(ctx, x, y + floatBob, s, timeSec, seed);
         return;
       }
       const sp = getBakedItemSprite(it.type);
       if (sp) {
         ctx.save();
         if (lowBounceBlink) ctx.globalAlpha = 0.3;
-        ctx.translate(x, y);
+        ctx.translate(x, y + floatBob);
         ctx.scale(pulse, pulse);
         ctx.drawImage(sp.canvas, -sp.hw, -sp.hh, sp.w, sp.h);
         ctx.restore();
@@ -4098,16 +4439,16 @@ const RENDERER = (() => {
       }
     } else if (it.type === "hidden_medal") {
       // v3.0 숨겨진 지형 보너스 (황금 에이스 훈장 / 1UP 조각)
-      const bob = Math.sin(it.age * 9) * 2;
       const oneUpCell = getSpriteCell("items_sheet", ITEM_SPRITE_MAP.hidden_medal.col, ITEM_SPRITE_MAP.hidden_medal.row);
       if (oneUpCell) {
-        const pulse = 1 + Math.sin(timeSec * 12) * 0.07;
+        const pulse = 1 + Math.sin(timeSec * 10) * 0.05;
         const s = ITEM_SPRITE_MAP.hidden_medal.size * pulse;
-        drawTrimmedCell(ctx, oneUpCell, x, y + bob, s, s);
+        drawTrimmedCell(ctx, oneUpCell, x, y + floatBob, s, s);
+        drawItemGlint(ctx, x, y + floatBob, s, timeSec, seed, true);
         return;
       }
       ctx.save();
-      ctx.translate(x, y + bob);
+      ctx.translate(x, y + floatBob);
       const glow = 15 + Math.sin(timeSec * 16) * 2.5;
       ctx.fillStyle = "rgba(250, 204, 21, 0.32)";
       ctx.beginPath();
@@ -4133,28 +4474,39 @@ const RENDERER = (() => {
       ctx.restore();
       return;
     } else if (it.type === "medal") {
+      // [1,3] 골드 메달 고정 셀 유지 (왕관/그린 메달로 변신하지 않음)
       const tier = COMBAT.getMedalTier(it.age);
-      const bob = Math.sin(it.age * 8) * 1.5;
-      const mDef = tier.isPeak ? ITEM_SPRITE_MAP.medal_peak : ITEM_SPRITE_MAP.medal_gold;
+      const mDef = ITEM_SPRITE_MAP.medal_gold;
       const medalCell = getSpriteCell("items_sheet", mDef.col, mDef.row);
       if (medalCell) {
-        const pulse = tier.isPeak ? 1.08 + Math.sin(timeSec * 18) * 0.08 : 1;
-        drawTrimmedCell(ctx, medalCell, x, y + bob, mDef.size * pulse, mDef.size * pulse, {
-          flash: tier.isPeak && Math.floor(timeSec * 14) % 2 === 0,
-          flashAlpha: 0.45,
+        const s = mDef.size;
+        drawTrimmedCell(ctx, medalCell, x, y + floatBob, s, s, {
+          flash: tier.isPeak && Math.floor(timeSec * 12) % 2 === 0,
+          flashAlpha: 0.35,
         });
+        drawItemGlint(ctx, x, y + floatBob, s, timeSec, seed, tier.isPeak);
         return;
       }
       const sp = getBakedItemSprite(tier.isPeak ? "medal_peak" : "medal_normal");
       if (sp) {
-        ctx.drawImage(sp.canvas, x - sp.hw, y + bob - sp.hh, sp.w, sp.h);
+        ctx.drawImage(sp.canvas, x - sp.hw, y + floatBob - sp.hh, sp.w, sp.h);
+        return;
+      }
+    } else if (it.type === "crown" || it.type === "medal_crown") {
+      // [2,3] 왕관 고정 셀
+      const cDef = ITEM_SPRITE_MAP.medal_crown;
+      const crownCell = getSpriteCell("items_sheet", cDef.col, cDef.row);
+      if (crownCell) {
+        drawTrimmedCell(ctx, crownCell, x, y + floatBob, cDef.size, cDef.size);
+        drawItemGlint(ctx, x, y + floatBob, cDef.size, timeSec, seed, true);
         return;
       }
     } else if (ITEM_SPRITE_MAP[it.type]) {
       const def = ITEM_SPRITE_MAP[it.type];
       const cell = getSpriteCell("items_sheet", def.col, def.row);
       if (cell) {
-        drawTrimmedCell(ctx, cell, x, y, def.size, def.size);
+        drawTrimmedCell(ctx, cell, x, y + floatBob, def.size, def.size);
+        drawItemGlint(ctx, x, y + floatBob, def.size, timeSec, seed);
         return;
       }
     }
@@ -4949,6 +5301,19 @@ const RENDERER = (() => {
         ctx.beginPath();
         ctx.arc(pt.x, pt.y, r * 0.72, 0, TWO_PI);
         ctx.stroke();
+        ctx.restore();
+      } else if (pt.kind === "thruster") {
+        ctx.save();
+        ctx.globalCompositeOperation = "lighter";
+        ctx.globalAlpha = alpha * 0.85;
+        ctx.fillStyle = pt.color || "#fb923c";
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, pt.size * (1 - frac * 0.55), 0, TWO_PI);
+        ctx.fill();
+        ctx.fillStyle = "#ffffff";
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, pt.size * 0.42 * (1 - frac * 0.5), 0, TWO_PI);
+        ctx.fill();
         ctx.restore();
       } else if (pt.kind === "debris") {
         ctx.save();

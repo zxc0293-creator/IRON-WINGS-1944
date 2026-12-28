@@ -657,7 +657,7 @@ const GAME_DATA = {
       moveBoundsX: [130, 230],
       score: 12000,
       speedKillTime: 42,
-      phase2HpRatio: 0.55, // 체력 55% 이하 또는 주포 2기 모두 파괴 시 2페이즈 변신
+      phase2HpRatio: 0.50, // 체력 50% 도달 또는 주포 2기 모두 파괴 시 2페이즈 변신
       // 1페이즈 부위 파괴 주포 2기
       parts: [
         {
@@ -717,7 +717,7 @@ const GAME_DATA = {
       moveBoundsX: [142, 218],
       score: 16000,
       speedKillTime: 46,
-      phase2HpRatio: 0.55,
+      phase2HpRatio: 0.50,
       parts: [
         {
           id: "left_car",
@@ -833,7 +833,7 @@ const GAME_DATA = {
       moveBoundsX: [140, 220],
       score: 32000,
       speedKillTime: 52,
-      phase2HpRatio: 0.52,
+      phase2HpRatio: 0.50,
       canSubmerge: true,
       parts: [
         {
@@ -893,7 +893,7 @@ const GAME_DATA = {
       moveBoundsX: [144, 216],
       score: 50000,
       speedKillTime: 58,
-      phase2HpRatio: 0.62,
+      phase2HpRatio: 0.50,
       phase3HpRatio: 0.28,
       parts: [
         {
