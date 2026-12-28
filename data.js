@@ -1099,7 +1099,7 @@ const GAME_DATA = {
       name: "STAGE 3 · 석양의 성채",
       introTitle: "SUNSET CITADEL",
       bgm: "stage3",
-      bossBgm: "final_boss",
+      bossBgm: "boss",
       bossTime: 82,
       bossId: "sky_citadel",
       theme: {
@@ -1231,7 +1231,7 @@ const GAME_DATA = {
       name: "STAGE 5 · 성층권 이클립스",
       introTitle: "ORBITAL ECLIPSE",
       bgm: "stage5",
-      bossBgm: "true_boss",
+      bossBgm: "final_boss",
       bossTime: 86,
       bossId: "eclipse_emperor",
       theme: {

@@ -156,6 +156,10 @@
     pauseStats: document.getElementById("pause-stats"),
     btnToggleBgm: document.getElementById("btn-toggle-bgm"),
     btnToggleSfx: document.getElementById("btn-toggle-sfx"),
+    sliderBgmVol: document.getElementById("slider-bgm-vol"),
+    sliderSfxVol: document.getElementById("slider-sfx-vol"),
+    valBgmVol: document.getElementById("val-bgm-vol"),
+    valSfxVol: document.getElementById("val-sfx-vol"),
     btnToggleCrt: document.getElementById("btn-toggle-crt"),
     btnToggleQuality: document.getElementById("btn-toggle-quality"),
     btnToggleAutoBomb: document.getElementById("btn-toggle-autobomb"),
@@ -1091,6 +1095,12 @@
       const st = el.cabBtnSfx.querySelector(".dip-state");
       if (st) st.textContent = sfxOn && !muted ? "ON" : "OFF";
     }
+    const bgmVolPct = Math.round((AUDIO.getBgmVolume ? AUDIO.getBgmVolume() : 1) * 100);
+    const sfxVolPct = Math.round((AUDIO.getSfxVolume ? AUDIO.getSfxVolume() : 1) * 100);
+    if (el.sliderBgmVol) el.sliderBgmVol.value = String(bgmVolPct);
+    if (el.valBgmVol) el.valBgmVol.textContent = bgmOn ? `${bgmVolPct}%` : "OFF";
+    if (el.sliderSfxVol) el.sliderSfxVol.value = String(sfxVolPct);
+    if (el.valSfxVol) el.valSfxVol.textContent = sfxOn ? `${sfxVolPct}%` : "OFF";
   }
 
   function updateDifficultyUi() {
@@ -1517,7 +1527,7 @@
     syncCreditsUi();
 
     if (mode === "ATTRACT") {
-      if (AUDIO.stopBgm) AUDIO.stopBgm();
+      if (AUDIO.playBgm) AUDIO.playBgm("title");
       el.bossBarWrap.classList.add("hidden");
       el.bossWarning.classList.add("hidden");
       if (el.attract1up) el.attract1up.textContent = padScore(lastScore);
@@ -1537,7 +1547,7 @@
       renderShipSelector();
       updateGameModeUi();
       updateDifficultyUi();
-      if (AUDIO.playBgm) AUDIO.playBgm("select");
+      if (AUDIO.playBgm) AUDIO.playBgm("title");
     } else if (mode === "PAUSED" && state) {
       if (AUDIO.pauseBgm) AUDIO.pauseBgm();
       el.pauseStats.innerHTML = buildStatsHtml(state);
@@ -1705,7 +1715,8 @@
       credits = Math.max(0, credits - 1);
       syncCreditsUi();
     }
-    if (AUDIO.playConfirm) AUDIO.playConfirm();
+    if (AUDIO.playSortie) AUDIO.playSortie();
+    else if (AUDIO.playConfirm) AUDIO.playConfirm();
     else AUDIO.playUi();
 
     drag.active = false;
@@ -2411,6 +2422,19 @@
     el.btnToggleSfx?.addEventListener("click", () => {
       if (AUDIO.toggleSfx) AUDIO.toggleSfx();
       updateAudioUi();
+    });
+    el.sliderBgmVol?.addEventListener("input", (e) => {
+      const val = Number(e.target.value) / 100;
+      if (AUDIO.setBgmVolume) AUDIO.setBgmVolume(val);
+      updateAudioUi();
+    });
+    el.sliderSfxVol?.addEventListener("input", (e) => {
+      const val = Number(e.target.value) / 100;
+      if (AUDIO.setSfxVolume) AUDIO.setSfxVolume(val);
+      updateAudioUi();
+    });
+    el.sliderSfxVol?.addEventListener("change", () => {
+      if (AUDIO.playUi) AUDIO.playUi();
     });
     el.btnToggleCrt?.addEventListener("click", toggleCrt);
     el.btnToggleQuality?.addEventListener("click", toggleQuality);

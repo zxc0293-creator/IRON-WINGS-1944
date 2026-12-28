@@ -1672,7 +1672,7 @@ const COMBAT = (() => {
       state.bossTriggered = true;
       state.bossWarningTimer = 2.6;
       state.spawnQueue = [];
-      if (AUDIO.stopBgm) AUDIO.stopBgm();
+      if (AUDIO.stopBgm) AUDIO.stopBgm(0.25);
       AUDIO.playWarning();
     }
 
@@ -3277,21 +3277,23 @@ const COMBAT = (() => {
     const cfg = GAME_DATA.CONFIG;
 
     if (it.type === "power") {
-      AUDIO.playPowerUp();
       if (p.power < cfg.maxPowerLevel) {
         p.power += 1;
         if (p.power >= cfg.maxPowerLevel) {
+          AUDIO.playPowerUp(true);
           // LV.4(MAX) 달성: 황금빛 대형 충격파 + MAX POWER!
           state.novaRings.push({ x: p.x, y: p.y, maxRadius: 138, age: 0, life: 0.48, color: "#fde047" });
           addFlash(state, "#fde047", 0.28);
           addShake(state, 5, 0.22);
           addFloatingText(state, p.x, p.y - 24, "MAX POWER!", "#fde047");
         } else {
+          AUDIO.playPowerUp(false);
           // 일반 파워업: 짧은 링 파동
           state.novaRings.push({ x: p.x, y: p.y, maxRadius: 68, age: 0, life: 0.3, color: "#38bdf8" });
           addFloatingText(state, p.x, p.y - 20, `POWER LV.${p.power}!`, "#facc15");
         }
       } else {
+        AUDIO.playPowerUp(true);
         state.novaRings.push({ x: p.x, y: p.y, maxRadius: 56, age: 0, life: 0.26, color: "#fde047" });
         addScore(state, cfg.powerOverflowScore);
         addCharge(state, 12);

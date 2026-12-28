@@ -6,7 +6,7 @@
     name="viewport"
     content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
   />
-  <title>IRON WINGS 1944 v3.1 — ARCADE EDITION</title>
+  <title>IRON WINGS 1944 v3.3 — ARCADE EDITION</title>
   <meta name="theme-color" content="#081221" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -32,7 +32,7 @@
         <div class="marquee-bolts"><span></span><span></span></div>
         <div class="marquee-content">
           <span class="marquee-tag">VERTICAL ARCADE SHOOTER</span>
-          <span class="marquee-title">IRON WINGS <em>1944</em><span class="marquee-ver">VER 3.1</span></span>
+          <span class="marquee-title">IRON WINGS <em>1944</em><span class="marquee-ver">VER 3.3</span></span>
           <span class="marquee-tag">1P · 60FPS · HI-RES</span>
         </div>
         <div class="marquee-bolts"><span></span><span></span></div>
@@ -197,7 +197,7 @@
               <div class="splash-vignette" aria-hidden="true"></div>
               <div class="splash-footer">
                 <div class="splash-bar"><div class="splash-bar-fill"></div></div>
-                <div class="splash-hint">ARCADE EDITION v3.1 · TAP TO SKIP</div>
+                <div class="splash-hint">ARCADE EDITION v3.3 · TAP TO SKIP</div>
               </div>
             </section>
 
@@ -219,15 +219,15 @@
                 </div>
               </div>
 
-              <!-- 중앙 뷰 1: 상단 컴팩트 v3.1 아케이드 배지 -->
+              <!-- 중앙 뷰 1: 상단 컴팩트 v3.3 아케이드 배지 -->
               <div id="attract-hero" class="attract-hero">
                 <div class="logo-emblem keyart-badge-only">
-                  <div class="logo-update-emblem" aria-label="3.1 아케이드 에디션">
+                  <div class="logo-update-emblem" aria-label="3.3 아케이드 에디션">
                     <svg class="update-wing left" viewBox="0 0 26 14" aria-hidden="true">
                       <path d="M25 2H6l4 3.5H2l5 3.5h8l10 3z" fill="currentColor"/>
                     </svg>
                     <div class="update-badge-core">
-                      <span class="update-ver">VER 3.1</span>
+                      <span class="update-ver">VER 3.3</span>
                       <span class="update-divider"></span>
                       <span class="update-label">ARCADE</span>
                     </div>
@@ -284,7 +284,7 @@
                   <button id="btn-attract-fullscreen" class="mini-arcade-btn" type="button" aria-label="전체화면 전환">FULL</button>
                   <button id="btn-install-app" class="mini-arcade-btn install-btn hidden" type="button">INSTALL</button>
                 </div>
-                <div class="attract-copy">© 1994 IRON WINGS v3.1 · [5] COIN · [1] START</div>
+                <div class="attract-copy">© 1994 IRON WINGS v3.3 · [5] COIN · [1] START</div>
               </div>
             </section>
 
@@ -387,6 +387,19 @@
                   <button id="btn-toggle-quality" class="toggle-pill on" type="button">QUAL: HIGH</button>
                   <button id="btn-toggle-fullscreen" class="toggle-pill" type="button">FULL OFF</button>
                   <button id="btn-toggle-radio" class="toggle-pill on" type="button">RADIO ON</button>
+                </div>
+
+                <div class="audio-sliders" aria-label="사운드 볼륨 조절">
+                  <label class="vol-row" for="slider-bgm-vol">
+                    <span class="vol-label">BGM</span>
+                    <input id="slider-bgm-vol" class="vol-slider" type="range" min="0" max="100" step="5" value="100" />
+                    <span id="val-bgm-vol" class="vol-val">100%</span>
+                  </label>
+                  <label class="vol-row" for="slider-sfx-vol">
+                    <span class="vol-label">SFX</span>
+                    <input id="slider-sfx-vol" class="vol-slider" type="range" min="0" max="100" step="5" value="100" />
+                    <span id="val-sfx-vol" class="vol-val">100%</span>
+                  </label>
                 </div>
 
                 <div class="dip-group-label">CONTROLS · SYSTEM</div>
@@ -562,6 +575,7 @@
 
   <!-- 의존성 순서대로 로드 -->
   <script src="data.js"></script>
+  <script src="bgm_tracks.js"></script>
   <script src="audio.js"></script>
   <script src="combat.js"></script>
   <script src="renderer.js"></script>
