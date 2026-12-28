@@ -112,8 +112,138 @@ const RENDERER = (() => {
       canvas.height = targetH;
     }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingEnabled = false;
     bgGradCache = Object.create(null);
+  }
+
+  // ==================== 0. 32비트 도트 스프라이트 프리로더 & Auto-Trim 캐시 ====================
+
+  const SPRITE_MANIFEST = {
+    bg_stage1: { src: "assets/sprites/bg_stage1.png", cols: 1, rows: 1, noTrim: true },
+    bg_stage2: { src: "assets/sprites/bg_stage2.png", cols: 1, rows: 1, noTrim: true },
+    bg_stage3: { src: "assets/sprites/bg_stage3.png", cols: 1, rows: 1, noTrim: true },
+    bg_stage4: { src: "assets/sprites/bg_stage4.png", cols: 1, rows: 1, noTrim: true },
+    bg_stage5: { src: "assets/sprites/bg_stage5.png", cols: 1, rows: 1, noTrim: true },
+
+    player_falcon: { src: "assets/sprites/player_falcon.png", cols: 3, rows: 1 },
+    player_spit: { src: "assets/sprites/player_spit.png", cols: 3, rows: 1 },
+    player_fortress: { src: "assets/sprites/player_fortress.png", cols: 3, rows: 1 },
+    player_valkyrie: { src: "assets/sprites/player_valkyrie.png", cols: 3, rows: 1 },
+
+    boss1_p1: { src: "assets/sprites/boss1_p1.png", cols: 1, rows: 1 },
+    boss1_p2: { src: "assets/sprites/boss1_p2.png", cols: 1, rows: 1 },
+    boss2_p1: { src: "assets/sprites/boss2_p1.png", cols: 1, rows: 1 },
+    boss2_p2: { src: "assets/sprites/boss2_p2.png", cols: 1, rows: 1 },
+    boss3_p1: { src: "assets/sprites/boss3_p1.png", cols: 1, rows: 1 },
+    boss3_p2: { src: "assets/sprites/boss3_p2.png", cols: 1, rows: 1 },
+    boss4_p1: { src: "assets/sprites/boss4_p1.png", cols: 1, rows: 1 },
+    boss4_p2: { src: "assets/sprites/boss4_p2.png", cols: 1, rows: 1 },
+    boss5_p1: { src: "assets/sprites/boss5_p1.png", cols: 1, rows: 1 },
+    boss5_p2: { src: "assets/sprites/boss5_p2.png", cols: 1, rows: 1 },
+
+    enemies_air: { src: "assets/sprites/enemies_air.png", cols: 3, rows: 2 },
+    enemies_ground: { src: "assets/sprites/enemies_ground.png", cols: 2, rows: 2 },
+    items_sheet: { src: "assets/sprites/items_sheet.png", cols: 3, rows: 4 },
+    effects_sheet: { src: "assets/sprites/effects_sheet.png", cols: 6, rows: 4 },
+  };
+
+  const spriteSheets = Object.create(null);
+  const previewRedrawHooks = Object.create(null);
+  let trimCanvas = null;
+  let trimCtx = null;
+
+  // 스테이지 배경 페이드 전환 상태
+  let lastBgKey = null;
+  const bgFade = { prevKey: null, alpha: 0 };
+
+  function computeTrimmedCells(img, cols, rows, noTrim) {
+    const w = img.naturalWidth;
+    const h = img.naturalHeight;
+    const cells = new Array(cols * rows);
+
+    if (noTrim || typeof document === "undefined") {
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          const sx = Math.floor((c * w) / cols);
+          const sy = Math.floor((r * h) / rows);
+          const sw = Math.max(1, Math.floor(((c + 1) * w) / cols) - sx);
+          const sh = Math.max(1, Math.floor(((r + 1) * h) / rows) - sy);
+          cells[r * cols + c] = { img, sx, sy, sw, sh, aspect: sw / sh };
+        }
+      }
+      return cells;
+    }
+
+    if (!trimCanvas) {
+      trimCanvas = document.createElement("canvas");
+      trimCtx = trimCanvas.getContext("2d", { willReadFrequently: true });
+    }
+    trimCanvas.width = w;
+    trimCanvas.height = h;
+    trimCtx.clearRect(0, 0, w, h);
+    trimCtx.drawImage(img, 0, 0);
+
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const cellX = Math.floor((c * w) / cols);
+        const cellY = Math.floor((r * h) / rows);
+        const cellW = Math.max(1, Math.floor(((c + 1) * w) / cols) - cellX);
+        const cellH = Math.max(1, Math.floor(((r + 1) * h) / rows) - cellY);
+
+        let minX = cellW;
+        let minY = cellH;
+        let maxX = -1;
+        let maxY = -1;
+
+        try {
+          const data = trimCtx.getImageData(cellX, cellY, cellW, cellH).data;
+          const step = cellW > 512 || cellH > 512 ? 2 : 1;
+          for (let y = 0; y < cellH; y += step) {
+            const rowOff = y * cellW * 4;
+            for (let x = 0; x < cellW; x += step) {
+              if (data[rowOff + x * 4 + 3] > 12) {
+                if (x < minX) minX = x;
+                if (x > maxX) maxX = x;
+                if (y < minY) minY = y;
+                if (y > maxY) maxY = y;
+              }
+            }
+          }
+          if (maxX >= minX && maxY >= minY) {
+            minX = Math.max(0, minX - step);
+            minY = Math.max(0, minY - step);
+            maxX = Math.min(cellW - 1, maxX + step);
+            maxY = Math.min(cellH - 1, maxY + step);
+          }
+        } catch (err) {
+          // file:// 등 getImageData 보안 제한 환경에서는 원본 셀 영역으로 안전 폴백
+          minX = 0;
+          minY = 0;
+          maxX = cellW - 1;
+          maxY = cellH - 1;
+        }
+
+        if (maxX < minX || maxY < minY) {
+          cells[r * cols + c] = { img, sx: cellX, sy: cellY, sw: cellW, sh: cellH, aspect: cellW / cellH };
+        } else {
+          const sw = maxX - minX + 1;
+          const sh = maxY - minY + 1;
+          cells[r * cols + c] = {
+            img,
+            sx: cellX + minX,
+            sy: cellY + minY,
+            sw,
+            sh,
+            aspect: sw / sh,
+          };
+        }
+      }
+    }
+
+    // 스캔 직후 임시 오프스크린 버퍼 메모리 반환
+    trimCanvas.width = 1;
+    trimCanvas.height = 1;
+    return cells;
   }
 
   function initExternalSprites() {
@@ -123,6 +253,93 @@ const RENDERER = (() => {
       img.src = ext[key];
       externalImages[key] = img;
     });
+
+    Object.keys(SPRITE_MANIFEST).forEach((key) => {
+      if (spriteSheets[key]) return;
+      const def = SPRITE_MANIFEST[key];
+      const entry = {
+        img: null,
+        cols: def.cols,
+        rows: def.rows,
+        cells: null,
+        ready: false,
+        failed: false,
+      };
+      spriteSheets[key] = entry;
+
+      const img = new Image();
+      img.decoding = "async";
+      img.onload = () => {
+        if (img.naturalWidth > 0 && img.naturalHeight > 0) {
+          entry.img = img;
+          entry.cells = computeTrimmedCells(img, def.cols, def.rows, !!def.noTrim);
+          entry.ready = true;
+          if (key.startsWith("player_")) {
+            const shipId = key.slice(7);
+            const hook = previewRedrawHooks[shipId];
+            if (hook && hook.canvas) {
+              drawShipPreview(hook.canvas, shipId, hook.opts);
+            }
+          }
+        } else {
+          entry.failed = true;
+        }
+      };
+      img.onerror = () => {
+        entry.failed = true;
+      };
+      img.src = def.src;
+    });
+  }
+
+  function getSpriteImage(key) {
+    const entry = spriteSheets[key];
+    return entry && entry.ready ? entry.img : null;
+  }
+
+  function getSpriteCell(key, col = 0, row = 0) {
+    const entry = spriteSheets[key];
+    if (!entry || !entry.ready || !entry.cells) return null;
+    const c = Math.max(0, Math.min(entry.cols - 1, col));
+    const r = Math.max(0, Math.min(entry.rows - 1, row));
+    return entry.cells[r * entry.cols + c] || null;
+  }
+
+  function drawTrimmedCell(c, cell, x, y, maxW, maxH, opts = {}) {
+    if (!cell || !cell.img) return false;
+    let dw = maxW;
+    let dh = maxH;
+    if (cell.aspect >= maxW / maxH) {
+      dw = maxW;
+      dh = maxW / cell.aspect;
+    } else {
+      dh = maxH;
+      dw = maxH * cell.aspect;
+    }
+
+    c.save();
+    c.imageSmoothingEnabled = false;
+    if (opts.alpha !== undefined) c.globalAlpha *= opts.alpha;
+    if (opts.filter && opts.filter !== "none") c.filter = opts.filter;
+    c.translate(x, y);
+    if (opts.rotate) c.rotate(opts.rotate);
+    if (opts.flipX) c.scale(-1, 1);
+
+    const dx = -dw * 0.5;
+    const dy = -dh * 0.5;
+    c.drawImage(cell.img, cell.sx, cell.sy, cell.sw, cell.sh, dx, dy, dw, dh);
+
+    if (opts.flash) {
+      const passes = opts.flashPasses || 1;
+      const baseAlpha = c.globalAlpha;
+      c.globalCompositeOperation = "lighter";
+      c.globalAlpha = baseAlpha * (opts.flashAlpha || 0.78);
+      for (let p = 0; p < passes; p++) {
+        c.drawImage(cell.img, cell.sx, cell.sy, cell.sw, cell.sh, dx, dy, dw, dh);
+      }
+    }
+    c.restore();
+    return true;
   }
 
   function getExternalImage(key) {
@@ -204,10 +421,58 @@ const RENDERER = (() => {
     c.restore();
   }
 
-  // ==================== 1. 입체 스크롤 배경 (바다 / 사막 철도 / 석양 고공) ====================
+  // ==================== 1. 입체 스크롤 배경 (32비트 스프라이트 무한 종스크롤 + 폴백) ====================
 
-  function drawBackground(scrollY, stageDef, timeSec) {
+  const BG_KEY_BY_KIND = {
+    sea: "bg_stage1",
+    desert: "bg_stage2",
+    sunset: "bg_stage3",
+    arctic: "bg_stage4",
+    orbital: "bg_stage5",
+  };
+
+  function drawTiledBackgroundImage(img, scrollY, alpha = 1) {
+    const drawW = CFG.width;
+    const drawH = Math.max(1, Math.round(drawW * (img.naturalHeight / img.naturalWidth)));
+    const offsetY = ((scrollY % drawH) + drawH) % drawH;
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    if (alpha < 1) ctx.globalAlpha = alpha;
+    for (let y = offsetY - drawH; y < CFG.height; y += drawH) {
+      ctx.drawImage(img, 0, Math.floor(y), drawW, drawH + 1);
+    }
+    ctx.restore();
+  }
+
+  function drawBackground(scrollY, stageDef, timeSec, dt = 0) {
     const kind = (stageDef && stageDef.theme && stageDef.theme.kind) || "sea";
+    const bgKey =
+      (stageDef && stageDef.number >= 1 && stageDef.number <= 5
+        ? `bg_stage${stageDef.number}`
+        : BG_KEY_BY_KIND[kind]) || "bg_stage1";
+
+    if (lastBgKey && lastBgKey !== bgKey) {
+      bgFade.prevKey = lastBgKey;
+      bgFade.alpha = 1;
+    }
+    lastBgKey = bgKey;
+    if (bgFade.alpha > 0) {
+      bgFade.alpha = Math.max(0, bgFade.alpha - Math.max(0.001, dt || 0.016) * 1.35);
+      if (bgFade.alpha <= 0) bgFade.prevKey = null;
+    }
+
+    const bgImg = getSpriteImage(bgKey);
+    if (bgImg) {
+      drawTiledBackgroundImage(bgImg, scrollY, 1);
+      if (bgFade.prevKey && bgFade.alpha > 0.01) {
+        const prevImg = getSpriteImage(bgFade.prevKey);
+        if (prevImg) {
+          drawTiledBackgroundImage(prevImg, scrollY, bgFade.alpha);
+        }
+      }
+      return;
+    }
+
     if (kind === "desert") {
       drawDesertCanyon(scrollY, stageDef, timeSec);
     } else if (kind === "sunset") {
@@ -1059,12 +1324,65 @@ const RENDERER = (() => {
     const extImg = getExternalImage(shipId);
     if (!shadow && extImg) {
       c.save();
+      c.imageSmoothingEnabled = false;
       if (skinDef && skinDef.filter && skinDef.filter !== "none") c.filter = skinDef.filter;
       c.translate(x, y);
       c.rotate(bank * 0.14);
       c.scale((1 - Math.abs(bank) * 0.2) * scale, scale);
       c.drawImage(extImg, -extImg.width * 0.5, -extImg.height * 0.5);
       c.restore();
+      return;
+    }
+
+    // 32비트 도트 스프라이트 기체 (3열×1행: [0] 정면, [1] 좌측 뱅킹, [1] 좌우반전 우측 뱅킹)
+    const sheetKey = `player_${shipId}`;
+    const isBanking = Math.abs(bank) >= 0.22;
+    const playerCell = !shadow ? getSpriteCell(sheetKey, isBanking ? 1 : 0, 0) : null;
+    if (playerCell) {
+      const effScale = armoredMode ? scale * 1.38 : scale;
+      const baseSize = shipId === "fortress" ? 48 : shipId === "valkyrie" ? 46 : 44;
+      const drawSize = baseSize * effScale;
+      const flipX = isBanking && bank > 0;
+
+      // LV.4(MAX) 오라
+      if (power >= 4) {
+        const auraAlpha = 0.28 + Math.sin(timeSec * 14) * 0.12;
+        c.save();
+        c.translate(x, y);
+        c.strokeStyle =
+          shipId === "spit"
+            ? `rgba(56, 189, 248, ${auraAlpha.toFixed(2)})`
+            : shipId === "valkyrie"
+            ? `rgba(232, 121, 249, ${auraAlpha.toFixed(2)})`
+            : shipId === "fortress"
+            ? `rgba(249, 115, 22, ${auraAlpha.toFixed(2)})`
+            : `rgba(250, 204, 21, ${auraAlpha.toFixed(2)})`;
+        c.lineWidth = 1.6;
+        c.beginPath();
+        c.ellipse(0, 0, 24 * effScale, 21 * effScale, 0, 0, TWO_PI);
+        c.stroke();
+        c.restore();
+      }
+
+      // 포트리스-B 아머드 모드 오라
+      if (armoredMode) {
+        c.save();
+        c.translate(x, y);
+        c.fillStyle = "rgba(249, 115, 22, 0.24)";
+        c.strokeStyle = "#f97316";
+        c.lineWidth = 1.8;
+        c.beginPath();
+        c.arc(0, 0, 28 * scale, 0, TWO_PI);
+        c.fill();
+        c.stroke();
+        c.restore();
+      }
+
+      drawTrimmedCell(c, playerCell, x, y, drawSize, drawSize, {
+        flipX,
+        rotate: isBanking ? bank * 0.05 : bank * 0.08,
+        filter: skinDef && skinDef.filter ? skinDef.filter : null,
+      });
       return;
     }
 
@@ -1560,6 +1878,14 @@ const RENDERER = (() => {
   }
 
   function drawWingman(x, y, propPhase, shadow = false, shipId = "falcon") {
+    if (!shadow) {
+      const wingCell = getSpriteCell(`player_${shipId}`, 2, 0);
+      if (wingCell) {
+        drawTrimmedCell(ctx, wingCell, x, y, 22, 22);
+        return;
+      }
+    }
+
     ctx.save();
     ctx.translate(x, y);
     if (shadow) {
@@ -1640,17 +1966,71 @@ const RENDERER = (() => {
     ctx.restore();
   }
 
-  // ==================== 4. 32비트급 적 기체 7종 ====================
+  // ==================== 4. 32비트급 적 기체 (스프라이트 시트 매핑 + 폴백) ====================
+
+  const ENEMY_SPRITE_MAP = {
+    // 공중 적기 시트 (enemies_air.png, 3열×2행)
+    // Row 0: [0,0] 소형 프로펠러 / [1,0] 중형 제트 / [2,0] SF 드론
+    // Row 1: [0,1] 쌍발 폭격기 / [1,1] 중장갑 건십 / [2,1] SF 중형 코어 전함
+    fighter: { sheet: "enemies_air", col: 0, row: 0, size: 30 },
+    interceptor: { sheet: "enemies_air", col: 0, row: 0, size: 33 },
+    desert_ace: { sheet: "enemies_air", col: 1, row: 0, size: 34 },
+    ace_interceptor: { sheet: "enemies_air", col: 1, row: 0, size: 38 },
+    crimson_ace: { sheet: "enemies_air", col: 1, row: 0, size: 64 },
+    orbital_drone: { sheet: "enemies_air", col: 2, row: 0, size: 34 },
+    bomber: { sheet: "enemies_air", col: 0, row: 1, size: 58 },
+    transport: { sheet: "enemies_air", col: 0, row: 1, size: 48 },
+    night_bomber: { sheet: "enemies_air", col: 0, row: 1, size: 60 },
+    sky_cruiser: { sheet: "enemies_air", col: 1, row: 1, size: 66 },
+    heavy_gunship: { sheet: "enemies_air", col: 1, row: 1, size: 68 },
+    eclipse_guard: { sheet: "enemies_air", col: 2, row: 1, size: 74 },
+
+    // 지상·해상 적기 시트 (enemies_ground.png, 2열×2행)
+    // Row 0: [0,0] 탱크 / [1,0] 고정 벙커 포탑
+    // Row 1: [0,1] 해상 구축함 / [1,1] SF 에너지 코어 포탑
+    aa_tank: { sheet: "enemies_ground", col: 0, row: 0, size: 36, aimRotate: true },
+    armored_vanguard: { sheet: "enemies_ground", col: 0, row: 0, size: 70 },
+    turret: { sheet: "enemies_ground", col: 1, row: 0, size: 32, aimRotate: true },
+    rail_turret: { sheet: "enemies_ground", col: 1, row: 0, size: 38 },
+    supply_bunker: { sheet: "enemies_ground", col: 1, row: 0, size: 40 },
+    oil_tank: { sheet: "enemies_ground", col: 1, row: 0, size: 34 },
+    gunboat: { sheet: "enemies_ground", col: 0, row: 1, size: 42 },
+    destroyer: { sheet: "enemies_ground", col: 0, row: 1, size: 68 },
+    ice_corvette: { sheet: "enemies_ground", col: 0, row: 1, size: 46 },
+    sub_carrier: { sheet: "enemies_ground", col: 0, row: 1, size: 78 },
+    frost_cruiser: { sheet: "enemies_ground", col: 0, row: 1, size: 80 },
+    sea_mine: { sheet: "enemies_ground", col: 1, row: 1, size: 32 },
+  };
 
   function drawEnemy(e, timeSec, player, shadow = false) {
     const flash = e.hitFlash > 0;
     const extImg = getExternalImage(e.def.sprite);
     if (!shadow && !flash && extImg) {
       ctx.save();
+      ctx.imageSmoothingEnabled = false;
       ctx.translate(e.x, e.y);
       ctx.drawImage(extImg, -extImg.width * 0.5, -extImg.height * 0.5);
       ctx.restore();
       return;
+    }
+
+    if (!shadow) {
+      const mapDef = ENEMY_SPRITE_MAP[e.id];
+      if (mapDef) {
+        const cell = getSpriteCell(mapDef.sheet, mapDef.col, mapDef.row);
+        if (cell) {
+          let rot = 0;
+          if (mapDef.aimRotate && player) {
+            rot = Math.atan2(player.y - e.y, player.x - e.x) - Math.PI * 0.5;
+          }
+          drawTrimmedCell(ctx, cell, e.x, e.y, mapDef.size, mapDef.size, {
+            rotate: rot,
+            flash,
+            flashAlpha: 0.82,
+          });
+          return;
+        }
+      }
     }
 
     ctx.save();
@@ -2675,38 +3055,74 @@ const RENDERER = (() => {
     ctx.restore();
   }
 
+  const BOSS_SPRITE_PREFIX = {
+    iron_dreadnought: "boss1",
+    armored_train: "boss2",
+    sky_citadel: "boss3",
+    leviathan_sub: "boss4",
+    eclipse_emperor: "boss5",
+  };
+
   function drawBoss(boss, timeSec, player) {
-    // v3.0 5종 보스 공통 2페이즈 메카 변신 (좌우 기계 팔/포대 전개)
-    if (boss.phase >= 2 && boss.phase2Anim > 0.02 && !boss.submerged) {
-      const spread = boss.phase2Anim * 24;
+    const bossPrefix = BOSS_SPRITE_PREFIX[boss.def.id] || "boss1";
+    const bossSpriteKey = `${bossPrefix}_${boss.phase >= 2 ? "p2" : "p1"}`;
+    const bossCell = getSpriteCell(bossSpriteKey, 0, 0);
+
+    if (bossCell) {
+      const flash = boss.hitFlash > 0;
       ctx.save();
-      ctx.translate(boss.x, boss.y);
-      [-1, 1].forEach((side) => {
-        const ax = side * (boss.def.width * 0.36 + spread);
-        ctx.fillStyle = "#334155";
-        ctx.strokeStyle = "#facc15";
-        ctx.lineWidth = 1.4;
+      // ST.4 레비아탄 잠수 시 수면 파문 + 반투명 처리
+      if (boss.submerged) {
+        const pulse = (timeSec * 2.2) % 1;
+        ctx.strokeStyle = `rgba(186, 230, 253, ${(0.55 * (1 - pulse)).toFixed(2)})`;
+        ctx.lineWidth = 2;
         ctx.beginPath();
-        ctx.roundRect(ax - 12, -10, 24, 34, 4);
-        ctx.fill();
+        ctx.ellipse(boss.x, boss.y, 68 + pulse * 54, 34 + pulse * 26, 0, 0, TWO_PI);
         ctx.stroke();
-        // 팔 포구
-        ctx.fillStyle = "#ef4444";
-        ctx.fillRect(ax - 4, 20, 8, 9);
+      }
+      const targetW = Math.max(boss.def.width * 1.06, 230);
+      const targetH = Math.max(boss.def.height * 1.85, 200);
+      const transformShakeX = boss.transformTimer > 0 ? (Math.random() - 0.5) * 6 : 0;
+      const transformShakeY = boss.transformTimer > 0 ? (Math.random() - 0.5) * 4 : 0;
+      drawTrimmedCell(ctx, bossCell, boss.x + transformShakeX, boss.y + transformShakeY, targetW, targetH, {
+        alpha: boss.submerged ? 0.34 : 1,
+        flash: flash || (boss.transformTimer > 0 && Math.floor(timeSec * 24) % 2 === 0),
+        flashAlpha: 0.85,
+        flashPasses: 2,
       });
       ctx.restore();
-    }
-
-    if (boss.def.id === "armored_train") {
-      drawArmoredTrainBoss(boss, timeSec, player);
-    } else if (boss.def.id === "sky_citadel") {
-      drawSkyCitadelBoss(boss, timeSec, player);
-    } else if (boss.def.id === "leviathan_sub") {
-      drawLeviathanSubBoss(boss, timeSec, player);
-    } else if (boss.def.id === "eclipse_emperor") {
-      drawEclipseEmperorBoss(boss, timeSec, player);
     } else {
-      drawDreadnoughtBoss(boss, timeSec, player);
+      // 폴백: 기존 도형 보스 렌더러
+      if (boss.phase >= 2 && boss.phase2Anim > 0.02 && !boss.submerged) {
+        const spread = boss.phase2Anim * 24;
+        ctx.save();
+        ctx.translate(boss.x, boss.y);
+        [-1, 1].forEach((side) => {
+          const ax = side * (boss.def.width * 0.36 + spread);
+          ctx.fillStyle = "#334155";
+          ctx.strokeStyle = "#facc15";
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.roundRect(ax - 12, -10, 24, 34, 4);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = "#ef4444";
+          ctx.fillRect(ax - 4, 20, 8, 9);
+        });
+        ctx.restore();
+      }
+
+      if (boss.def.id === "armored_train") {
+        drawArmoredTrainBoss(boss, timeSec, player);
+      } else if (boss.def.id === "sky_citadel") {
+        drawSkyCitadelBoss(boss, timeSec, player);
+      } else if (boss.def.id === "leviathan_sub") {
+        drawLeviathanSubBoss(boss, timeSec, player);
+      } else if (boss.def.id === "eclipse_emperor") {
+        drawEclipseEmperorBoss(boss, timeSec, player);
+      } else {
+        drawDreadnoughtBoss(boss, timeSec, player);
+      }
     }
 
     // v3.1 테크니컬 보너스 약점 발광 코어 & 회전 조준 링 (변신 및 무적 완료 후 2.2초)
@@ -3618,11 +4034,32 @@ const RENDERER = (() => {
     return sp;
   }
 
+  const ITEM_SPRITE_MAP = {
+    power: { col: 0, row: 0, size: 24 },
+    max: { col: 1, row: 0, size: 26 },
+    weapon: { col: 2, row: 0, size: 24 },
+    bomb: { col: 0, row: 1, size: 24 },
+    medal_gold: { col: 1, row: 3, size: 22 },
+    medal_peak: { col: 2, row: 3, size: 25 },
+    charge: { col: 2, row: 1, size: 22 },
+    shield: { col: 0, row: 2, size: 24 },
+    heal: { col: 1, row: 2, size: 24 },
+    hidden_medal: { col: 2, row: 2, size: 26 },
+    star: { col: 0, row: 3, size: 15 },
+  };
+
   function drawItem(it, timeSec) {
     const x = it.x;
     const y = it.y;
 
     if (it.type === "star") {
+      const starCell = getSpriteCell("items_sheet", ITEM_SPRITE_MAP.star.col, ITEM_SPRITE_MAP.star.row);
+      if (starCell) {
+        drawTrimmedCell(ctx, starCell, x, y, ITEM_SPRITE_MAP.star.size, ITEM_SPRITE_MAP.star.size, {
+          rotate: timeSec * 6 + it.age * 4,
+        });
+        return;
+      }
       const sp = getBakedItemSprite("star");
       if (sp) {
         ctx.save();
@@ -3639,9 +4076,18 @@ const RENDERER = (() => {
       const maxBounces = it.bounceLimit || CFG.powerBounceLimit || 5;
       const remBounces = maxBounces - (it.bounces || 0);
       const lowBounceBlink = isP && remBounces <= 2 && Math.floor(timeSec * 16) % 2 === 0;
+      const pulse = 1 + Math.sin(timeSec * 10 + it.age * 4) * 0.06;
+      const itemDef = ITEM_SPRITE_MAP[it.type];
+      const itemCell = itemDef ? getSpriteCell("items_sheet", itemDef.col, itemDef.row) : null;
+      if (itemCell) {
+        const s = itemDef.size * pulse;
+        drawTrimmedCell(ctx, itemCell, x, y, s, s, {
+          alpha: lowBounceBlink ? 0.3 : 1,
+        });
+        return;
+      }
       const sp = getBakedItemSprite(it.type);
       if (sp) {
-        const pulse = 1 + Math.sin(timeSec * 10 + it.age * 4) * 0.06;
         ctx.save();
         if (lowBounceBlink) ctx.globalAlpha = 0.3;
         ctx.translate(x, y);
@@ -3653,6 +4099,13 @@ const RENDERER = (() => {
     } else if (it.type === "hidden_medal") {
       // v3.0 숨겨진 지형 보너스 (황금 에이스 훈장 / 1UP 조각)
       const bob = Math.sin(it.age * 9) * 2;
+      const oneUpCell = getSpriteCell("items_sheet", ITEM_SPRITE_MAP.hidden_medal.col, ITEM_SPRITE_MAP.hidden_medal.row);
+      if (oneUpCell) {
+        const pulse = 1 + Math.sin(timeSec * 12) * 0.07;
+        const s = ITEM_SPRITE_MAP.hidden_medal.size * pulse;
+        drawTrimmedCell(ctx, oneUpCell, x, y + bob, s, s);
+        return;
+      }
       ctx.save();
       ctx.translate(x, y + bob);
       const glow = 15 + Math.sin(timeSec * 16) * 2.5;
@@ -3682,9 +4135,26 @@ const RENDERER = (() => {
     } else if (it.type === "medal") {
       const tier = COMBAT.getMedalTier(it.age);
       const bob = Math.sin(it.age * 8) * 1.5;
+      const mDef = tier.isPeak ? ITEM_SPRITE_MAP.medal_peak : ITEM_SPRITE_MAP.medal_gold;
+      const medalCell = getSpriteCell("items_sheet", mDef.col, mDef.row);
+      if (medalCell) {
+        const pulse = tier.isPeak ? 1.08 + Math.sin(timeSec * 18) * 0.08 : 1;
+        drawTrimmedCell(ctx, medalCell, x, y + bob, mDef.size * pulse, mDef.size * pulse, {
+          flash: tier.isPeak && Math.floor(timeSec * 14) % 2 === 0,
+          flashAlpha: 0.45,
+        });
+        return;
+      }
       const sp = getBakedItemSprite(tier.isPeak ? "medal_peak" : "medal_normal");
       if (sp) {
         ctx.drawImage(sp.canvas, x - sp.hw, y + bob - sp.hh, sp.w, sp.h);
+        return;
+      }
+    } else if (ITEM_SPRITE_MAP[it.type]) {
+      const def = ITEM_SPRITE_MAP[it.type];
+      const cell = getSpriteCell("items_sheet", def.col, def.row);
+      if (cell) {
+        drawTrimmedCell(ctx, cell, x, y, def.size, def.size);
         return;
       }
     }
@@ -4014,9 +4484,26 @@ const RENDERER = (() => {
   }
 
   function drawMuzzleFlashes(flashes) {
+    const hasEffectSheet = !!getSpriteImage("effects_sheet");
     for (let i = 0; i < flashes.length; i++) {
       const mf = flashes[i];
-      const alpha = Math.max(0, 1 - mf.age / mf.life);
+      const frac = Math.min(0.999, Math.max(0, mf.age / Math.max(0.001, mf.life)));
+      const alpha = Math.max(0, 1 - frac);
+
+      if (hasEffectSheet) {
+        const frame = Math.min(2, Math.floor(frac * 3));
+        const cell = getSpriteCell("effects_sheet", 3 + frame, 3);
+        if (cell) {
+          const sz = Math.max(12, mf.size * 2.4);
+          // effects_sheet 4행 col 3~5 총구 화염은 +X(우측) 방향이므로 -90° 회전해 위쪽(-Y) 사격에 정렬
+          drawTrimmedCell(ctx, cell, mf.x, mf.y - sz * 0.25, sz, sz, {
+            rotate: -Math.PI * 0.5,
+            alpha,
+          });
+          continue;
+        }
+      }
+
       const r = mf.size * (0.7 + (mf.age / mf.life) * 0.5);
       ctx.save();
       ctx.globalAlpha = alpha;
@@ -4285,10 +4772,22 @@ const RENDERER = (() => {
   }
 
   function drawExplosions(explosions) {
+    const hasEffectSheet = !!getSpriteImage("effects_sheet");
     for (let i = 0; i < explosions.length; i++) {
       const ex = explosions[i];
-      const p = Math.min(1, ex.age / ex.life);
+      const p = Math.min(0.999, Math.max(0, ex.age / Math.max(0.001, ex.life)));
       const baseR = ex.radius;
+
+      if (hasEffectSheet) {
+        const row = baseR >= 28 ? 2 : baseR >= 18 ? 1 : 0;
+        const frame = Math.min(5, Math.floor(p * 6));
+        const cell = getSpriteCell("effects_sheet", frame, row);
+        if (cell) {
+          const drawSize = baseR * (row === 2 ? 3.4 : row === 1 ? 3.2 : 3.0);
+          drawTrimmedCell(ctx, cell, ex.x, ex.y, drawSize, drawSize);
+          continue;
+        }
+      }
 
       ctx.save();
       ctx.translate(ex.x, ex.y);
@@ -4355,9 +4854,10 @@ const RENDERER = (() => {
   }
 
   function drawParticles(particles) {
+    const hasEffectSheet = !!getSpriteImage("effects_sheet");
     for (let i = 0; i < particles.length; i++) {
       const pt = particles[i];
-      const frac = Math.min(1, pt.age / pt.life);
+      const frac = Math.min(0.999, Math.max(0, pt.age / Math.max(0.001, pt.life)));
       const alpha = Math.max(0, 1 - frac);
 
       if (pt.kind === "smoke") {
@@ -4366,6 +4866,15 @@ const RENDERER = (() => {
         ctx.arc(pt.x, pt.y, pt.size * (0.8 + frac * 1.4), 0, TWO_PI);
         ctx.fill();
       } else if (pt.kind === "spark") {
+        if (hasEffectSheet) {
+          const frame = Math.min(2, Math.floor(frac * 3));
+          const sparkCell = getSpriteCell("effects_sheet", frame, 3);
+          if (sparkCell) {
+            const sz = Math.max(10, pt.size * 5.2);
+            drawTrimmedCell(ctx, sparkCell, pt.x, pt.y, sz, sz, { alpha });
+            continue;
+          }
+        }
         ctx.save();
         ctx.globalAlpha = alpha;
         ctx.strokeStyle = pt.color;
@@ -4562,6 +5071,7 @@ const RENDERER = (() => {
   // ==================== 10. 타이틀 기체 프리뷰 렌더링 ====================
 
   function drawShipPreview(previewCanvas, shipId, opts = {}) {
+    previewRedrawHooks[shipId] = { canvas: previewCanvas, opts: { ...opts } };
     const pctx = previewCanvas.getContext("2d");
     const pdpr = Math.min(window.devicePixelRatio || 1, 2);
     const cssSize = opts.size || 52;
@@ -4570,6 +5080,7 @@ const RENDERER = (() => {
       previewCanvas.height = cssSize * pdpr;
     }
     pctx.setTransform(pdpr, 0, 0, pdpr, 0, 0);
+    pctx.imageSmoothingEnabled = false;
     pctx.clearRect(0, 0, cssSize, cssSize);
 
     drawPlayerAircraft(pctx, shipId, cssSize * 0.5, cssSize * 0.52, {
@@ -4577,7 +5088,7 @@ const RENDERER = (() => {
       propPhase: opts.propPhase !== undefined ? opts.propPhase : 0.7,
       timeSec: opts.timeSec !== undefined ? opts.timeSec : 0.2,
       boost: opts.boost || 1.15,
-      scale: opts.scale || 1.05,
+      scale: opts.scale || (cssSize <= 38 ? 0.72 : 1.05),
       skinId: opts.skinId || "default",
     });
   }
@@ -4596,6 +5107,7 @@ const RENDERER = (() => {
       targetCanvas.height = th;
     }
     sc.setTransform(sdpr, 0, 0, sdpr, 0, 0);
+    sc.imageSmoothingEnabled = false;
 
     // 1) 격납고 메탈 그리드 배경 (스크롤)
     sc.fillStyle = "#060e1c";
@@ -4698,14 +5210,19 @@ const RENDERER = (() => {
 
     // 4) 보조기(윙맨) LV.2+ 시연
     if (lv >= 2) {
+      const showcaseWingCell = getSpriteCell(`player_${shipId}`, 2, 0);
       [-24, 24].forEach((ox) => {
-        sc.fillStyle = "#38bdf8";
-        sc.beginPath();
-        sc.moveTo(shipX + ox, shipY - 4);
-        sc.lineTo(shipX + ox + 5, shipY + 6);
-        sc.lineTo(shipX + ox - 5, shipY + 6);
-        sc.closePath();
-        sc.fill();
+        if (showcaseWingCell) {
+          drawTrimmedCell(sc, showcaseWingCell, shipX + ox, shipY + 2, 18, 18);
+        } else {
+          sc.fillStyle = "#38bdf8";
+          sc.beginPath();
+          sc.moveTo(shipX + ox, shipY - 4);
+          sc.lineTo(shipX + ox + 5, shipY + 6);
+          sc.lineTo(shipX + ox - 5, shipY + 6);
+          sc.closePath();
+          sc.fill();
+        }
       });
     }
 
@@ -4776,6 +5293,7 @@ const RENDERER = (() => {
   function renderGame(state, titleScrollY, dt, timeSec) {
     if (!ctx) return;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.imageSmoothingEnabled = false;
 
     const activeStage = state ? state.stageDef : GAME_DATA.STAGES[0];
     const scrollVal = state ? state.scrollY : titleScrollY;
@@ -4789,8 +5307,8 @@ const RENDERER = (() => {
       ctx.translate(sx, sy);
     }
 
-    // 1) 스테이지 테마별 배경 (바다 / 사막 철도 / 석양 고공)
-    drawBackground(scrollVal, activeStage, timeSec);
+    // 1) 스테이지 테마별 배경 (32비트 스프라이트 무한 종스크롤 + 스테이지 페이드)
+    drawBackground(scrollVal, activeStage, timeSec, dt);
 
     if (!state) {
       updateAndDrawLowerClouds(dt);
