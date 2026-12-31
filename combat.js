@@ -172,6 +172,7 @@ const COMBAT = (() => {
       items: [],
       bombs: [],
       wrecks: [],
+      detachedParts: [],
       explosions: [],
       muzzleFlashes: [],
       particles: [],
@@ -2417,10 +2418,13 @@ const COMBAT = (() => {
         const px = boss.x + pt.def.offsetX;
         const py = boss.y + pt.def.offsetY;
         addScore(state, pt.def.score);
-        AUDIO.playExplosion("large");
-        spawnExplosion(state, px, py, 30, "#f97316");
-        addHitstop(state, 0.045);
-        addShake(state, 7, 0.32);
+        if (AUDIO.playPartBreak) AUDIO.playPartBreak();
+        else AUDIO.playExplosion("large");
+        spawnExplosion(state, px, py, 36, "#f97316");
+        if (state.detachedParts) state.detachedParts.push({ x: px, y: py, partId: pt.def.id });
+        addHitstop(state, 0.065);
+        addShake(state, 11, 0.4);
+        addFlash(state, "#fde047", 0.24);
         addFloatingText(state, px, py - 10, `${pt.def.name} 파괴!`, "#facc15");
         if (pt.def.drop) spawnItem(state, pt.def.drop, px, py);
 

@@ -798,11 +798,11 @@ const SoundEngine = (() => {
       pitchTone("sine", 130, 34, 0.30, 0.34, 0, 0.004);
       fmSfx({ startFreq: 165, endFreq: 42, duration: 0.26, volume: 0.20, carrierType: "sawtooth", modRatio: 1.4, modIndex: 260, modEndIndex: 25 });
     } else if (size === "large") {
-      // 대형 폭발: 강렬한 2단 충격 + 깊은 저음 울림
-      filteredNoise({ kind: "pink", filterType: "lowpass", freqStart: 1050, freqEnd: 85, duration: 0.56, volume: 0.46, q: 1.3 });
-      pitchTone("sine", 115, 28, 0.48, 0.40, 0, 0.004);
-      filteredNoise({ kind: "white", filterType: "bandpass", freqStart: 780, freqEnd: 160, duration: 0.38, volume: 0.24, delay: 0.07, q: 0.9 });
-      fmSfx({ startFreq: 145, endFreq: 34, duration: 0.44, volume: 0.24, delay: 0.05, carrierType: "sawtooth", modRatio: 1.35, modIndex: 320, modEndIndex: 30 });
+      // 대형 폭발: 강렬한 3단 아케이드 충격 + 깊은 우퍼 서브베이스
+      filteredNoise({ kind: "pink", filterType: "lowpass", freqStart: 1250, freqEnd: 75, duration: 0.62, volume: 0.54, q: 1.4 });
+      pitchTone("sine", 120, 24, 0.54, 0.48, 0, 0.003);
+      filteredNoise({ kind: "white", filterType: "bandpass", freqStart: 950, freqEnd: 160, duration: 0.42, volume: 0.28, delay: 0.05, q: 0.9 });
+      fmSfx({ startFreq: 165, endFreq: 30, duration: 0.48, volume: 0.28, delay: 0.04, carrierType: "sawtooth", modRatio: 1.35, modIndex: 360, modEndIndex: 30 });
     } else {
       // 보스 격파: "콰-콰-콰쾅!" 5단 연쇄 폭발 + 거대한 파이널 저음 울림
       const bursts = [0, 0.15, 0.31, 0.48, 0.68];
@@ -1138,6 +1138,14 @@ const SoundEngine = (() => {
     playShoot,
     playHit,
     playExplosion,
+    playPartBreak() {
+      if (!canPlaySfx("part_break", 90)) return;
+      // 중금속 장갑 파열 + 2단 묵직한 아케이드 폭발
+      filteredNoise({ kind: "white", filterType: "bandpass", freqStart: 2400, freqEnd: 420, duration: 0.22, volume: 0.36, q: 1.8, attack: 0.002 });
+      fmSfx({ startFreq: 420, endFreq: 68, duration: 0.36, volume: 0.32, carrierType: "sawtooth", modRatio: 2.35, modIndex: 480, modEndIndex: 40, attack: 0.002 });
+      filteredNoise({ kind: "pink", filterType: "lowpass", freqStart: 1300, freqEnd: 70, duration: 0.65, volume: 0.56, delay: 0.04, q: 1.3 });
+      pitchTone("sine", 130, 22, 0.58, 0.52, 0.02, 0.003);
+    },
     playPowerUp,
     playBombPickup,
     playMedal,

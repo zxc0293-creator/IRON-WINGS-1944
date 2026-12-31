@@ -6,7 +6,7 @@
     name="viewport"
     content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
   />
-  <title>IRON WINGS 1944 v3.4 — ARCADE EDITION</title>
+  <title>IRON WINGS 1944 v4.0 — 3D ARCADE EDITION</title>
   <meta name="theme-color" content="#081221" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -32,7 +32,7 @@
         <div class="marquee-bolts"><span></span><span></span></div>
         <div class="marquee-content">
           <span class="marquee-tag">VERTICAL ARCADE SHOOTER</span>
-          <span class="marquee-title">IRON WINGS <em>1944</em><span class="marquee-ver">VER 3.4</span></span>
+          <span class="marquee-title">IRON WINGS <em>1944</em><span class="marquee-ver">VER 4.0 3D</span></span>
           <span class="marquee-tag">1P · 60FPS · HI-RES</span>
         </div>
         <div class="marquee-bolts"><span></span><span></span></div>
@@ -71,7 +71,9 @@
         <!-- 중앙 CRT 모니터 베젤 & 9:16 게임 화면 + 모바일 조종 덱 -->
         <div class="cabinet-bezel">
           <div id="game-wrap">
-            <!-- 9:16 논리 해상도 (360 x 640~700, HiDPI 스케일링) -->
+            <!-- 3D WebGL 전투 월드 레이어 (Three.js) -->
+            <canvas id="game-canvas-3d" aria-hidden="true"></canvas>
+            <!-- 9:16 논리 해상도 (360 x 640~700, HiDPI 2D 탄막·FX 오버레이) -->
             <canvas id="game-canvas" width="360" height="640"></canvas>
             <!-- 아케이드 CRT 스캔라인 오버레이 (경량 단층) -->
             <div id="crt-overlay" class="crt-overlay" aria-hidden="true"></div>
@@ -574,11 +576,15 @@
   </main>
 
   <!-- 의존성 순서대로 로드 -->
+  <script src="vendor/three.min.js"></script>
   <script src="data.js"></script>
   <script src="bgm_tracks.js"></script>
   <script src="audio.js"></script>
   <script src="combat.js"></script>
+  <script src="models3d.js"></script>
+  <script src="world3d.js"></script>
   <script src="renderer.js"></script>
+  <script src="renderer3d.js"></script>
   <script src="engine.js"></script>
 </body>
 </html>

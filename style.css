@@ -396,11 +396,24 @@ body {
   color: #140c02;
 }
 
-/* ==================== 캔버스 · 경량 CRT 스캔라인 · 아케이드 셔터 전환 ==================== */
-#game-canvas {
+/* ==================== 캔버스 · 3D WebGL 듀얼 레이어 · 경량 CRT 스캔라인 ==================== */
+#game-canvas-3d {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
   display: block;
   width: 100%;
   height: 100%;
+  pointer-events: none;
+}
+
+#game-canvas {
+  position: relative;
+  z-index: 2;
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: transparent;
   touch-action: none;
 }
 

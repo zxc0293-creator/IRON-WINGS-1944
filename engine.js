@@ -37,6 +37,8 @@
     '<svg class="hud-svg-icon" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="9.5" r="4.8" fill="#ef4444" stroke="#fef08a" stroke-width="1"/><rect x="6.6" y="2.5" width="2.8" height="2.6" rx="0.6" fill="#f97316"/><path d="M8 1v1.5M5.5 2l1 1M10.5 2l-1 1" stroke="#fef08a" stroke-width="1.2" stroke-linecap="round"/></svg>';
 
   const canvas = document.getElementById("game-canvas");
+  const canvas3d = document.getElementById("game-canvas-3d");
+  const ACTIVE_RENDERER = typeof RENDERER3D !== "undefined" ? RENDERER3D : RENDERER;
 
   // DOM 참조
   const el = {
@@ -535,11 +537,11 @@
     if (el.fullActionBar) {
       el.fullActionBar.classList.toggle("hidden", !(mode === "PLAYING" && touchLayout === "full"));
     }
-    if (RENDERER && RENDERER.setDeckMode) {
-      RENDERER.setDeckMode(mode === "PLAYING" && touchLayout === "deck");
+    if (ACTIVE_RENDERER && ACTIVE_RENDERER.setDeckMode) {
+      ACTIVE_RENDERER.setDeckMode(mode === "PLAYING" && touchLayout === "deck");
     }
-    if (RENDERER && RENDERER.resize) {
-      requestAnimationFrame(() => RENDERER.resize());
+    if (ACTIVE_RENDERER && ACTIVE_RENDERER.resize) {
+      requestAnimationFrame(() => ACTIVE_RENDERER.resize());
     }
   }
 
@@ -554,8 +556,8 @@
   function applyQualityUi() {
     CFG.quality = qualityMode;
     CFG.activeMaxParticles = qualityMode === "lite" ? 80 : CFG.maxParticles || 150;
-    if (RENDERER && RENDERER.setQuality) {
-      RENDERER.setQuality(qualityMode);
+    if (ACTIVE_RENDERER && ACTIVE_RENDERER.setQuality) {
+      ACTIVE_RENDERER.setQuality(qualityMode);
     }
     if (el.btnToggleQuality) {
       el.btnToggleQuality.textContent = qualityMode === "lite" ? "QUAL: LITE" : "QUAL: HIGH";
@@ -1187,7 +1189,7 @@
 
       const preview = document.createElement("canvas");
       preview.className = "ship-preview";
-      RENDERER.drawShipPreview(preview, ship.id, { size: 34, skinId: selectedSkinId });
+      ACTIVE_RENDERER.drawShipPreview(preview, ship.id, { size: 34, skinId: selectedSkinId });
       previewCanvases[ship.id] = preview;
 
       const nameEl = document.createElement("div");
@@ -2183,7 +2185,7 @@
       }
     };
     const syncViewportResize = () => {
-      RENDERER.resize();
+      ACTIVE_RENDERER.resize();
       clampPlayerToViewport();
       updateFullscreenUi();
     };
@@ -2527,8 +2529,8 @@
           }
         }
         // 중앙 라이브 미니 캔버스 시연 (LV.1 -> LV.4 진화 탄환 발사)
-        if (el.showcaseCanvas && RENDERER.drawShipShowcase) {
-          const demoLv = RENDERER.drawShipShowcase(
+        if (el.showcaseCanvas && ACTIVE_RENDERER.drawShipShowcase) {
+          const demoLv = ACTIVE_RENDERER.drawShipShowcase(
             el.showcaseCanvas,
             selectedShipId,
             showcaseDemo,
@@ -2544,7 +2546,7 @@
         // 선택된 기체 슬롯 프리뷰 프로펠러 애니메이션
         const activeCanvas = previewCanvases[selectedShipId];
         if (activeCanvas) {
-          RENDERER.drawShipPreview(activeCanvas, selectedShipId, {
+          ACTIVE_RENDERER.drawShipPreview(activeCanvas, selectedShipId, {
             size: 34,
             propPhase: timeSec * 42,
             timeSec,
@@ -2648,7 +2650,7 @@
       }
 
       const freezeDt = mode === "PAUSED" || mode === "CONTINUE" || mode === "NAME_ENTRY" ? 0 : dt;
-      RENDERER.renderGame(state, titleScrollY, freezeDt, timeSec);
+      ACTIVE_RENDERER.renderGame(state, titleScrollY, freezeDt, timeSec);
     } catch (err) {
       console.error("[IRON WINGS] Frame error recovered:", err);
     }
@@ -2700,7 +2702,7 @@
   // ==================== 초기화 ====================
 
   function init() {
-    RENDERER.init(canvas);
+    ACTIVE_RENDERER.init(canvas, canvas3d);
     applyCrtSetting();
     applyQualityUi();
     applyAutoBombUi();
