@@ -6,7 +6,7 @@
     name="viewport"
     content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
   />
-  <title>IRON WINGS 1944 v4.0 — 3D ARCADE EDITION</title>
+  <title>IRON WINGS 1944 v5.0 — 2D ARCADE EDITION</title>
   <meta name="theme-color" content="#081221" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -21,7 +21,7 @@
     href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=Press+Start+2P&display=swap"
     rel="stylesheet"
   />
-  <link rel="stylesheet" href="style.css?v=4.0.1" />
+  <link rel="stylesheet" href="style.css?v=5.0.0" />
 </head>
 <body>
   <main id="game-shell">
@@ -32,7 +32,7 @@
         <div class="marquee-bolts"><span></span><span></span></div>
         <div class="marquee-content">
           <span class="marquee-tag">VERTICAL ARCADE SHOOTER</span>
-          <span class="marquee-title">IRON WINGS <em>1944</em><span class="marquee-ver">VER 4.0 3D</span></span>
+          <span class="marquee-title">IRON WINGS <em>1944</em><span class="marquee-ver">VER 5.0 2D</span></span>
           <span class="marquee-tag">1P · 60FPS · HI-RES</span>
         </div>
         <div class="marquee-bolts"><span></span><span></span></div>
@@ -71,9 +71,7 @@
         <!-- 중앙 CRT 모니터 베젤 & 9:16 게임 화면 + 모바일 조종 덱 -->
         <div class="cabinet-bezel">
           <div id="game-wrap">
-            <!-- 3D WebGL 전투 월드 레이어 (Three.js) -->
-            <canvas id="game-canvas-3d" aria-hidden="true"></canvas>
-            <!-- 9:16 논리 해상도 (360 x 640~700, HiDPI 2D 탄막·FX 오버레이) -->
+            <!-- 9:16 논리 해상도 (360 x 640~700, 32비트 고화질 HiDPI 2D 캔버스) -->
             <canvas id="game-canvas" width="360" height="640"></canvas>
             <!-- 아케이드 CRT 스캔라인 오버레이 (경량 단층) -->
             <div id="crt-overlay" class="crt-overlay" aria-hidden="true"></div>
@@ -198,8 +196,8 @@
               <img class="splash-art" src="assets/keyart.jpg" alt="IRON WINGS 1944" />
               <div class="splash-vignette" aria-hidden="true"></div>
               <div class="splash-footer">
-                <div class="splash-bar"><div class="splash-bar-fill"></div></div>
-                <div class="splash-hint">3D ARCADE EDITION v4.0 · TAP TO SKIP</div>
+                <div class="splash-bar"><div id="splash-bar-fill" class="splash-bar-fill"></div></div>
+                <div id="splash-hint" class="splash-hint">2D ARCADE EDITION v5.0 · LOADING ROM...</div>
               </div>
             </section>
 
@@ -224,14 +222,14 @@
               <!-- 중앙 뷰 1: 상단 컴팩트 v4.0 3D 아케이드 배지 -->
               <div id="attract-hero" class="attract-hero">
                 <div class="logo-emblem keyart-badge-only">
-                  <div class="logo-update-emblem" aria-label="4.0 3D 아케이드 에디션">
+                  <div class="logo-update-emblem" aria-label="5.0 2D 아케이드 에디션">
                     <svg class="update-wing left" viewBox="0 0 26 14" aria-hidden="true">
                       <path d="M25 2H6l4 3.5H2l5 3.5h8l10 3z" fill="currentColor"/>
                     </svg>
                     <div class="update-badge-core">
-                      <span class="update-ver">VER 4.0</span>
+                      <span class="update-ver">VER 5.0</span>
                       <span class="update-divider"></span>
-                      <span class="update-label">3D ARCADE</span>
+                      <span class="update-label">2D ARCADE</span>
                     </div>
                     <svg class="update-wing right" viewBox="0 0 26 14" aria-hidden="true">
                       <path d="M1 2h19l-4 3.5h8l-5 3.5h-8l-10 3z" fill="currentColor"/>
@@ -286,7 +284,7 @@
                   <button id="btn-attract-fullscreen" class="mini-arcade-btn" type="button" aria-label="전체화면 전환">FULL</button>
                   <button id="btn-install-app" class="mini-arcade-btn install-btn hidden" type="button">INSTALL</button>
                 </div>
-                <div class="attract-copy">© 1994 IRON WINGS v4.0 · [5] COIN · [1] START</div>
+                <div class="attract-copy">© 1994 IRON WINGS v5.0 · [5] COIN · [1] START</div>
               </div>
             </section>
 
@@ -575,16 +573,12 @@
     </div>
   </main>
 
-  <!-- 의존성 순서대로 로드 -->
-  <script src="vendor/three.min.js?v=4.0.1"></script>
-  <script src="data.js?v=4.0.1"></script>
-  <script src="bgm_tracks.js?v=4.0.1"></script>
-  <script src="audio.js?v=4.0.1"></script>
-  <script src="combat.js?v=4.0.1"></script>
-  <script src="models3d.js?v=4.0.1"></script>
-  <script src="world3d.js?v=4.0.1"></script>
-  <script src="renderer.js?v=4.0.1"></script>
-  <script src="renderer3d.js?v=4.0.1"></script>
-  <script src="engine.js?v=4.0.1"></script>
+  <!-- 의존성 순서대로 로드 (순수 2D 아케이드 엔진 v5.0) -->
+  <script src="data.js?v=5.0.0"></script>
+  <script src="bgm_tracks.js?v=5.0.0"></script>
+  <script src="audio.js?v=5.0.0"></script>
+  <script src="combat.js?v=5.0.0"></script>
+  <script src="renderer.js?v=5.0.0"></script>
+  <script src="engine.js?v=5.0.0"></script>
 </body>
 </html>

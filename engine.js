@@ -37,8 +37,7 @@
     '<svg class="hud-svg-icon" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="9.5" r="4.8" fill="#ef4444" stroke="#fef08a" stroke-width="1"/><rect x="6.6" y="2.5" width="2.8" height="2.6" rx="0.6" fill="#f97316"/><path d="M8 1v1.5M5.5 2l1 1M10.5 2l-1 1" stroke="#fef08a" stroke-width="1.2" stroke-linecap="round"/></svg>';
 
   const canvas = document.getElementById("game-canvas");
-  const canvas3d = document.getElementById("game-canvas-3d");
-  const ACTIVE_RENDERER = typeof RENDERER3D !== "undefined" ? RENDERER3D : RENDERER;
+  const ACTIVE_RENDERER = RENDERER;
 
   // DOM 참조
   const el = {
@@ -109,6 +108,8 @@
 
     // 어트랙트 요소
     appSplash: document.getElementById("app-splash"),
+    splashBarFill: document.getElementById("splash-bar-fill"),
+    splashHint: document.getElementById("splash-hint"),
     btnInstallApp: document.getElementById("btn-install-app"),
     attract1up: document.getElementById("attract-1up"),
     attractHi: document.getElementById("attract-hi"),
@@ -262,7 +263,7 @@
   let leaderboard = loadLeaderboard();
   let bestScore = Math.max(loadBestScore(), leaderboard[0]?.score || 0);
   let shipBestScores = loadShipBestScores();
-  let crtEnabled = loadCrtSetting();
+  let crtMode = loadCrtSetting(); // "arcade" | "crisp" | "off"
   let titleScrollY = 0;
   let lastTime = performance.now();
 
@@ -458,10 +459,11 @@
   function loadCrtSetting() {
     try {
       const val = localStorage.getItem(CRT_KEY);
-      // 최초 실행 시 아케이드 CRT 기본 ON ("0"일 때만 OFF)
-      return val !== "0";
+      if (val === "0" || val === "off") return "off";
+      if (val === "crisp") return "crisp";
+      return "arcade";
     } catch (_) {
-      return true;
+      return "arcade";
     }
   }
 
@@ -888,21 +890,26 @@
   }
 
   function applyCrtSetting() {
+    const isOn = crtMode !== "off";
+    const isCrisp = crtMode === "crisp";
+    const label = crtMode === "arcade" ? "CRT: ARC" : crtMode === "crisp" ? "CRT: CRISP" : "CRT OFF";
+    const shortLabel = crtMode === "arcade" ? "ARCADE" : crtMode === "crisp" ? "CRISP" : "OFF";
     if (el.crtOverlay) {
-      el.crtOverlay.classList.toggle("hidden", !crtEnabled);
+      el.crtOverlay.classList.toggle("hidden", !isOn);
+      el.crtOverlay.classList.toggle("crt-crisp", isCrisp);
     }
     if (el.btnToggleCrt) {
-      el.btnToggleCrt.textContent = crtEnabled ? "CRT ON" : "CRT OFF";
-      el.btnToggleCrt.classList.toggle("on", crtEnabled);
+      el.btnToggleCrt.textContent = label;
+      el.btnToggleCrt.classList.toggle("on", isOn);
     }
     if (el.btnAttractCrt) {
-      el.btnAttractCrt.textContent = crtEnabled ? "CRT ON" : "CRT OFF";
-      el.btnAttractCrt.classList.toggle("active", crtEnabled);
+      el.btnAttractCrt.textContent = label;
+      el.btnAttractCrt.classList.toggle("active", isOn);
     }
     if (el.cabBtnCrt) {
-      el.cabBtnCrt.classList.toggle("on", crtEnabled);
+      el.cabBtnCrt.classList.toggle("on", isOn);
       const st = el.cabBtnCrt.querySelector(".dip-state");
-      if (st) st.textContent = crtEnabled ? "ON" : "OFF";
+      if (st) st.textContent = shortLabel;
     }
   }
 
@@ -1059,9 +1066,9 @@
   function toggleCrt() {
     AUDIO.unlock();
     AUDIO.playUi();
-    crtEnabled = !crtEnabled;
+    crtMode = crtMode === "arcade" ? "crisp" : crtMode === "crisp" ? "off" : "arcade";
     try {
-      localStorage.setItem(CRT_KEY, crtEnabled ? "1" : "0");
+      localStorage.setItem(CRT_KEY, crtMode);
     } catch (_) {}
     applyCrtSetting();
   }
@@ -2702,7 +2709,7 @@
   // ==================== 초기화 ====================
 
   function init() {
-    ACTIVE_RENDERER.init(canvas, canvas3d);
+    ACTIVE_RENDERER.init(canvas);
     applyCrtSetting();
     applyQualityUi();
     applyAutoBombUi();
@@ -2720,12 +2727,35 @@
     initPwa();
     setMode("ATTRACT");
 
-    // 앱 실행 스플래시 자동 페이드아웃
+    // 앱 실행 스플래시: 2D 핵심 스프라이트 프리로드 진행률 연동 + 자동 페이드아웃
     if (el.appSplash) {
-      setTimeout(() => {
+      let splashDismissed = false;
+      const dismissSplash = () => {
+        if (splashDismissed) return;
+        splashDismissed = true;
         el.appSplash?.classList.add("fade-out");
         setTimeout(() => el.appSplash?.classList.add("hidden"), 320);
-      }, 1350);
+      };
+      if (ACTIVE_RENDERER.preloadCoreSprites) {
+        const minHold = new Promise((r) => setTimeout(r, 750));
+        const maxWait = new Promise((r) => setTimeout(r, 2400));
+        const loadTask = ACTIVE_RENDERER.preloadCoreSprites((prog) => {
+          const pct = Math.round((prog.ratio || 0) * 100);
+          if (el.splashBarFill) {
+            el.splashBarFill.style.animation = "none";
+            el.splashBarFill.style.width = `${Math.max(12, pct)}%`;
+          }
+          if (el.splashHint) {
+            el.splashHint.textContent =
+              pct >= 100
+                ? "2D ARCADE EDITION v5.0 · READY!"
+                : `2D ARCADE EDITION v5.0 · LOADING ROM ${pct}%`;
+          }
+        });
+        Promise.race([Promise.all([minHold, loadTask]), maxWait]).then(dismissSplash);
+      } else {
+        setTimeout(dismissSplash, 1350);
+      }
     }
 
     requestAnimationFrame(tick);

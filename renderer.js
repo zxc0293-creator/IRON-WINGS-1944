@@ -119,33 +119,85 @@ const RENDERER = (() => {
   // ==================== 0. 32비트 도트 스프라이트 프리로더 & Auto-Trim 캐시 ====================
 
   const SPRITE_MANIFEST = {
-    bg_stage1: { src: "assets/sprites/bg_stage1.png", cols: 1, rows: 1, noTrim: true },
-    bg_stage2: { src: "assets/sprites/bg_stage2.png", cols: 1, rows: 1, noTrim: true },
-    bg_stage3: { src: "assets/sprites/bg_stage3.png", cols: 1, rows: 1, noTrim: true },
-    bg_stage4: { src: "assets/sprites/bg_stage4.png", cols: 1, rows: 1, noTrim: true },
-    bg_stage5: { src: "assets/sprites/bg_stage5.png", cols: 1, rows: 1, noTrim: true },
+    bg_stage1: { src: "assets/sprites_opt/bg_stage1.jpg", fallback: "assets/sprites/bg_stage1.png", cols: 1, rows: 1, noTrim: true, opt: true },
+    bg_stage2: { src: "assets/sprites_opt/bg_stage2.jpg", fallback: "assets/sprites/bg_stage2.png", cols: 1, rows: 1, noTrim: true, opt: true },
+    bg_stage3: { src: "assets/sprites_opt/bg_stage3.jpg", fallback: "assets/sprites/bg_stage3.png", cols: 1, rows: 1, noTrim: true, opt: true },
+    bg_stage4: { src: "assets/sprites_opt/bg_stage4.jpg", fallback: "assets/sprites/bg_stage4.png", cols: 1, rows: 1, noTrim: true, opt: true },
+    bg_stage5: { src: "assets/sprites_opt/bg_stage5.jpg", fallback: "assets/sprites/bg_stage5.png", cols: 1, rows: 1, noTrim: true, opt: true },
 
-    player_falcon: { src: "assets/sprites/player_falcon.png", cols: 3, rows: 1 },
-    player_spit: { src: "assets/sprites/player_spit.png", cols: 3, rows: 1 },
-    player_fortress: { src: "assets/sprites/player_fortress.png", cols: 3, rows: 1 },
-    player_valkyrie: { src: "assets/sprites/player_valkyrie.png", cols: 3, rows: 1 },
+    player_falcon: { src: "assets/sprites_opt/player_falcon.png", fallback: "assets/sprites/player_falcon.png", cols: 3, rows: 1, opt: true },
+    player_spit: { src: "assets/sprites_opt/player_spit.png", fallback: "assets/sprites/player_spit.png", cols: 3, rows: 1, opt: true },
+    player_fortress: { src: "assets/sprites_opt/player_fortress.png", fallback: "assets/sprites/player_fortress.png", cols: 3, rows: 1, opt: true },
+    player_valkyrie: { src: "assets/sprites_opt/player_valkyrie.png", fallback: "assets/sprites/player_valkyrie.png", cols: 3, rows: 1, opt: true },
 
-    boss1_p1: { src: "assets/sprites/boss1_p1.png", cols: 1, rows: 1 },
-    boss1_p2: { src: "assets/sprites/boss1_p2.png", cols: 1, rows: 1 },
-    boss2_p1: { src: "assets/sprites/boss2_p1.png", cols: 1, rows: 1 },
-    boss2_p2: { src: "assets/sprites/boss2_p2.png", cols: 1, rows: 1 },
-    boss3_p1: { src: "assets/sprites/boss3_p1.png", cols: 1, rows: 1 },
-    boss3_p2: { src: "assets/sprites/boss3_p2.png", cols: 1, rows: 1 },
-    boss4_p1: { src: "assets/sprites/boss4_p1.png", cols: 1, rows: 1 },
-    boss4_p2: { src: "assets/sprites/boss4_p2.png", cols: 1, rows: 1 },
-    boss5_p1: { src: "assets/sprites/boss5_p1.png", cols: 1, rows: 1 },
-    boss5_p2: { src: "assets/sprites/boss5_p2.png", cols: 1, rows: 1 },
+    boss1_p1: { src: "assets/sprites_opt/boss1_p1.png", fallback: "assets/sprites/boss1_p1.png", cols: 1, rows: 1, opt: true },
+    boss1_p2: { src: "assets/sprites_opt/boss1_p2.png", fallback: "assets/sprites/boss1_p2.png", cols: 1, rows: 1, opt: true },
+    boss2_p1: { src: "assets/sprites_opt/boss2_p1.png", fallback: "assets/sprites/boss2_p1.png", cols: 1, rows: 1, opt: true },
+    boss2_p2: { src: "assets/sprites_opt/boss2_p2.png", fallback: "assets/sprites/boss2_p2.png", cols: 1, rows: 1, opt: true },
+    boss3_p1: { src: "assets/sprites_opt/boss3_p1.png", fallback: "assets/sprites/boss3_p1.png", cols: 1, rows: 1, opt: true },
+    boss3_p2: { src: "assets/sprites_opt/boss3_p2.png", fallback: "assets/sprites/boss3_p2.png", cols: 1, rows: 1, opt: true },
+    boss4_p1: { src: "assets/sprites_opt/boss4_p1.png", fallback: "assets/sprites/boss4_p1.png", cols: 1, rows: 1, opt: true },
+    boss4_p2: { src: "assets/sprites_opt/boss4_p2.png", fallback: "assets/sprites/boss4_p2.png", cols: 1, rows: 1, opt: true },
+    boss5_p1: { src: "assets/sprites_opt/boss5_p1.png", fallback: "assets/sprites/boss5_p1.png", cols: 1, rows: 1, opt: true },
+    boss5_p2: { src: "assets/sprites_opt/boss5_p2.png", fallback: "assets/sprites/boss5_p2.png", cols: 1, rows: 1, opt: true },
 
-    enemies_air: { src: "assets/sprites/enemies_air.png", cols: 3, rows: 2 },
-    enemies_ground: { src: "assets/sprites/enemies_ground.png", cols: 2, rows: 2 },
-    items_sheet: { src: "assets/sprites/items_sheet.png", cols: 3, rows: 4 },
-    effects_sheet: { src: "assets/sprites/effects_sheet.png", cols: 6, rows: 4 },
+    enemies_air: { src: "assets/sprites_opt/enemies_air.png", fallback: "assets/sprites/enemies_air.png", cols: 3, rows: 2, opt: true },
+    enemies_ground: { src: "assets/sprites_opt/enemies_ground.png", fallback: "assets/sprites/enemies_ground.png", cols: 2, rows: 2, opt: true },
+    items_sheet: { src: "assets/sprites_opt/items_sheet.png", fallback: "assets/sprites/items_sheet.png", cols: 3, rows: 4, opt: true },
+    effects_sheet: { src: "assets/sprites_opt/effects_sheet.png", fallback: "assets/sprites/effects_sheet.png", cols: 6, rows: 4, opt: true },
   };
+
+  const CORE_PRELOAD_KEYS = [
+    "bg_stage1",
+    "player_falcon",
+    "player_spit",
+    "player_fortress",
+    "player_valkyrie",
+    "enemies_air",
+    "enemies_ground",
+    "items_sheet",
+    "effects_sheet",
+  ];
+  const preloadListeners = [];
+
+  function getCorePreloadProgress() {
+    let done = 0;
+    for (let i = 0; i < CORE_PRELOAD_KEYS.length; i++) {
+      const e = spriteSheets[CORE_PRELOAD_KEYS[i]];
+      if (e && (e.ready || e.failed)) done++;
+    }
+    return { done, total: CORE_PRELOAD_KEYS.length, ratio: done / CORE_PRELOAD_KEYS.length };
+  }
+
+  function notifyPreloadListeners() {
+    if (preloadListeners.length === 0) return;
+    const prog = getCorePreloadProgress();
+    for (let i = preloadListeners.length - 1; i >= 0; i--) {
+      const fn = preloadListeners[i];
+      try {
+        fn(prog);
+      } catch (_) {}
+      if (prog.done >= prog.total) {
+        preloadListeners.splice(i, 1);
+      }
+    }
+  }
+
+  function preloadCoreSprites(onProgress) {
+    initExternalSprites();
+    return new Promise((resolve) => {
+      const cur = getCorePreloadProgress();
+      if (onProgress) onProgress(cur);
+      if (cur.done >= cur.total) {
+        resolve(cur);
+        return;
+      }
+      preloadListeners.push((prog) => {
+        if (onProgress) onProgress(prog);
+        if (prog.done >= prog.total) resolve(prog);
+      });
+    });
+  }
 
   const spriteSheets = Object.create(null);
   const previewRedrawHooks = Object.create(null);
@@ -172,14 +224,14 @@ const RENDERER = (() => {
     return c;
   }
 
-  // v3.4 스테이지 배경 워터마크 하단 8% 크롭 + 상하 15% 알파 그라데이션 크로스페이드 심리스 타일 생성
-  function buildSeamlessBgTile(img) {
+  // v5.0 스테이지 배경 심리스 타일 생성 (최적화 에셋은 워터마크 사전 크롭됨)
+  function buildSeamlessBgTile(img, alreadyCropped = false) {
     const srcW = img.naturalWidth || img.width;
     const srcH = img.naturalHeight || img.height;
     if (typeof document === "undefined" || srcW <= 0 || srcH <= 0) return img;
 
-    // 1) 하단 8% 크롭 (우측 하단 워터마크 완전 제거)
-    const cropSrcH = Math.max(2, Math.floor(srcH * 0.92));
+    // 1) 원본 PNG 폴백일 때만 하단 8% 워터마크 크롭
+    const cropSrcH = alreadyCropped ? srcH : Math.max(2, Math.floor(srcH * 0.92));
 
     // 논리 해상도 360px 기준 최대 2x(720px)로 정규화해 선명도 유지 & VRAM 절약
     const tileW = Math.min(srcW, 720);
@@ -334,13 +386,17 @@ const RENDERER = (() => {
       };
       spriteSheets[key] = entry;
 
+      let triedFallback = false;
       const img = new Image();
       img.decoding = "async";
       img.onload = () => {
         if (img.naturalWidth > 0 && img.naturalHeight > 0) {
           const isStageBg = key.startsWith("bg_stage");
+          const isOpt = !triedFallback && !!def.opt;
           const processed = isStageBg
-            ? buildSeamlessBgTile(img)
+            ? buildSeamlessBgTile(img, isOpt)
+            : isOpt
+            ? img
             : preprocessSpriteWatermark(img);
           entry.img = processed;
           entry.cells = computeTrimmedCells(processed, def.cols, def.rows, isStageBg || !!def.noTrim);
@@ -355,9 +411,16 @@ const RENDERER = (() => {
         } else {
           entry.failed = true;
         }
+        notifyPreloadListeners();
       };
       img.onerror = () => {
+        if (!triedFallback && def.fallback) {
+          triedFallback = true;
+          img.src = def.fallback;
+          return;
+        }
         entry.failed = true;
+        notifyPreloadListeners();
       };
       img.src = def.src;
     });
@@ -376,6 +439,29 @@ const RENDERER = (() => {
     return entry.cells[r * entry.cols + c] || null;
   }
 
+  // v5.0 오프스크린 순백 히트 플래시 & 실루엣 그림자 지연 베이킹 (source-in, shadowBlur 미사용)
+  function getBakedCellVariant(cell, mode) {
+    if (!cell || !cell.img || typeof document === "undefined") return null;
+    const cacheKey = mode === "shadow" ? "_shadowCanvas" : "_whiteCanvas";
+    if (cell[cacheKey]) return cell[cacheKey];
+    const maxDim = 256;
+    const scale = Math.min(1, maxDim / Math.max(cell.sw, cell.sh));
+    const cw = Math.max(2, Math.round(cell.sw * scale));
+    const ch = Math.max(2, Math.round(cell.sh * scale));
+    const oc = document.createElement("canvas");
+    oc.width = cw;
+    oc.height = ch;
+    const og = oc.getContext("2d");
+    og.imageSmoothingEnabled = true;
+    og.imageSmoothingQuality = "high";
+    og.drawImage(cell.img, cell.sx, cell.sy, cell.sw, cell.sh, 0, 0, cw, ch);
+    og.globalCompositeOperation = "source-in";
+    og.fillStyle = mode === "shadow" ? "#020617" : "#ffffff";
+    og.fillRect(0, 0, cw, ch);
+    cell[cacheKey] = oc;
+    return oc;
+  }
+
   function drawTrimmedCell(c, cell, x, y, maxW, maxH, opts = {}) {
     if (!cell || !cell.img) return false;
     let dw = maxW;
@@ -389,7 +475,11 @@ const RENDERER = (() => {
     }
 
     c.save();
-    c.imageSmoothingEnabled = false;
+    // 2x 이상 고해상도 스프라이트를 부드럽고 선명하게 다운샘플링해 지글거림(Aliasing) 방지
+    c.imageSmoothingEnabled = opts.crisp !== true;
+    if (c.imageSmoothingEnabled && "imageSmoothingQuality" in c) {
+      c.imageSmoothingQuality = "high";
+    }
     if (opts.alpha !== undefined) c.globalAlpha *= opts.alpha;
     if (opts.filter && opts.filter !== "none") c.filter = opts.filter;
     c.translate(x, y);
@@ -398,15 +488,33 @@ const RENDERER = (() => {
 
     const dx = -dw * 0.5;
     const dy = -dh * 0.5;
+
+    if (opts.shadowOnly) {
+      const shCanvas = getBakedCellVariant(cell, "shadow");
+      if (shCanvas) {
+        c.globalAlpha *= opts.shadowAlpha !== undefined ? opts.shadowAlpha : 0.34;
+        c.drawImage(shCanvas, 0, 0, shCanvas.width, shCanvas.height, dx, dy, dw, dh);
+      }
+      c.restore();
+      return true;
+    }
+
     c.drawImage(cell.img, cell.sx, cell.sy, cell.sw, cell.sh, dx, dy, dw, dh);
 
     if (opts.flash) {
-      const passes = opts.flashPasses || 1;
-      const baseAlpha = c.globalAlpha;
-      c.globalCompositeOperation = "lighter";
-      c.globalAlpha = baseAlpha * (opts.flashAlpha || 0.78);
-      for (let p = 0; p < passes; p++) {
-        c.drawImage(cell.img, cell.sx, cell.sy, cell.sw, cell.sh, dx, dy, dw, dh);
+      const whiteCanvas = getBakedCellVariant(cell, "white");
+      if (whiteCanvas) {
+        const baseAlpha = c.globalAlpha;
+        c.globalAlpha = baseAlpha * (opts.flashAlpha || 0.86);
+        c.drawImage(whiteCanvas, 0, 0, whiteCanvas.width, whiteCanvas.height, dx, dy, dw, dh);
+      } else {
+        const passes = opts.flashPasses || 1;
+        const baseAlpha = c.globalAlpha;
+        c.globalCompositeOperation = "lighter";
+        c.globalAlpha = baseAlpha * (opts.flashAlpha || 0.78);
+        for (let p = 0; p < passes; p++) {
+          c.drawImage(cell.img, cell.sx, cell.sy, cell.sw, cell.sh, dx, dy, dw, dh);
+        }
       }
     }
     c.restore();
@@ -510,7 +618,8 @@ const RENDERER = (() => {
     const drawH = Math.max(1, Math.round(drawW * (imgH / imgW)));
     const offsetY = ((scrollY % drawH) + drawH) % drawH;
     ctx.save();
-    ctx.imageSmoothingEnabled = false;
+    ctx.imageSmoothingEnabled = true;
+    if ("imageSmoothingQuality" in ctx) ctx.imageSmoothingQuality = "high";
     if (alpha < 1) ctx.globalAlpha = alpha;
     for (let y = offsetY - drawH; y < CFG.height; y += drawH) {
       ctx.drawImage(img, 0, Math.floor(y), drawW, drawH + 1);
@@ -544,6 +653,9 @@ const RENDERER = (() => {
           drawTiledBackgroundImage(prevImg, scrollY, bgFade.alpha);
         }
       }
+      // v5.0 탄막·기체 시인성 강화를 위한 은은한 전투 대비 틴트
+      ctx.fillStyle = kind === "desert" || kind === "sunset" ? "rgba(6, 10, 22, 0.18)" : "rgba(4, 10, 24, 0.12)";
+      ctx.fillRect(0, 0, CFG.width, CFG.height);
       return;
     }
 
@@ -1411,12 +1523,24 @@ const RENDERER = (() => {
     // 32비트 도트 스프라이트 기체 (3열×1행: [0] 정면, [1] 좌측 뱅킹, [1] 좌우반전 우측 뱅킹)
     const sheetKey = `player_${shipId}`;
     const isBanking = Math.abs(bank) >= 0.22;
-    const playerCell = !shadow ? getSpriteCell(sheetKey, isBanking ? 1 : 0, 0) : null;
+    const playerCell = getSpriteCell(sheetKey, isBanking ? 1 : 0, 0);
     if (playerCell) {
       const effScale = armoredMode ? scale * 1.38 : scale;
       const baseSize = shipId === "fortress" ? 48 : shipId === "valkyrie" ? 46 : 44;
       const drawSize = baseSize * effScale;
       const flipX = isBanking && bank > 0;
+      const rot = isBanking ? bank * 0.05 : bank * 0.08;
+
+      // 실제 기체 실루엣 그림자 투영 (고도감)
+      if (shadow) {
+        drawTrimmedCell(c, playerCell, x, y, drawSize * 0.94, drawSize * 0.94, {
+          flipX,
+          rotate: rot,
+          shadowOnly: true,
+          shadowAlpha: 0.34,
+        });
+        return;
+      }
 
       // LV.4(MAX) 오라
       if (power >= 4) {
@@ -1452,11 +1576,65 @@ const RENDERER = (() => {
         c.restore();
       }
 
+      // v5.0 스프라이트 뒤쪽 엔진 노즐 프로시저럴 애프터버너 합성
+      const pwrBoost = boost * (power >= 4 ? 1.32 : power >= 2 ? 1.16 : 1.0);
+      c.save();
+      c.translate(x, y);
+      c.rotate(rot);
+      c.scale(effScale, effScale);
+      if (shipId === "falcon") {
+        drawAfterburner(c, -8.5, 13.5, 10, 4.0, timeSec, pwrBoost);
+        drawAfterburner(c, 8.5, 13.5, 10, 4.0, timeSec, pwrBoost);
+      } else if (shipId === "spit") {
+        drawAfterburner(c, 0, 15.5, 13, 4.8, timeSec, pwrBoost);
+      } else if (shipId === "fortress") {
+        drawAfterburner(c, -10, 14.5, 11, 4.4, timeSec, pwrBoost);
+        drawAfterburner(c, 10, 14.5, 11, 4.4, timeSec, pwrBoost);
+      } else if (shipId === "valkyrie") {
+        const fl = 0.85 + Math.sin(timeSec * 70) * 0.15;
+        [-5.5, 5.5].forEach((ox) => {
+          const h = 14 * fl * pwrBoost;
+          c.fillStyle = "rgba(192, 132, 252, 0.48)";
+          c.beginPath();
+          c.moveTo(ox - 3.6, 13);
+          c.lineTo(ox + 3.6, 13);
+          c.lineTo(ox, 13 + h * 1.15);
+          c.closePath();
+          c.fill();
+          c.fillStyle = "#e0f2fe";
+          c.beginPath();
+          c.moveTo(ox - 1.8, 13);
+          c.lineTo(ox + 1.8, 13);
+          c.lineTo(ox, 13 + h * 0.68);
+          c.closePath();
+          c.fill();
+        });
+      }
+      c.restore();
+
       drawTrimmedCell(c, playerCell, x, y, drawSize, drawSize, {
         flipX,
-        rotate: isBanking ? bank * 0.05 : bank * 0.08,
+        rotate: rot,
         filter: skinDef && skinDef.filter ? skinDef.filter : null,
       });
+
+      // 프로펠러 기체 고속 회전 블러 합성 (32비트 아케이드 생동감)
+      if (!isBanking && (shipId === "falcon" || shipId === "spit" || shipId === "fortress")) {
+        c.save();
+        c.translate(x, y);
+        c.rotate(rot);
+        c.scale(effScale, effScale);
+        if (shipId === "falcon") {
+          drawPropBlur(c, -8.5, -14.5, 10, propPhase);
+          drawPropBlur(c, 8.5, -14.5, 10, propPhase + 1.2);
+        } else if (shipId === "spit") {
+          drawPropBlur(c, 0, -17.5, 12, propPhase);
+        } else if (shipId === "fortress") {
+          drawPropBlur(c, -10, -15.5, 10, propPhase);
+          drawPropBlur(c, 10, -15.5, 10, propPhase + 1.1);
+        }
+        c.restore();
+      }
       return;
     }
 
@@ -1952,12 +2130,13 @@ const RENDERER = (() => {
   }
 
   function drawWingman(x, y, propPhase, shadow = false, shipId = "falcon") {
-    if (!shadow) {
-      const wingCell = getSpriteCell(`player_${shipId}`, 2, 0);
-      if (wingCell) {
-        drawTrimmedCell(ctx, wingCell, x, y, 22, 22);
-        return;
-      }
+    const wingCell = getSpriteCell(`player_${shipId}`, 2, 0);
+    if (wingCell) {
+      drawTrimmedCell(ctx, wingCell, x, y, 22, 22, {
+        shadowOnly: shadow,
+        shadowAlpha: 0.3,
+      });
+      return;
     }
 
     ctx.save();
@@ -2088,22 +2267,22 @@ const RENDERER = (() => {
       return;
     }
 
-    if (!shadow) {
-      const mapDef = ENEMY_SPRITE_MAP[e.id];
-      if (mapDef) {
-        const cell = getSpriteCell(mapDef.sheet, mapDef.col, mapDef.row);
-        if (cell) {
-          let rot = 0;
-          if (mapDef.aimRotate && player) {
-            rot = Math.atan2(player.y - e.y, player.x - e.x) - Math.PI * 0.5;
-          }
-          drawTrimmedCell(ctx, cell, e.x, e.y, mapDef.size, mapDef.size, {
-            rotate: rot,
-            flash,
-            flashAlpha: 0.82,
-          });
-          return;
+    const mapDef = ENEMY_SPRITE_MAP[e.id];
+    if (mapDef) {
+      const cell = getSpriteCell(mapDef.sheet, mapDef.col, mapDef.row);
+      if (cell) {
+        let rot = 0;
+        if (mapDef.aimRotate && player) {
+          rot = Math.atan2(player.y - e.y, player.x - e.x) - Math.PI * 0.5;
         }
+        drawTrimmedCell(ctx, cell, e.x, e.y, mapDef.size, mapDef.size, {
+          rotate: rot,
+          shadowOnly: shadow,
+          shadowAlpha: 0.32,
+          flash: !shadow && flash,
+          flashAlpha: 0.88,
+        });
+        return;
       }
     }
 
@@ -3319,6 +3498,20 @@ const RENDERER = (() => {
       const targetW = Math.max(boss.def.width * 1.06, 230);
       const targetH = Math.max(boss.def.height * 1.85, 200);
 
+      // 공중 보스 실루엣 그림자 투영 (고도감)
+      const isAirBoss = boss.def.id === "sky_citadel" || boss.def.id === "eclipse_emperor";
+      if (isAirBoss && !boss.submerged) {
+        ctx.save();
+        ctx.translate(drawX + 18, drawY + 24);
+        if (tilt) ctx.rotate(tilt);
+        if (totalScale !== 1) ctx.scale(totalScale * 0.92, totalScale * 0.92);
+        drawTrimmedCell(ctx, bossCell, 0, 0, targetW, targetH, {
+          shadowOnly: true,
+          shadowAlpha: 0.32,
+        });
+        ctx.restore();
+      }
+
       ctx.translate(drawX, drawY);
       if (tilt) ctx.rotate(tilt);
       if (totalScale !== 1) ctx.scale(totalScale, totalScale);
@@ -3331,9 +3524,51 @@ const RENDERER = (() => {
       drawTrimmedCell(ctx, bossCell, 0, 0, targetW, targetH, {
         alpha: boss.submerged ? 0.34 : 1,
         flash: flash || transformFlash || dyingFlash,
-        flashAlpha: flash ? 0.92 : 0.82,
-        flashPasses: flash ? 3 : 2,
+        flashAlpha: flash ? 0.88 : 0.78,
       });
+
+      // v5.0 2페이즈 변신 순간 화이트 쇼크웨이브 링
+      if (isTransforming && boss.transformSwapped && boss.transformTimer > 0) {
+        const tp = 1 - Math.min(1, boss.transformTimer / 0.55);
+        const sr = 28 + tp * 145;
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, 1 - tp);
+        ctx.strokeStyle = "#ffffff";
+        ctx.lineWidth = Math.max(1.5, 9 * (1 - tp));
+        ctx.beginPath();
+        ctx.arc(0, 0, sr, 0, TWO_PI);
+        ctx.stroke();
+        ctx.strokeStyle = "#38bdf8";
+        ctx.lineWidth = Math.max(1, 4 * (1 - tp));
+        ctx.beginPath();
+        ctx.arc(0, 0, sr * 0.82, 0, TWO_PI);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // v5.0 파괴 부위 및 저체력 손상 연기·전기 스파크 연출
+      if (!boss.submerged && !isDying && boss.parts && boss.parts.length > 0) {
+        for (let pi = 0; pi < boss.parts.length; pi++) {
+          const part = boss.parts[pi];
+          if (!part.destroyed) continue;
+          const px = part.offsetX || 0;
+          const py = part.offsetY || 0;
+          const smokeCycle = (timeSec * 2.2 + pi * 0.37) % 1;
+          ctx.fillStyle = `rgba(15, 23, 42, ${(0.55 * (1 - smokeCycle)).toFixed(2)})`;
+          ctx.beginPath();
+          ctx.arc(px + Math.sin(timeSec * 5 + pi) * 4, py - smokeCycle * 22, 6 + smokeCycle * 10, 0, TWO_PI);
+          ctx.fill();
+          if (Math.sin(timeSec * 28 + pi * 4.1) > 0.62) {
+            ctx.strokeStyle = "#fef08a";
+            ctx.lineWidth = 1.6;
+            ctx.beginPath();
+            ctx.moveTo(px - 6, py - 2);
+            ctx.lineTo(px, py + 4);
+            ctx.lineTo(px + 7, py - 5);
+            ctx.stroke();
+          }
+        }
+      }
 
       // 코어 맥동 네온 글로우를 본체 위에도 은은하게 덧그림
       if (!boss.submerged && !isDying) {
@@ -5020,57 +5255,71 @@ const RENDERER = (() => {
     const r = rq;
     let sp = null;
     if (shape === "needle") {
-      const sz = Math.ceil(r * 6 + 6);
+      const sz = Math.ceil(r * 6.4 + 8);
       sp = makeOffscreen(sz, sz, (g) => {
-        g.fillStyle = "rgba(2, 6, 23, 0.55)";
-        g.beginPath(); g.arc(0, 0, r * 2.1, 0, TWO_PI); g.fill();
+        g.save();
+        g.globalAlpha = 0.32;
+        g.fillStyle = color;
+        g.beginPath(); g.ellipse(0, -r * 0.25, r * 1.75, r * 2.9, 0, 0, TWO_PI); g.fill();
+        g.restore();
         g.fillStyle = "#020617";
         g.beginPath();
-        g.moveTo(0, -r * 2.65); g.lineTo(r * 1.3, r * 0.85); g.lineTo(0, r * 1.75); g.lineTo(-r * 1.3, r * 0.85);
+        g.moveTo(0, -r * 2.75); g.lineTo(r * 1.38, r * 0.88); g.lineTo(0, r * 1.85); g.lineTo(-r * 1.38, r * 0.88);
         g.closePath(); g.fill();
         g.fillStyle = color;
         g.beginPath();
-        g.moveTo(0, -r * 2.15); g.lineTo(r * 0.92, r * 0.68); g.lineTo(0, r * 1.32); g.lineTo(-r * 0.92, r * 0.68);
+        g.moveTo(0, -r * 2.2); g.lineTo(r * 0.96, r * 0.7); g.lineTo(0, r * 1.36); g.lineTo(-r * 0.96, r * 0.7);
         g.closePath(); g.fill();
         g.fillStyle = "#ffffff";
         g.beginPath();
-        g.moveTo(0, -r * 1.45); g.lineTo(r * 0.48, r * 0.48); g.lineTo(0, r * 0.92); g.lineTo(-r * 0.48, r * 0.48);
+        g.moveTo(0, -r * 1.5); g.lineTo(r * 0.52, r * 0.48); g.lineTo(0, r * 0.95); g.lineTo(-r * 0.52, r * 0.48);
         g.closePath(); g.fill();
       });
     } else if (shape === "plasma") {
-      const sz = Math.ceil(r * 5 + 6);
+      const sz = Math.ceil(r * 5.6 + 8);
       sp = makeOffscreen(sz, sz, (g) => {
-        g.fillStyle = "rgba(2, 6, 23, 0.5)";
-        g.beginPath(); g.ellipse(0, 0, r * 1.55, r * 2.1, 0, 0, TWO_PI); g.fill();
-        g.fillStyle = "#020617";
-        g.beginPath(); g.ellipse(0, 0, r * 1.28, r * 1.88, 0, 0, TWO_PI); g.fill();
+        g.save();
+        g.globalAlpha = 0.34;
         g.fillStyle = color;
-        g.beginPath(); g.ellipse(0, 0, r * 0.96, r * 1.48, 0, 0, TWO_PI); g.fill();
+        g.beginPath(); g.ellipse(0, 0, r * 1.85, r * 2.45, 0, 0, TWO_PI); g.fill();
+        g.restore();
+        g.fillStyle = "#020617";
+        g.beginPath(); g.ellipse(0, 0, r * 1.32, r * 1.94, 0, 0, TWO_PI); g.fill();
+        g.fillStyle = color;
+        g.beginPath(); g.ellipse(0, 0, r * 1.0, r * 1.54, 0, 0, TWO_PI); g.fill();
         g.fillStyle = "#ffffff";
-        g.beginPath(); g.ellipse(0, -r * 0.12, r * 0.52, r * 0.95, 0, 0, TWO_PI); g.fill();
+        g.beginPath(); g.ellipse(0, -r * 0.12, r * 0.56, r * 1.0, 0, 0, TWO_PI); g.fill();
       });
     } else if (shape === "diamond") {
-      const s = r * 1.44;
-      const sz = Math.ceil((s + 4) * 2.2);
+      const s = r * 1.48;
+      const sz = Math.ceil((s + 5.5) * 2.3);
       sp = makeOffscreen(sz, sz, (g) => {
+        g.save();
+        g.globalAlpha = 0.34;
+        g.fillStyle = color;
+        g.beginPath(); g.moveTo(0, -s - 4.2); g.lineTo(s + 4.2, 0); g.lineTo(0, s + 4.2); g.lineTo(-s - 4.2, 0); g.closePath(); g.fill();
+        g.restore();
         g.fillStyle = "#020617";
         g.beginPath(); g.moveTo(0, -s - 2.2); g.lineTo(s + 2.2, 0); g.lineTo(0, s + 2.2); g.lineTo(-s - 2.2, 0); g.closePath(); g.fill();
         g.fillStyle = color;
         g.beginPath(); g.moveTo(0, -s); g.lineTo(s, 0); g.lineTo(0, s); g.lineTo(-s, 0); g.closePath(); g.fill();
         g.fillStyle = "#ffffff";
-        g.beginPath(); g.moveTo(0, -s * 0.6); g.lineTo(s * 0.6, 0); g.lineTo(0, s * 0.6); g.lineTo(-s * 0.6, 0); g.closePath(); g.fill();
+        g.beginPath(); g.moveTo(0, -s * 0.64); g.lineTo(s * 0.64, 0); g.lineTo(0, s * 0.64); g.lineTo(-s * 0.64, 0); g.closePath(); g.fill();
       });
     } else {
-      const sz = Math.ceil((r + 4.5) * 2.2);
+      const sz = Math.ceil((r + 5.8) * 2.3);
       sp = makeOffscreen(sz, sz, (g) => {
-        g.fillStyle = "rgba(2, 6, 23, 0.52)";
-        g.beginPath(); g.arc(0, 0, r + 3.4, 0, TWO_PI); g.fill();
-        g.fillStyle = "#020617";
-        g.beginPath(); g.arc(0, 0, r + 2.2, 0, TWO_PI); g.fill();
+        g.save();
+        g.globalAlpha = 0.34;
         g.fillStyle = color;
-        g.beginPath(); g.arc(0, 0, r + 0.9, 0, TWO_PI); g.fill();
+        g.beginPath(); g.arc(0, 0, r + 4.6, 0, TWO_PI); g.fill();
+        g.restore();
+        g.fillStyle = "#020617";
+        g.beginPath(); g.arc(0, 0, r + 2.3, 0, TWO_PI); g.fill();
+        g.fillStyle = color;
+        g.beginPath(); g.arc(0, 0, r + 1.0, 0, TWO_PI); g.fill();
         g.fillStyle = "#ffffff";
-        g.beginPath(); g.arc(0, 0, Math.max(2.2, r * 0.62), 0, TWO_PI); g.fill();
+        g.beginPath(); g.arc(0, 0, Math.max(2.4, r * 0.66), 0, TWO_PI); g.fill();
       });
     }
     if (sp) SpriteCache.enemyBullets[key] = sp;
@@ -6288,5 +6537,6 @@ const RENDERER = (() => {
     drawShipShowcase,
     setQuality,
     setDeckMode,
+    preloadCoreSprites,
   };
 })();

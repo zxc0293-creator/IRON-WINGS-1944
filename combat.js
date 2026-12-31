@@ -1433,6 +1433,7 @@ const COMBAT = (() => {
 
     AUDIO.playBomb();
     clearEnemyBullets(state);
+    addHitstop(state, 0.045);
     addShake(state, 9, 0.7);
     const flashCol =
       bombDef.type === "orbital_grid" || bombDef.type === "orbital_beam"
@@ -2161,7 +2162,10 @@ const COMBAT = (() => {
     spawnExplosion(state, e.x, e.y, def.radius * 1.45, def.layer === "ground" ? "#f97316" : "#fb923c");
     if (expSize === "large") {
       addShake(state, 6, 0.28);
-      addHitstop(state, 0.04);
+      addHitstop(state, 0.045);
+    } else if (expSize === "medium") {
+      addShake(state, 3.2, 0.14);
+      addHitstop(state, 0.022);
     }
 
     // 지상/해상 목표물은 배경 속도로 흘러가는 그을음/기름띠/전차 잔해를 남김
@@ -2505,8 +2509,8 @@ const COMBAT = (() => {
       boss.dyingExplodeCd = 0.02;
       state.bossDyingTimer = 1.5;
       state.bossKilledCount = (state.bossKilledCount || 0) + 1;
-      // v3.4 보스 격파 1.5초 연쇄 폭발 + 파편 비산 + 화면 흔들림 후 마지막 대폭발
-      state.slowMoTimer = 0.35;
+      // v5.0 보스 격파 1.5초 연쇄 폭발 + 0.95초 아케이드 슬로우 모션 + 파편 비산
+      state.slowMoTimer = 0.95;
       clearEnemyBullets(state, null, Infinity, true, 0.25);
       addScore(state, boss.def.score);
       AUDIO.playExplosion("large");
@@ -2598,10 +2602,11 @@ const COMBAT = (() => {
           addShake(state, 7 + boss.phase2Anim * 5, 0.18);
         }
       } else if (!boss.transformSwapped) {
-        // 절정 순간: 화면 화이트 플래시 + 강한 흔들림 + 원형 충격파 링 + p1 -> p2 교체
+        // 절정 순간: 히트스톱 + 화면 화이트 플래시 + 강한 흔들림 + 원형 충격파 링 + p1 -> p2 교체
         boss.transformSwapped = true;
         boss.visualPhase = 2;
         boss.transformPopScale = 1.22;
+        addHitstop(state, 0.065);
         addFlash(state, "#ffffff", 0.78);
         addShake(state, 14, 0.52);
         state.novaRings.push({

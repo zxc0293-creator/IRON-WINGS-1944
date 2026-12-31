@@ -1,24 +1,33 @@
 // sw.js - IRON WINGS 1944 오프라인 지원 및 PWA 캐시 관리
-const CACHE_NAME = "iron-wings-1944-v4.0.1";
+const CACHE_NAME = "iron-wings-1944-v5.0.0";
 const CORE_ASSETS = [
   "./",
   "./index.html",
   "./style.css",
-  "./vendor/three.min.js",
   "./data.js",
   "./bgm_tracks.js",
   "./audio.js",
   "./combat.js",
-  "./models3d.js",
-  "./world3d.js",
   "./renderer.js",
-  "./renderer3d.js",
   "./engine.js",
   "./manifest.webmanifest",
   "./assets/keyart.jpg",
   "./assets/icon-192.png",
   "./assets/icon-512.png",
   "./assets/apple-touch-icon.png",
+  "./assets/sprites_opt/bg_stage1.jpg",
+  "./assets/sprites_opt/bg_stage2.jpg",
+  "./assets/sprites_opt/bg_stage3.jpg",
+  "./assets/sprites_opt/bg_stage4.jpg",
+  "./assets/sprites_opt/bg_stage5.jpg",
+  "./assets/sprites_opt/player_falcon.png",
+  "./assets/sprites_opt/player_spit.png",
+  "./assets/sprites_opt/player_fortress.png",
+  "./assets/sprites_opt/player_valkyrie.png",
+  "./assets/sprites_opt/enemies_air.png",
+  "./assets/sprites_opt/enemies_ground.png",
+  "./assets/sprites_opt/items_sheet.png",
+  "./assets/sprites_opt/effects_sheet.png",
 ];
 
 self.addEventListener("install", (event) => {
