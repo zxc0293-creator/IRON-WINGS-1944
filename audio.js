@@ -741,51 +741,51 @@ const SoundEngine = (() => {
     fmSfx({ startFreq: 130, endFreq: 680, duration: 0.44, volume: 0.22, carrierType: "sawtooth", modRatio: 1.5, modIndex: 260, modEndIndex: 90, filterType: "lowpass", filterStart: 700, filterEnd: 3200 });
   }
 
-  // 2-A. 아군 일반 샷: 귀가 안 아프도록 볼륨을 한 톤 낮추고 중저역 펀치감 있는 짧은 펄스/트라이앵글 피치 드롭 (최소 50ms 쓰로틀)
+  // 2-A. 아군 일반 샷: 고속 연사 리듬에 맞춘 경쾌하고 쨉싼 아케이드 기관포 펀치 (최소 65ms 쓰로틀, 귀 피로 최소화)
   function playShoot(shipId = "falcon") {
-    if (!canPlaySfx("shoot", 50)) return;
+    if (!canPlaySfx("shoot", 65)) return;
 
     if (shipId === "fortress") {
-      // 중장갑 중포: 묵직한 저역 펀치
-      pitchTone("triangle", 230, 72, 0.072, 0.17, 0, 0.003);
-      filteredNoise({ kind: "pink", filterType: "lowpass", freqStart: 980, freqEnd: 240, duration: 0.058, volume: 0.13 });
+      // 중장갑 중포: 묵직하고 깔끔한 저역 펀치
+      pitchTone("triangle", 220, 68, 0.062, 0.135, 0, 0.002);
+      filteredNoise({ kind: "pink", filterType: "lowpass", freqStart: 920, freqEnd: 220, duration: 0.048, volume: 0.10 });
     } else if (shipId === "valkyrie") {
-      // 플라즈마/레이저: 부드러운 중역 FM 펀치
-      fmSfx({ startFreq: 620, endFreq: 210, duration: 0.052, volume: 0.11, carrierType: "triangle", modRatio: 2, modIndex: 140, modEndIndex: 20, attack: 0.003 });
-      pitchTone("sine", 340, 140, 0.045, 0.10, 0, 0.003);
+      // 플라즈마/레이저: 타이트한 중역 FM 펄스
+      fmSfx({ startFreq: 580, endFreq: 195, duration: 0.044, volume: 0.088, carrierType: "triangle", modRatio: 2, modIndex: 120, modEndIndex: 18, attack: 0.002 });
+      pitchTone("sine", 320, 130, 0.038, 0.082, 0, 0.002);
     } else if (shipId === "tempest") {
-      // 전진익 참격기: 날카로운 윈드 블레이드 슬라이스
-      fmSfx({ startFreq: 760, endFreq: 280, duration: 0.046, volume: 0.105, carrierType: "triangle", modRatio: 2.8, modIndex: 180, modEndIndex: 25, attack: 0.002 });
-      filteredNoise({ kind: "white", filterType: "highpass", freqStart: 2400, freqEnd: 1100, duration: 0.026, volume: 0.07 });
+      // 전진익 요격기: 날카롭고 경쾌한 초고속 윈드 발칸
+      fmSfx({ startFreq: 720, endFreq: 260, duration: 0.038, volume: 0.085, carrierType: "triangle", modRatio: 2.5, modIndex: 140, modEndIndex: 20, attack: 0.002 });
+      filteredNoise({ kind: "white", filterType: "bandpass", freqStart: 2400, freqEnd: 1150, duration: 0.022, volume: 0.055, q: 1.5 });
     } else if (shipId === "crimson") {
-      // 화염 드래곤: 묵직한 화염 플라즈마 버스트
-      pitchTone("sawtooth", 260, 88, 0.062, 0.13, 0, 0.003);
-      filteredNoise({ kind: "pink", filterType: "lowpass", freqStart: 1200, freqEnd: 320, duration: 0.048, volume: 0.11 });
+      // 중전폭기: 묵직하고 깔끔한 중기관포 펀치
+      pitchTone("triangle", 250, 82, 0.052, 0.12, 0, 0.002);
+      filteredNoise({ kind: "pink", filterType: "lowpass", freqStart: 1100, freqEnd: 280, duration: 0.040, volume: 0.088 });
     } else if (shipId === "spit") {
-      // 고속 기관포: 타이트한 중저역 펄스
-      pitchTone("square", 380, 125, 0.044, 0.095, 0, 0.002);
-      pitchTone("triangle", 210, 82, 0.048, 0.12, 0, 0.002);
-      filteredNoise({ kind: "white", filterType: "bandpass", freqStart: 1900, freqEnd: 850, duration: 0.028, volume: 0.07, q: 1.4 });
+      // 고속 기관포: 타이트하고 시원한 아케이드 펄스
+      pitchTone("square", 360, 120, 0.036, 0.075, 0, 0.002);
+      pitchTone("triangle", 200, 78, 0.042, 0.095, 0, 0.002);
+      filteredNoise({ kind: "white", filterType: "bandpass", freqStart: 1850, freqEnd: 820, duration: 0.024, volume: 0.055, q: 1.4 });
     } else {
-      // 기본 팔콘: 중저역 펀치 + 경쾌한 아케이드 기관포
-      pitchTone("triangle", 290, 96, 0.055, 0.14, 0, 0.002);
-      pitchTone("square", 440, 155, 0.042, 0.085, 0, 0.002);
-      filteredNoise({ kind: "white", filterType: "bandpass", freqStart: 1500, freqEnd: 650, duration: 0.03, volume: 0.065, q: 1.2 });
+      // 기본 팔콘: 스트라이커즈 스타일 경쾌한 중저역 기관포
+      pitchTone("triangle", 280, 92, 0.046, 0.115, 0, 0.002);
+      pitchTone("square", 420, 148, 0.036, 0.068, 0, 0.002);
+      filteredNoise({ kind: "white", filterType: "bandpass", freqStart: 1480, freqEnd: 620, duration: 0.024, volume: 0.052, q: 1.2 });
     }
   }
 
-  // 2-B. 적 피격음(Armor Hit): 금속 장갑에 튕기는 찰진 "탁-탁-탁" (최소 40ms 쓰로틀)
+  // 2-B. 적 피격음(Armor Hit): 샷음을 뚫고 찰지게 꽂히는 오락실 금속 "탁-탁-탁!" (최소 38ms 쓰로틀)
   function playHit(isArmored = false) {
-    if (!canPlaySfx("hit", 40)) return;
+    if (!canPlaySfx("hit", 38)) return;
     if (isArmored) {
-      // 보스·중장갑: 묵직한 메탈 임팩트 + 저중역 울림
-      filteredNoise({ kind: "white", filterType: "bandpass", freqStart: 1450, freqEnd: 680, duration: 0.042, volume: 0.18, q: 2.0, attack: 0.002 });
-      fmSfx({ startFreq: 520, endFreq: 190, duration: 0.052, volume: 0.17, carrierType: "triangle", modRatio: 2.75, modIndex: 380, modEndIndex: 40, attack: 0.002 });
-      pitchTone("sine", 160, 75, 0.045, 0.14, 0, 0.002);
+      // 보스·중장갑: 단단하고 명쾌한 메탈 임팩트 + 저중역 어택
+      filteredNoise({ kind: "white", filterType: "bandpass", freqStart: 1650, freqEnd: 720, duration: 0.045, volume: 0.22, q: 2.1, attack: 0.0015 });
+      fmSfx({ startFreq: 560, endFreq: 205, duration: 0.052, volume: 0.21, carrierType: "triangle", modRatio: 2.75, modIndex: 420, modEndIndex: 45, attack: 0.0015 });
+      pitchTone("sine", 175, 78, 0.048, 0.17, 0, 0.0015);
     } else {
-      // 일반 적: 찰진 금속 "탁!"
-      filteredNoise({ kind: "white", filterType: "bandpass", freqStart: 2400, freqEnd: 1100, duration: 0.032, volume: 0.14, q: 2.4, attack: 0.002 });
-      fmSfx({ startFreq: 860, endFreq: 340, duration: 0.035, volume: 0.12, carrierType: "square", modRatio: 3.1, modIndex: 280, modEndIndex: 25, attack: 0.002 });
+      // 일반 적: 명쾌하고 찰진 아케이드 타격음
+      filteredNoise({ kind: "white", filterType: "bandpass", freqStart: 2650, freqEnd: 1180, duration: 0.032, volume: 0.175, q: 2.3, attack: 0.0015 });
+      fmSfx({ startFreq: 920, endFreq: 360, duration: 0.036, volume: 0.155, carrierType: "square", modRatio: 3.0, modIndex: 310, modEndIndex: 28, attack: 0.0015 });
     }
   }
 
