@@ -6,7 +6,7 @@
     name="viewport"
     content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
   />
-  <title>IRON WINGS 1944 v5.0 — 2D ARCADE EDITION</title>
+  <title>IRON WINGS 1944 v6.0 — ARCADE CINEMA EDITION</title>
   <meta name="theme-color" content="#081221" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -21,7 +21,7 @@
     href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=Press+Start+2P&display=swap"
     rel="stylesheet"
   />
-  <link rel="stylesheet" href="style.css?v=5.0.0" />
+  <link rel="stylesheet" href="style.css?v=6.0.0" />
 </head>
 <body>
   <main id="game-shell">
@@ -32,7 +32,7 @@
         <div class="marquee-bolts"><span></span><span></span></div>
         <div class="marquee-content">
           <span class="marquee-tag">VERTICAL ARCADE SHOOTER</span>
-          <span class="marquee-title">IRON WINGS <em>1944</em><span class="marquee-ver">VER 5.0 2D</span></span>
+          <span class="marquee-title">IRON WINGS <em>1944</em><span class="marquee-ver">VER 6.0</span></span>
           <span class="marquee-tag">1P · 60FPS · HI-RES</span>
         </div>
         <div class="marquee-bolts"><span></span><span></span></div>
@@ -137,11 +137,16 @@
               </div>
             </div>
 
-            <!-- 실시간 무전 통신 배너 (논블로킹) -->
+            <!-- 실시간 무전 통신 배너 (논블로킹 + 90s 애니 포트레이트) -->
             <div id="radio-banner" class="radio-banner hidden" aria-live="polite">
-              <div class="radio-badge">COMMS</div>
+              <div class="radio-portrait-wrap">
+                <img id="radio-portrait" class="radio-portrait" src="assets/portraits/comms_hq.jpg" alt="" />
+              </div>
               <div class="radio-body">
-                <div id="radio-sender" class="radio-sender">HQ COMMAND</div>
+                <div class="radio-head-row">
+                  <span class="radio-badge">COMMS</span>
+                  <div id="radio-sender" class="radio-sender">HQ COMMAND</div>
+                </div>
                 <div id="radio-text" class="radio-text">작전 개시!</div>
               </div>
             </div>
@@ -163,6 +168,23 @@
                 <div id="boss-warning-sub" class="warning-sub">GIANT BATTLESHIP APPROACHING</div>
               </div>
               <div class="hazard-strip"></div>
+            </div>
+
+            <!-- v6.0 90년대 아케이드 사선 캐릭터 컷인 (폭탄 / 하이퍼 / 보스 경고) -->
+            <div id="arcade-cutin" class="arcade-cutin hidden" aria-hidden="true">
+              <div class="cutin-band">
+                <div class="cutin-speedlines"></div>
+                <div class="cutin-inner">
+                  <div class="cutin-portrait-frame">
+                    <img id="cutin-portrait" class="cutin-portrait" src="assets/portraits/pilot_falcon.jpg" alt="" />
+                  </div>
+                  <div class="cutin-text-col">
+                    <div id="cutin-kicker" class="cutin-kicker">SPECIAL ATTACK</div>
+                    <div id="cutin-title" class="cutin-title">NAPALM STRIKE!</div>
+                    <div id="cutin-quote" class="cutin-quote">"전탄 투하! 화염의 비를 내려주마!"</div>
+                  </div>
+                </div>
+              </div>
             </div>
 
             <!-- Stage 1~4 간이 아케이드 스테이지 정산 오버레이 -->
@@ -197,7 +219,7 @@
               <div class="splash-vignette" aria-hidden="true"></div>
               <div class="splash-footer">
                 <div class="splash-bar"><div id="splash-bar-fill" class="splash-bar-fill"></div></div>
-                <div id="splash-hint" class="splash-hint">2D ARCADE EDITION v5.0 · LOADING ROM...</div>
+                <div id="splash-hint" class="splash-hint">ARCADE CINEMA EDITION v6.0 · LOADING ROM...</div>
               </div>
             </section>
 
@@ -227,9 +249,9 @@
                       <path d="M25 2H6l4 3.5H2l5 3.5h8l10 3z" fill="currentColor"/>
                     </svg>
                     <div class="update-badge-core">
-                      <span class="update-ver">VER 5.0</span>
+                      <span class="update-ver">VER 6.0</span>
                       <span class="update-divider"></span>
-                      <span class="update-label">2D ARCADE</span>
+                      <span class="update-label">ARCADE CINEMA</span>
                     </div>
                     <svg class="update-wing right" viewBox="0 0 26 14" aria-hidden="true">
                       <path d="M1 2h19l-4 3.5h8l-5 3.5h-8l-10 3z" fill="currentColor"/>
@@ -284,7 +306,7 @@
                   <button id="btn-attract-fullscreen" class="mini-arcade-btn" type="button" aria-label="전체화면 전환">FULL</button>
                   <button id="btn-install-app" class="mini-arcade-btn install-btn hidden" type="button">INSTALL</button>
                 </div>
-                <div class="attract-copy">© 1994 IRON WINGS v5.0 · [5] COIN · [1] START</div>
+                <div class="attract-copy">© 1994 IRON WINGS v6.0 · [5] COIN · [1] START</div>
               </div>
             </section>
 
@@ -303,12 +325,19 @@
               </div>
 
               <div class="select-section">
-                <!-- 중앙 라이브 미니 캔버스 시연 프리뷰 -->
+                <!-- 중앙 라이브 미니 캔버스 시연 프리뷰 + 90s 파일럿 카드 -->
                 <div class="showcase-frame">
                   <canvas id="ship-showcase-canvas" class="showcase-canvas" width="320" height="148"></canvas>
                   <div class="showcase-hud-top">
                     <span id="showcase-ship-name" class="showcase-name">FALCON-P</span>
                     <span id="showcase-demo-lv" class="showcase-lv">DEMO LV.1</span>
+                  </div>
+                  <div id="showcase-pilot-card" class="showcase-pilot-card">
+                    <img id="showcase-pilot-portrait" class="showcase-pilot-img" src="assets/portraits/pilot_falcon.jpg" alt="파일럿" />
+                    <div class="showcase-pilot-meta">
+                      <div id="showcase-pilot-name" class="showcase-pilot-name">CAPT. RIO</div>
+                      <div id="showcase-pilot-quote" class="showcase-pilot-quote">"전방 클리어! 팔콘 편대, 출격한다!"</div>
+                    </div>
                   </div>
                   <div class="showcase-hud-bot">
                     <span id="showcase-role" class="showcase-role">밸런스 주력기</span>
@@ -426,6 +455,9 @@
               <div class="modal-card clear-card">
                 <div id="clear-kicker" class="modal-kicker">MISSION ACCOMPLISHED</div>
                 <h2 id="clear-title" class="modal-title gold">STAGE 1 CLEAR</h2>
+                <div id="clear-ending-wrap" class="clear-ending-wrap hidden">
+                  <img id="clear-ending-art" class="clear-ending-art" src="assets/portraits/ending_clear.jpg" alt="ALL CLEAR ENDING CG" />
+                </div>
                 <div id="clear-stats" class="modal-stats"></div>
                 <div class="modal-actions">
                   <button id="btn-next-loop" class="arcade-cta-btn" type="button">NEXT MISSION</button>
@@ -573,12 +605,12 @@
     </div>
   </main>
 
-  <!-- 의존성 순서대로 로드 (순수 2D 아케이드 엔진 v5.0) -->
-  <script src="data.js?v=5.0.0"></script>
-  <script src="bgm_tracks.js?v=5.0.0"></script>
-  <script src="audio.js?v=5.0.0"></script>
-  <script src="combat.js?v=5.0.0"></script>
-  <script src="renderer.js?v=5.0.0"></script>
-  <script src="engine.js?v=5.0.0"></script>
+  <!-- 의존성 순서대로 로드 (v6.0 아케이드 시네마 & 얼라이브 에디션) -->
+  <script src="data.js?v=6.0.0"></script>
+  <script src="bgm_tracks.js?v=6.0.0"></script>
+  <script src="audio.js?v=6.0.0"></script>
+  <script src="combat.js?v=6.0.0"></script>
+  <script src="renderer.js?v=6.0.0"></script>
+  <script src="engine.js?v=6.0.0"></script>
 </body>
 </html>

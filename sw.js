@@ -1,5 +1,5 @@
 // sw.js - IRON WINGS 1944 오프라인 지원 및 PWA 캐시 관리
-const CACHE_NAME = "iron-wings-1944-v5.0.0";
+const CACHE_NAME = "iron-wings-1944-v6.0.0";
 const CORE_ASSETS = [
   "./",
   "./index.html",
@@ -28,6 +28,14 @@ const CORE_ASSETS = [
   "./assets/sprites_opt/enemies_ground.png",
   "./assets/sprites_opt/items_sheet.png",
   "./assets/sprites_opt/effects_sheet.png",
+  "./assets/portraits/pilot_falcon.jpg",
+  "./assets/portraits/pilot_spit.jpg",
+  "./assets/portraits/pilot_fortress.jpg",
+  "./assets/portraits/pilot_valkyrie.jpg",
+  "./assets/portraits/comms_hq.jpg",
+  "./assets/portraits/boss_baron.jpg",
+  "./assets/portraits/boss_ai.jpg",
+  "./assets/portraits/ending_clear.jpg",
 ];
 
 self.addEventListener("install", (event) => {

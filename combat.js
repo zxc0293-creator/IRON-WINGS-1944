@@ -90,16 +90,18 @@ const COMBAT = (() => {
       stageTime: isBossRush ? Math.max(0, stageDef.bossTime - 0.6) : 0,
       scrollY: 0,
       bridgeY: -90,
+      carrierDeckY: stageDef.number === 1 && !isBossRush ? cfg.height - 220 : cfg.height + 500,
       nextSquadId: 1,
       timelineDone: new Array(stageDef.timeline.length).fill(isBossRush),
       spawnQueue: [],
       squads: {},
       radioQueue: initialRadio,
+      pendingCutin: null,
 
       intro: {
         active: true,
-        timer: 2.1,
-        duration: 2.1,
+        timer: stageDef.number === 1 && !isBossRush ? 2.4 : 2.1,
+        duration: stageDef.number === 1 && !isBossRush ? 2.4 : 2.1,
         startY: cfg.height + 46,
         targetY: startY,
       },
@@ -172,6 +174,8 @@ const COMBAT = (() => {
       items: [],
       bombs: [],
       wrecks: [],
+      fallingWrecks: [],
+      splashes: [],
       detachedParts: [],
       explosions: [],
       muzzleFlashes: [],
@@ -1308,6 +1312,16 @@ const COMBAT = (() => {
       if (GAME_DATA.RADIO_COMMS && GAME_DATA.RADIO_COMMS.hyper) {
         pushRadio(state, GAME_DATA.RADIO_COMMS.hyper);
       }
+      if (p.shipDef && p.shipDef.pilot) {
+        state.pendingCutin = {
+          type: "hyper",
+          portrait: p.shipDef.pilot.portrait,
+          kicker: `${p.shipDef.pilot.callsign} · 200% OVERDRIVE`,
+          title: "HYPER OVERDRIVE!",
+          quote: p.shipDef.pilot.hyperQuote,
+          duration: 1.15,
+        };
+      }
       return true;
     }
 
@@ -1453,6 +1467,16 @@ const COMBAT = (() => {
         : "NAPALM CARPET STRIKE!";
     addFlash(state, flashCol, 0.45);
     addFloatingText(state, p.x, p.y - 30, bombTitle, flashCol);
+    if (p.shipDef && p.shipDef.pilot) {
+      state.pendingCutin = {
+        type: "bomb",
+        portrait: p.shipDef.pilot.portrait,
+        kicker: `${p.shipDef.pilot.callsign} · SPECIAL BOMB`,
+        title: bombTitle,
+        quote: p.shipDef.pilot.bombQuote,
+        duration: 1.0,
+      };
+    }
 
     const planes = [];
     if (bombDef.type === "ally_squadron") {
@@ -1677,6 +1701,17 @@ const COMBAT = (() => {
       state.spawnQueue = [];
       if (AUDIO.stopBgm) AUDIO.stopBgm(0.25);
       AUDIO.playWarning();
+      const bCutin = GAME_DATA.BOSS_CUTINS && GAME_DATA.BOSS_CUTINS[stage.bossId];
+      if (bCutin) {
+        state.pendingCutin = {
+          type: "boss",
+          portrait: bCutin.portrait,
+          kicker: bCutin.kicker,
+          title: bCutin.title,
+          quote: bCutin.quote,
+          duration: 1.85,
+        };
+      }
     }
 
     if (state.bossWarningTimer > 0) {
@@ -1796,6 +1831,7 @@ const COMBAT = (() => {
       const e = state.enemies[i];
       if (!e || e.dead) continue;
       const def = e.def;
+      const prevX = e.x;
       e.age += dt;
       if (e.hitFlash > 0) e.hitFlash = Math.max(0, e.hitFlash - dt);
 
@@ -1953,6 +1989,12 @@ const COMBAT = (() => {
             }
           }
         }
+      }
+
+      if (e.layer === "air" && dt > 0.0001) {
+        const vxEst = (e.x - prevX) / dt;
+        const targetTilt = clamp(vxEst * 0.0018, -0.26, 0.26);
+        e.tilt = (e.tilt || 0) + (targetTilt - (e.tilt || 0)) * Math.min(1, dt * 9);
       }
 
       // 화면 밖 이탈 처리
@@ -2166,6 +2208,24 @@ const COMBAT = (() => {
     } else if (expSize === "medium") {
       addShake(state, 3.2, 0.14);
       addHitstop(state, 0.022);
+    }
+
+    // v6.0 중형 이상 공중 적 격파 시 화염·연기 회전 추락 연출 (스트라이커즈 1945 감성)
+    if (e.layer === "air" && (def.hp >= 60 || def.isMidBoss) && state.fallingWrecks && state.fallingWrecks.length < 12) {
+      state.fallingWrecks.push({
+        id: e.id,
+        x: e.x,
+        y: e.y,
+        vx: (Math.random() - 0.5) * 58,
+        vy: 54 + Math.random() * 34,
+        rot: e.tilt || 0,
+        rotSpeed: (Math.random() < 0.5 ? -1 : 1) * (4.2 + Math.random() * 3.8),
+        scale: 1.0,
+        age: 0,
+        life: def.hp >= 200 || def.isMidBoss ? 0.72 : 0.52,
+        smokeCd: 0,
+        radius: def.radius,
+      });
     }
 
     // 지상/해상 목표물은 배경 속도로 흘러가는 그을음/기름띠/전차 잔해를 남김
@@ -3845,6 +3905,69 @@ const COMBAT = (() => {
         if (la.age < la.life) state.lightningArcs[w++] = la;
       }
       state.lightningArcs.length = w;
+    }
+
+    // v6.0 Stage 1 항공모함 출격 갑판 스크롤
+    if (state.carrierDeckY < GAME_DATA.CONFIG.height + 420) {
+      state.carrierDeckY += GAME_DATA.CONFIG.scrollSpeed * 1.65 * dt;
+    }
+
+    // v6.0 추락 중인 공중 적 업데이트 (회전·축소·화염 연기 -> 수면 물보라/2차 폭발)
+    if (state.fallingWrecks && state.fallingWrecks.length > 0) {
+      const themeKind = (state.stageDef && state.stageDef.theme && state.stageDef.theme.kind) || "sea";
+      const isWater = themeKind === "sea" || themeKind === "arctic";
+      w = 0;
+      for (let i = 0; i < state.fallingWrecks.length; i++) {
+        const fw = state.fallingWrecks[i];
+        fw.age += dt;
+        const prog = Math.min(1, fw.age / fw.life);
+        fw.x += fw.vx * dt;
+        fw.y += (fw.vy + GAME_DATA.CONFIG.scrollSpeed * 0.45) * dt;
+        fw.rot += fw.rotSpeed * dt;
+        fw.scale = Math.max(0.32, 1 - prog * 0.66);
+        fw.smokeCd -= dt;
+        if (fw.smokeCd <= 0) {
+          fw.smokeCd = 0.055;
+          pushParticle(state, {
+            x: fw.x + (Math.random() - 0.5) * 6,
+            y: fw.y + (Math.random() - 0.5) * 6,
+            vx: (Math.random() - 0.5) * 18,
+            vy: -14 + Math.random() * 14,
+            size: 3.5 + (1 - prog) * 3.5,
+            color: Math.random() < 0.45 ? "#f97316" : "#334155",
+            age: 0,
+            life: 0.28,
+          });
+        }
+        if (fw.age < fw.life) {
+          state.fallingWrecks[w++] = fw;
+        } else if (isWater && state.splashes) {
+          if (state.splashes.length < 16) {
+            state.splashes.push({
+              x: fw.x,
+              y: fw.y,
+              maxRadius: Math.max(16, fw.radius * 1.35),
+              age: 0,
+              life: 0.52,
+            });
+          }
+        } else {
+          spawnExplosion(state, fw.x, fw.y, Math.max(12, fw.radius * 0.72), "#f97316");
+        }
+      }
+      state.fallingWrecks.length = w;
+    }
+
+    // v6.0 수면 추락 물보라 링 업데이트
+    if (state.splashes && state.splashes.length > 0) {
+      w = 0;
+      for (let i = 0; i < state.splashes.length; i++) {
+        const sp = state.splashes[i];
+        sp.age += dt;
+        sp.y += GAME_DATA.CONFIG.scrollSpeed * dt;
+        if (sp.age < sp.life) state.splashes[w++] = sp;
+      }
+      state.splashes.length = w;
     }
 
     // 히트 콤보 타이머 감소

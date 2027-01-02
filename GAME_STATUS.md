@@ -1,12 +1,24 @@
-# IRON WINGS 1944 — 프로젝트 현황서 (v5.0 2D ARCADE EDITION)
+# IRON WINGS 1944 — 프로젝트 현황서 (v6.0 ARCADE CINEMA EDITION)
 
-> **버전:** `v5.0` (`CACHE_NAME = "iron-wings-1944-v5.0.0"`)  
+> **버전:** `v6.0` (`CACHE_NAME = "iron-wings-1944-v6.0.0"`)  
 > **장르:** 90년대 32비트 정통 세로 스크롤 아케이드 슈팅 (Strikers 1945 / 도돈파치 스타일)  
 > **기술 스택:** 순수 HTML5 Canvas 2D (HiDPI 2x 스프라이트 베이킹), Web Audio API 프로시저럴 FM/PSG 사운드, PWA (오프라인 캐시)
 
 ---
 
-## 0. v5.0 고퀄리티 2D 아케이드 전환 핵심 개편 사항
+## 0. v6.0 아케이드 시네마 & 얼라이브 에디션 핵심 개편 사항
+- **90년대 아케이드 애니 셀화풍 일러스트 8종 추가 (`assets/portraits/`, 총 ~395 KB 경량화):**
+  - 파일럿 4인 (`pilot_falcon.jpg`, `pilot_spit.jpg`, `pilot_fortress.jpg`, `pilot_valkyrie.jpg`), 연합군 사령관 (`comms_hq.jpg`), 적 지휘관 붉은 남작 (`boss_baron.jpg`), 궤도 AI (`boss_ai.jpg`), 올클리어 엔딩 CG (`ending_clear.jpg`)
+  - 기체 선택 격납고 파일럿 카드 & 대사, 실시간 무전 배너 포트레이트, 폭탄/하이퍼/보스 경고 사선 캐릭터 컷인(`#arcade-cutin`), 올클리어 엔딩 CG 프레임 통합
+- **인게임 "살아있는 모션 & 시퀀스" 개편:**
+  - **Stage 1 항공모함 출격 이륙 시퀀스:** 강철 비행갑판·활주로 마킹·증기 캐터펄트 위에서 기체 스케일(`0.64 → 1.0`)과 그림자 거리가 상승 보간되며 이륙
+  - **보스 라이브 회전 포탑 & 파괴 화재 연출:** 정지 보스 스프라이트 위 `boss.parts` 좌표에 플레이어를 조준 회전하는 라이브 포탑·포구 화염과 파괴 부위 그을음·2단 화재 불꽃·전기 스파크 합성
+  - **중형 이상 적 회전 추락(`fallingWrecks`):** 격파 시 화염·연기를 뿜으며 회전·축소 추락 후 수면 물보라 링(`splashes`) 또는 2차 폭발 발생
+  - **스테이지별 다층 패럴랙스 환경 레이어:** 바다 글린트/대공포 연막, 사막 모래바람, 석양 햇살 밴드, 극야 오로라/눈보라, 성층권 고속 스피드라인 추가 (`QUALITY: LITE` 시 자동 간소화)
+
+---
+
+## 0-1. v5.0 고퀄리티 2D 아케이드 전환 내역
 - **3D 레이어 완전 제거:** Three.js(`vendor/three.min.js`) 및 `models3d.js`, `world3d.js`, `renderer3d.js`, `#game-canvas-3d`를 제거하고 순수 HiDPI Canvas 2D 엔진으로 단일화했습니다.
 - **23종 32비트 픽셀아트 에셋 93.5% 경량화 (`assets/sprites_opt/`):** 원본 99.1 MB를 고품질 리샘플링 및 워터마크 사전 크롭을 거쳐 **6.48 MB**(배경 5종 고화질 JPG + 기체/보스/적/아이템/이펙트 투명 PNG)로 경량화하고, 앱 스플래시 로딩 바와 `sw.js` 오프라인 캐시에 연동했습니다.
 - **오락실 2D 비주얼 & 타격감(Juice) 고도화:**

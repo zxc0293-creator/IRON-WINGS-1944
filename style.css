@@ -788,9 +788,9 @@ body {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 5px 8px;
+  padding: 5px 7px;
   border-radius: 1px;
-  background: #071020;
+  background: rgba(7, 16, 32, 0.94);
   border: 2px solid #38bdf8;
   box-shadow: var(--bevel-out);
   pointer-events: none;
@@ -799,13 +799,56 @@ body {
 
 .radio-banner.enemy {
   border-color: #f43f5e;
-  background: #1c0812;
+  background: rgba(28, 8, 18, 0.95);
+}
+
+.radio-portrait-wrap {
+  position: relative;
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
+  border: 2px solid #7dd3fc;
+  background: #020617;
+  overflow: hidden;
+}
+
+.radio-portrait-wrap::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(
+    to bottom,
+    rgba(56, 189, 248, 0.12) 0px,
+    rgba(56, 189, 248, 0.12) 1px,
+    transparent 1px,
+    transparent 3px
+  );
+  pointer-events: none;
+}
+
+.radio-banner.enemy .radio-portrait-wrap {
+  border-color: #fb7185;
+}
+
+.radio-portrait {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center top;
+}
+
+.radio-head-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-bottom: 2px;
 }
 
 .radio-badge {
   font-family: var(--font-pixel);
-  font-size: 6.5px;
-  padding: 4px 5px;
+  font-size: 6px;
+  padding: 2px 4px;
   background: #0284c7;
   color: #f8fafc;
   flex-shrink: 0;
@@ -819,7 +862,6 @@ body {
   font-family: var(--font-pixel);
   font-size: 6.5px;
   color: #38bdf8;
-  margin-bottom: 2px;
 }
 
 .radio-banner.enemy .radio-sender { color: #fb7185; }
@@ -828,10 +870,148 @@ body {
   font-size: 11px;
   font-weight: 700;
   color: #f8fafc;
-  line-height: 1.2;
+  line-height: 1.25;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* ==================== v6.0 90년대 아케이드 사선 컷인 ==================== */
+.arcade-cutin {
+  position: absolute;
+  left: -12px;
+  right: -12px;
+  top: 26%;
+  z-index: 34;
+  pointer-events: none;
+  transform: skewY(-4deg);
+}
+
+.arcade-cutin.hidden {
+  display: none;
+}
+
+.cutin-band {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(90deg, #071428 0%, #0c2c56 58%, #040915 100%);
+  border-top: 3px solid #facc15;
+  border-bottom: 3px solid #facc15;
+  box-shadow: 0 8px 0 rgba(2, 6, 23, 0.72);
+  animation: cutinBandIn 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.arcade-cutin.cutin-hyper .cutin-band {
+  background: linear-gradient(90deg, #27073b 0%, #6b21a8 52%, #0f172a 100%);
+  border-top-color: #f0abfc;
+  border-bottom-color: #38bdf8;
+}
+
+.arcade-cutin.cutin-boss .cutin-band {
+  background: linear-gradient(90deg, #2b060d 0%, #7f1d1d 55%, #0b060c 100%);
+  border-top-color: #ef4444;
+  border-bottom-color: #facc15;
+}
+
+.cutin-speedlines {
+  position: absolute;
+  inset: 0;
+  opacity: 0.26;
+  background: repeating-linear-gradient(
+    to bottom,
+    rgba(255, 255, 255, 0.55) 0px,
+    rgba(255, 255, 255, 0.55) 2px,
+    transparent 2px,
+    transparent 7px
+  );
+  animation: cutinLinesPulse 0.16s linear infinite;
+}
+
+.cutin-inner {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 20px;
+  transform: skewY(4deg);
+}
+
+.cutin-portrait-frame {
+  width: 72px;
+  height: 72px;
+  flex-shrink: 0;
+  border: 2px solid #fef08a;
+  background: #020617;
+  overflow: hidden;
+  box-shadow: 3px 3px 0 rgba(0, 0, 0, 0.75);
+  animation: cutinPortraitPop 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.arcade-cutin.cutin-boss .cutin-portrait-frame {
+  border-color: #f87171;
+}
+
+.arcade-cutin.cutin-hyper .cutin-portrait-frame {
+  border-color: #38bdf8;
+}
+
+.cutin-portrait {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center top;
+}
+
+.cutin-text-col {
+  min-width: 0;
+  flex: 1;
+}
+
+.cutin-kicker {
+  font-family: var(--font-pixel);
+  font-size: 6.5px;
+  color: #38bdf8;
+  letter-spacing: 0.06em;
+  margin-bottom: 3px;
+}
+
+.arcade-cutin.cutin-boss .cutin-kicker { color: #fca5a5; }
+.arcade-cutin.cutin-hyper .cutin-kicker { color: #f0abfc; }
+
+.cutin-title {
+  font-family: var(--font-pixel);
+  font-size: 10.5px;
+  color: #fef08a;
+  text-shadow: 2px 2px 0 #020617;
+  margin-bottom: 4px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cutin-quote {
+  font-size: 11px;
+  font-weight: 700;
+  color: #f8fafc;
+  text-shadow: 1px 1px 0 #020617;
+  line-height: 1.25;
+}
+
+@keyframes cutinBandIn {
+  0% { transform: translateX(-100%); opacity: 0.2; }
+  100% { transform: translateX(0); opacity: 1; }
+}
+
+@keyframes cutinPortraitPop {
+  0% { transform: scale(1.22) translateX(-14px); }
+  100% { transform: scale(1) translateX(0); }
+}
+
+@keyframes cutinLinesPulse {
+  0% { opacity: 0.18; }
+  50% { opacity: 0.32; }
+  100% { opacity: 0.18; }
 }
 
 @keyframes radioSlideIn {
@@ -1505,6 +1685,84 @@ body {
   background: #991b1b;
   border-color: #fef08a;
   color: #fef08a;
+}
+
+/* v6.0 격납고 좌측 하단 도킹 90s 파일럿 카드 */
+.showcase-pilot-card {
+  position: absolute;
+  left: 6px;
+  bottom: 22px;
+  max-width: 62%;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 6px 3px 3px;
+  background: rgba(5, 11, 22, 0.88);
+  border: 1.5px solid #38bdf8;
+  pointer-events: none;
+}
+
+.showcase-pilot-card.locked .showcase-pilot-img {
+  filter: brightness(0.12) contrast(1.4);
+}
+
+.showcase-pilot-img {
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  object-fit: cover;
+  object-position: center top;
+  border: 1px solid #fef08a;
+  background: #020617;
+}
+
+.showcase-pilot-meta {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.showcase-pilot-name {
+  font-family: var(--font-pixel);
+  font-size: 6.5px;
+  color: #fef08a;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.showcase-pilot-quote {
+  font-size: 9.5px;
+  font-weight: 700;
+  color: #e2e8f0;
+  line-height: 1.2;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* v6.0 올클리어 엔딩 CG 프레임 */
+.clear-ending-wrap {
+  width: 100%;
+  margin: 4px 0 8px;
+  border: 2px solid #facc15;
+  background: #020617;
+  box-shadow: var(--bevel-out);
+  overflow: hidden;
+}
+
+.clear-ending-wrap.hidden {
+  display: none;
+}
+
+.clear-ending-art {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
 }
 
 .showcase-role {

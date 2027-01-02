@@ -84,10 +84,16 @@
     bossWarning: document.getElementById("boss-warning"),
     bossWarningSub: document.getElementById("boss-warning-sub"),
 
-    // v2.0 무전 통신 & 훈장 토스트
+    // v2.0 무전 통신 & 훈장 토스트 + v6.0 포트레이트/컷인
     radioBanner: document.getElementById("radio-banner"),
+    radioPortrait: document.getElementById("radio-portrait"),
     radioSender: document.getElementById("radio-sender"),
     radioText: document.getElementById("radio-text"),
+    arcadeCutin: document.getElementById("arcade-cutin"),
+    cutinPortrait: document.getElementById("cutin-portrait"),
+    cutinKicker: document.getElementById("cutin-kicker"),
+    cutinTitle: document.getElementById("cutin-title"),
+    cutinQuote: document.getElementById("cutin-quote"),
     medalToast: document.getElementById("medal-toast"),
     medalToastIcon: document.getElementById("medal-toast-icon"),
     medalToastTitle: document.getElementById("medal-toast-title"),
@@ -140,6 +146,10 @@
     showcaseDemoLv: document.getElementById("showcase-demo-lv"),
     showcaseRole: document.getElementById("showcase-role"),
     showcaseHi: document.getElementById("showcase-hi"),
+    showcasePilotCard: document.getElementById("showcase-pilot-card"),
+    showcasePilotPortrait: document.getElementById("showcase-pilot-portrait"),
+    showcasePilotName: document.getElementById("showcase-pilot-name"),
+    showcasePilotQuote: document.getElementById("showcase-pilot-quote"),
     shipList: document.getElementById("ship-list"),
     shipDetail: document.getElementById("ship-detail"),
     btnModeArcade: document.getElementById("btn-mode-arcade"),
@@ -179,6 +189,7 @@
     // 스테이지 클리어 요소
     clearKicker: document.getElementById("clear-kicker"),
     clearTitle: document.getElementById("clear-title"),
+    clearEndingWrap: document.getElementById("clear-ending-wrap"),
     clearStats: document.getElementById("clear-stats"),
     btnNextLoop: document.getElementById("btn-next-loop"),
     btnToTitleClear: document.getElementById("btn-to-title-clear"),
@@ -1179,6 +1190,47 @@
     if (el.selectTimer) el.selectTimer.textContent = String(Math.ceil(selectTimerVal)).padStart(2, "0");
   }
 
+  // v6.0 아케이드 컷인 상태
+  let cutinTimer = 0;
+
+  function resolvePortraitSrc(portraitKey, shipId) {
+    if (!portraitKey || portraitKey === "hq") {
+      return (GAME_DATA.PORTRAITS && GAME_DATA.PORTRAITS.hq) || "assets/portraits/comms_hq.jpg";
+    }
+    if (portraitKey === "player") {
+      const ship = GAME_DATA.SHIPS.find((s) => s.id === (shipId || selectedShipId)) || GAME_DATA.SHIPS[0];
+      return (ship && ship.pilot && ship.pilot.portrait) || "assets/portraits/pilot_falcon.jpg";
+    }
+    if (GAME_DATA.PORTRAITS && GAME_DATA.PORTRAITS[portraitKey]) {
+      return GAME_DATA.PORTRAITS[portraitKey];
+    }
+    return portraitKey;
+  }
+
+  function triggerArcadeCutin(cfg) {
+    if (!cfg || !el.arcadeCutin) return;
+    if (el.cutinPortrait && cfg.portrait) {
+      el.cutinPortrait.src = cfg.portrait;
+    }
+    if (el.cutinKicker) el.cutinKicker.textContent = cfg.kicker || "SPECIAL";
+    if (el.cutinTitle) el.cutinTitle.textContent = cfg.title || "";
+    if (el.cutinQuote) el.cutinQuote.textContent = cfg.quote ? `"${cfg.quote}"` : "";
+    el.arcadeCutin.classList.remove("hidden", "cutin-bomb", "cutin-hyper", "cutin-boss");
+    // 애니메이션 재트리거
+    void el.arcadeCutin.offsetWidth;
+    if (cfg.type === "hyper") el.arcadeCutin.classList.add("cutin-hyper");
+    else if (cfg.type === "boss") el.arcadeCutin.classList.add("cutin-boss");
+    else el.arcadeCutin.classList.add("cutin-bomb");
+    cutinTimer = cfg.duration || 1.05;
+  }
+
+  function clearArcadeCutin() {
+    cutinTimer = 0;
+    if (el.arcadeCutin) {
+      el.arcadeCutin.classList.add("hidden");
+    }
+  }
+
   function renderShipSelector() {
     if (!el.shipList) return;
     el.shipList.innerHTML = "";
@@ -1255,6 +1307,17 @@
     if (el.showcaseShipName) el.showcaseShipName.textContent = cur.name.toUpperCase();
     if (el.showcaseRole) el.showcaseRole.textContent = cur.role;
     if (el.showcaseHi) el.showcaseHi.textContent = `HI ${curBest.toLocaleString()}`;
+    if (el.showcasePilotCard && cur.pilot) {
+      const curUnlocked = isShipUnlocked(cur);
+      el.showcasePilotCard.classList.toggle("locked", !curUnlocked);
+      if (el.showcasePilotPortrait) el.showcasePilotPortrait.src = cur.pilot.portrait;
+      if (el.showcasePilotName) {
+        el.showcasePilotName.textContent = curUnlocked ? `${cur.pilot.callsign} · ${cur.pilot.name}` : "CLASSIFIED PILOT";
+      }
+      if (el.showcasePilotQuote) {
+        el.showcasePilotQuote.textContent = curUnlocked ? `"${cur.pilot.selectQuote}"` : "???";
+      }
+    }
 
     el.shipDetail.innerHTML = `
       <div class="block-stats-grid">
@@ -1499,6 +1562,7 @@
   function setMode(nextMode) {
     const prevMode = mode;
     mode = nextMode;
+    if (nextMode !== "PLAYING") clearArcadeCutin();
 
     if (
       (prevMode === "ATTRACT" && nextMode === "SELECT") ||
@@ -1646,8 +1710,12 @@
         isFinalStage && !isPractice
           ? buildStatsHtml(state, { showRank: true, isAllClear: true }) + buildClearBonusHtml(state, 0)
           : buildClearBonusHtml(state, 0);
+      if (el.clearEndingWrap) {
+        el.clearEndingWrap.classList.toggle("hidden", !(isFinalStage && !isPractice));
+      }
       el.bossBarWrap.classList.add("hidden");
       el.bossWarning.classList.add("hidden");
+      clearArcadeCutin();
     } else if (mode === "CONTINUE" && state) {
       continueVal = 9;
       continueAcc = 0;
@@ -2567,12 +2635,27 @@
         checkAchievements(state, false);
         syncHud();
 
-        // v2.0 실시간 무전 통신 큐 처리
+        // v6.0 아케이드 캐릭터 컷인 큐 소비 (폭탄 / 하이퍼 / 보스 경고)
+        if (state.pendingCutin) {
+          triggerArcadeCutin(state.pendingCutin);
+          state.pendingCutin = null;
+        }
+        if (cutinTimer > 0) {
+          cutinTimer -= dt;
+          if (cutinTimer <= 0) clearArcadeCutin();
+        }
+
+        // v2.0 + v6.0 실시간 무전 통신 큐 처리 (포트레이트 연동)
         if (radioEnabled && state.radioQueue && state.radioQueue.length > 0 && radioTimer <= 0) {
           const msg = state.radioQueue.shift();
           if (el.radioBanner && el.radioSender && el.radioText) {
-            el.radioSender.textContent = msg.sender || "HQ COMMAND";
+            const pilotObj = state.player && state.player.shipDef && state.player.shipDef.pilot;
+            el.radioSender.textContent =
+              msg.portrait === "player" && pilotObj ? pilotObj.callsign : msg.sender || "HQ COMMAND";
             el.radioText.textContent = msg.text || "";
+            if (el.radioPortrait) {
+              el.radioPortrait.src = resolvePortraitSrc(msg.portrait || (msg.side === "enemy" ? "baron" : "hq"), state.shipId);
+            }
             el.radioBanner.classList.toggle("enemy", msg.side === "enemy");
             el.radioBanner.classList.remove("hidden");
             radioTimer = 2.9;
