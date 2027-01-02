@@ -753,6 +753,14 @@ const SoundEngine = (() => {
       // 플라즈마/레이저: 부드러운 중역 FM 펀치
       fmSfx({ startFreq: 620, endFreq: 210, duration: 0.052, volume: 0.11, carrierType: "triangle", modRatio: 2, modIndex: 140, modEndIndex: 20, attack: 0.003 });
       pitchTone("sine", 340, 140, 0.045, 0.10, 0, 0.003);
+    } else if (shipId === "tempest") {
+      // 전진익 참격기: 날카로운 윈드 블레이드 슬라이스
+      fmSfx({ startFreq: 760, endFreq: 280, duration: 0.046, volume: 0.105, carrierType: "triangle", modRatio: 2.8, modIndex: 180, modEndIndex: 25, attack: 0.002 });
+      filteredNoise({ kind: "white", filterType: "highpass", freqStart: 2400, freqEnd: 1100, duration: 0.026, volume: 0.07 });
+    } else if (shipId === "crimson") {
+      // 화염 드래곤: 묵직한 화염 플라즈마 버스트
+      pitchTone("sawtooth", 260, 88, 0.062, 0.13, 0, 0.003);
+      filteredNoise({ kind: "pink", filterType: "lowpass", freqStart: 1200, freqEnd: 320, duration: 0.048, volume: 0.11 });
     } else if (shipId === "spit") {
       // 고속 기관포: 타이트한 중저역 펄스
       pitchTone("square", 380, 125, 0.044, 0.095, 0, 0.002);
@@ -1010,6 +1018,13 @@ const SoundEngine = (() => {
     } else if (type === "nova_burst" || type === "singularity") {
       fmSfx({ startFreq: 920, endFreq: 135, duration: 0.46, volume: 0.30, carrierType: "sine", modRatio: 3, modIndex: 440, modEndIndex: 35 });
       filteredNoise({ kind: "pink", filterType: "bandpass", freqStart: 2200, freqEnd: 340, duration: 0.42, volume: 0.24, q: 1.2 });
+    } else if (type === "saw_cyclone") {
+      fmSfx({ startFreq: 860, endFreq: 420, duration: 0.38, volume: 0.26, carrierType: "sawtooth", modRatio: 3.5, modIndex: 340, modEndIndex: 60 });
+      filteredNoise({ kind: "white", filterType: "bandpass", freqStart: 2600, freqEnd: 900, duration: 0.32, volume: 0.22, q: 1.8 });
+    } else if (type === "crimson_phoenix") {
+      pitchTone("sawtooth", 340, 82, 0.45, 0.30);
+      fmSfx({ startFreq: 680, endFreq: 180, duration: 0.44, volume: 0.26, carrierType: "triangle", modRatio: 1.8, modIndex: 320, modEndIndex: 40 });
+      filteredNoise({ kind: "pink", filterType: "lowpass", freqStart: 1600, freqEnd: 200, duration: 0.48, volume: 0.34 });
     } else {
       for (let i = 0; i < 4; i++) {
         filteredNoise({ kind: "white", filterType: "bandpass", freqStart: 1900, freqEnd: 620, duration: 0.13, volume: 0.19, delay: i * 0.05, q: 1.5 });
@@ -1067,6 +1082,12 @@ const SoundEngine = (() => {
     if (!canPlaySfx("lightning", 80)) return;
     filteredNoise({ kind: "white", filterType: "highpass", freqStart: 2800, freqEnd: 900, duration: 0.12, volume: 0.18 });
     fmSfx({ startFreq: 1480, endFreq: 320, duration: 0.095, volume: 0.15, carrierType: "sawtooth", modRatio: 3.3, modIndex: 360, modEndIndex: 30 });
+  }
+
+  function playShieldBlock() {
+    if (!canPlaySfx("shield_block", 80)) return;
+    fmSfx({ startFreq: 960, endFreq: 1580, duration: 0.11, volume: 0.22, carrierType: "triangle", modRatio: 2.5, modIndex: 260, modEndIndex: 30 });
+    filteredNoise({ kind: "white", filterType: "bandpass", freqStart: 2800, freqEnd: 1200, duration: 0.08, volume: 0.16, q: 2.0 });
   }
 
   function playHyperStart() {
@@ -1130,6 +1151,7 @@ const SoundEngine = (() => {
     playStarPickup,
     playTechnicalBonus,
     playLightning,
+    playShieldBlock,
     playHyperStart,
     playBossTransform,
     playRadioBeep,

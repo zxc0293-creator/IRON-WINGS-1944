@@ -236,7 +236,7 @@
   let selectedGameMode = loadGameModeSetting();
   let selectedSkinId = loadSkinSetting();
   function getRecommendedPracticePower(stageIdx) {
-    return stageIdx >= 2 ? 3 : stageIdx === 1 ? 2 : 1;
+    return stageIdx >= 4 ? 5 : stageIdx >= 3 ? 4 : stageIdx >= 1 ? 3 : 1;
   }
 
   let practiceStageIdx = 0;
@@ -1251,7 +1251,7 @@
 
       const preview = document.createElement("canvas");
       preview.className = "ship-preview";
-      ACTIVE_RENDERER.drawShipPreview(preview, ship.id, { size: 34, skinId: selectedSkinId });
+      ACTIVE_RENDERER.drawShipPreview(preview, ship.id, { size: 28, skinId: selectedSkinId });
       previewCanvases[ship.id] = preview;
 
       const nameEl = document.createElement("div");
@@ -1302,7 +1302,9 @@
 
     const cur = GAME_DATA.SHIPS.find((s) => s.id === selectedShipId) || GAME_DATA.SHIPS[0];
     const curBest = shipBestScores[cur.id] || 0;
-    const bombStat = cur.id === "fortress" ? 95 : cur.id === "valkyrie" ? 92 : cur.id === "falcon" ? 82 : 76;
+    const bombStat =
+      (cur.specs && cur.specs.bomb) ||
+      (cur.id === "fortress" ? 95 : cur.id === "valkyrie" ? 92 : cur.id === "falcon" ? 82 : 76);
 
     if (showcaseDemo.shipId !== cur.id) {
       resetShowcaseDemo(cur.id);
@@ -1343,6 +1345,7 @@
       </div>
       <div class="detail-weapons-compact">
         <div><strong>MAIN</strong> ${cur.weaponText}</div>
+        ${cur.abilityText ? `<div><strong class="ability-tag">ABILITY</strong> ${cur.abilityText}</div>` : ""}
         <div><strong>CHG / BOMB</strong> ${cur.chargeText} · ${cur.bombText}</div>
       </div>
     `;
@@ -1954,7 +1957,7 @@
 
     // 주무기 파워 (스트라이커즈 스타일 LV.1 / LV.2 / LV.3 / MAX)
     const isMax = p.power >= CFG.maxPowerLevel;
-    el.hudPower.textContent = isMax ? "MAX" : `LV.${p.power}`;
+    el.hudPower.textContent = isMax ? `LV.${CFG.maxPowerLevel} MAX` : `LV.${p.power}`;
     el.hudPower.classList.toggle("max", isMax);
 
     // 상단 통합 차지 / 하이퍼 게이지 바 (0~100% 시안/골드 -> 100~200% 무지개/마젠타 점멸)
@@ -2619,15 +2622,16 @@
             selectedSkinId
           );
           if (el.showcaseDemoLv) {
-            el.showcaseDemoLv.textContent = demoLv >= 4 ? "DEMO LV.4 MAX" : `DEMO LV.${demoLv}`;
-            el.showcaseDemoLv.classList.toggle("max", demoLv >= 4);
+            const maxLv = CFG.maxPowerLevel || 5;
+            el.showcaseDemoLv.textContent = demoLv >= maxLv ? `DEMO LV.${maxLv} MAX` : `DEMO LV.${demoLv}`;
+            el.showcaseDemoLv.classList.toggle("max", demoLv >= maxLv);
           }
         }
         // 선택된 기체 슬롯 프리뷰 프로펠러 애니메이션
         const activeCanvas = previewCanvases[selectedShipId];
         if (activeCanvas) {
           ACTIVE_RENDERER.drawShipPreview(activeCanvas, selectedShipId, {
-            size: 34,
+            size: 28,
             propPhase: timeSec * 42,
             timeSec,
             boost: 1.25,

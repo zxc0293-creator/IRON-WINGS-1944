@@ -55,14 +55,14 @@ const COMBAT = (() => {
     const isBossRush = gameMode === "boss_rush";
     const isPractice = gameMode === "practice";
     const skinId = options.skinId || (carry && carry.skinId) || "default";
-    const defaultPracticePower = stageDef.number >= 3 ? 3 : stageDef.number === 2 ? 2 : 1;
+    const defaultPracticePower = stageDef.number >= 4 ? 4 : stageDef.number >= 2 ? 3 : 1;
     const initPower =
       carry
         ? carry.power
         : isPractice
         ? clamp(options.startPower || defaultPracticePower, 1, cfg.maxPowerLevel)
         : isBossRush
-        ? 3
+        ? 4
         : 1;
     const initLives =
       carry
@@ -147,8 +147,21 @@ const COMBAT = (() => {
         primaryShotCount: 0,
         spitLaserTimer: 0,
         spitLaserEndY: 0,
+        spitBossShockCount: 0,
         armoredModeTimer: 0,
         armoredShotTimer: 0,
+        // v8.0 기체별 고유 능력 상태
+        armShieldReady: shipDef.id === "fortress",
+        armShieldTimer: 0,
+        overclockTimer: 0,
+        falconKillCount: 0,
+        falconSupportCd: 0,
+        valkyrieDeflectCd: 0,
+        tempestGuardCd: 0,
+        tempestGuardHitCd: 0,
+        tempestGuardAngle: 0,
+        crimsonFlameTimer: 0,
+        crimsonFlameEndY: 0,
         formationFocused: false,
         respawnState: "active", // "active" | "dead" | "entering"
         respawnTimer: 0,
@@ -167,8 +180,13 @@ const COMBAT = (() => {
       novaRings: [],
       lockReticles: [],
       napalmZones: [],
+      flameZones: [],
       lightningArcs: [],
       blackHoles: [],
+      sawCyclones: [],
+      phoenixWaves: [],
+      bladeSlashes: [],
+      meteors: [],
       enemyBullets: [],
       enemies: [],
       items: [],
@@ -266,6 +284,9 @@ const COMBAT = (() => {
       if ((p.chargeHitCd || 0) > 0) return;
       p.chargeHitCd = cfg.chargeHitCooldown || 0.075;
       amount *= p.shipDef.chargeMult || 1.0;
+    }
+    if (p.shipDef.id === "spit" && p.overclockTimer > 0) {
+      amount *= 1.4;
     }
     const cMax = cfg.chargeMax || 100;
     const hMax = cfg.hyperMax || 200;
@@ -499,18 +520,48 @@ const COMBAT = (() => {
       spawnHitSparks(state, x, y, "#fb923c");
       return;
     }
-    if (style === "valkyrie_spear" || style === "valkyrie_crescent" || style === "valkyrie_ring") {
+    if (style === "valkyrie_spear" || style === "valkyrie_dual_spear" || style === "valkyrie_crescent" || style === "valkyrie_ring") {
       pushParticle(state, {
         kind: "energy_ring",
         x,
         y,
         vx: 0,
         vy: 0,
-        size: style === "valkyrie_spear" ? 19 : 15,
+        size: style === "valkyrie_spear" || style === "valkyrie_dual_spear" ? 19 : 15,
         color: style === "valkyrie_crescent" ? "#38bdf8" : "#c084fc",
         age: 0,
         life: 0.19,
       });
+      return;
+    }
+    if (style === "tempest_cutter" || style === "tempest_giga_cutter" || style === "tempest_blade" || style === "tempest_boomerang") {
+      pushParticle(state, {
+        kind: "cross_flash",
+        x,
+        y,
+        vx: 0,
+        vy: 0,
+        size: style === "tempest_giga_cutter" || style === "tempest_boomerang" ? 13 : 9,
+        color: "#10b981",
+        age: 0,
+        life: 0.14,
+      });
+      spawnHitSparks(state, x, y, "#34d399");
+      return;
+    }
+    if (style === "crimson_flame" || style === "crimson_hellfire" || style === "crimson_orb") {
+      pushParticle(state, {
+        kind: "shock_ring",
+        x,
+        y,
+        vx: 0,
+        vy: 0,
+        size: style === "crimson_hellfire" ? 20 : 14,
+        color: "#f43f5e",
+        age: 0,
+        life: 0.18,
+      });
+      spawnHitSparks(state, x, y, "#fb7185");
       return;
     }
     // falcon 기본: 날카로운 황금 불꽃 스파크
@@ -653,6 +704,29 @@ const COMBAT = (() => {
       return;
     }
 
+    if (count >= 3) {
+      // LV.5 격추 시 3개 산개 드롭 (좌·중·우)
+      spawnItem(state, "power", x, y - 10, true, {
+        vx: inwardDir * 16,
+        vy: nearTop ? 30 : -132,
+        isRecovery: true,
+        bounceLimit,
+      });
+      spawnItem(state, "power", x - 12, y - 6, true, {
+        vx: nearLeft ? 74 : -84,
+        vy: nearTop ? 44 : -114,
+        isRecovery: true,
+        bounceLimit,
+      });
+      spawnItem(state, "power", x + 12, y - 6, true, {
+        vx: nearRight ? -74 : 84,
+        vy: nearTop ? 44 : -114,
+        isRecovery: true,
+        bounceLimit,
+      });
+      return;
+    }
+
     // 2개 드롭: 구석이면 둘 다 중앙 방향으로 각도/속도 분리, 중앙부면 좌우 대칭 산개
     if (nearLeft || nearRight) {
       spawnItem(state, "power", x + inwardDir * 6, y - 8, true, {
@@ -693,6 +767,24 @@ const COMBAT = (() => {
     p.propPhase += dt * (p.hyperTimer > 0 ? 58 : 38);
     if (p.invuln > 0) p.invuln = Math.max(0, p.invuln - dt);
     if (p.chargeHitCd > 0) p.chargeHitCd = Math.max(0, p.chargeHitCd - dt);
+    if (p.overclockTimer > 0) p.overclockTimer = Math.max(0, p.overclockTimer - dt);
+    if (p.falconSupportCd > 0) p.falconSupportCd = Math.max(0, p.falconSupportCd - dt);
+    if (p.valkyrieDeflectCd > 0) p.valkyrieDeflectCd = Math.max(0, p.valkyrieDeflectCd - dt);
+    if (p.tempestGuardCd > 0) p.tempestGuardCd = Math.max(0, p.tempestGuardCd - dt);
+    if (p.tempestGuardHitCd > 0) p.tempestGuardHitCd = Math.max(0, p.tempestGuardHitCd - dt);
+    p.tempestGuardAngle = (p.tempestGuardAngle || 0) + dt * (p.power >= 5 ? 6.2 : 4.6);
+
+    // 포트리스-B 고유 능력: 18초 자동 재생 리액티브 아머 쉴드
+    if (p.shipDef.id === "fortress" && !p.armShieldReady && p.respawnState === "active") {
+      p.armShieldTimer = Math.max(0, (p.armShieldTimer || 0) - dt);
+      if (p.armShieldTimer <= 0) {
+        p.armShieldReady = true;
+        if (AUDIO.playShieldBlock) AUDIO.playShieldBlock();
+        else AUDIO.playChargeReady();
+        state.novaRings.push({ x: p.x, y: p.y, maxRadius: 46, age: 0, life: 0.28, color: "#84cc16" });
+        addFloatingText(state, p.x, p.y - 26, "ARMOR SHIELD UP!", "#a3e635");
+      }
+    }
 
     // 1) 오락실 피격 격추 공백("dead", 0.75s): 기체 부재, 사격·이동·충돌·획득 비활성화
     if (p.respawnState === "dead") {
@@ -842,7 +934,8 @@ const COMBAT = (() => {
       // 이동 계산 (PC 키보드 + 모바일 상대 드래그 동시 지원)
       let dx = 0;
       let dy = 0;
-      const speed = p.shipDef.stats.moveSpeed * (input.slow ? cfg.slowMoveRatio : 1);
+      const ocMoveMult = p.shipDef.id === "spit" && p.overclockTimer > 0 ? 1.12 : 1.0;
+      const speed = p.shipDef.stats.moveSpeed * ocMoveMult * (input.slow ? cfg.slowMoveRatio : 1);
 
       if (input.moveX || input.moveY) {
         let mx = input.moveX;
@@ -992,21 +1085,82 @@ const COMBAT = (() => {
 
     if (inIntroFly) return;
 
-    // 기본 무기 자동 연사 (하이퍼 오버드라이브 시 연사 가속)
+    // v8.0 발키리-X 고유 능력: 집중(FOCUS/SHIFT) 시 위상 디플렉터 (2.4초마다 근접 적탄 1발 소멸 + 차지 4%)
+    if (p.shipDef.id === "valkyrie" && (p.focused || p.formationFocused) && p.valkyrieDeflectCd <= 0 && state.enemyBullets.length > 0) {
+      const defRSq = 38 * 38;
+      for (let bi = state.enemyBullets.length - 1; bi >= 0; bi--) {
+        const eb = state.enemyBullets[bi];
+        if (distSq(eb.x, eb.y, p.x, p.y) <= defRSq) {
+          state.enemyBullets.splice(bi, 1);
+          p.valkyrieDeflectCd = cfg.valkyrieDeflectCd || 2.4;
+          addCharge(state, 4);
+          if (AUDIO.playShieldBlock) AUDIO.playShieldBlock();
+          state.novaRings.push({ x: eb.x, y: eb.y, maxRadius: 28, age: 0, life: 0.22, color: "#c084fc" });
+          addFloatingText(state, p.x, p.y - 24, "PHASE NULL +4%", "#e879f9");
+          break;
+        }
+      }
+    }
+
+    // v8.0 템페스트-V 고유 능력: LV.3+ 공전 블레이드 가드 (근접 적 절단 + 2.2초마다 적탄 1발 황금별 변환)
+    if (p.shipDef.id === "tempest" && lvl.bladeGuardCount > 0) {
+      const bCount = lvl.bladeGuardCount;
+      const guardR = p.power >= 5 ? 32 : 28;
+      let cutDone = false;
+      let hitDone = false;
+      for (let bi = 0; bi < bCount; bi++) {
+        const ang = (p.tempestGuardAngle || 0) + (Math.PI * 2 * bi) / bCount;
+        const bx = p.x + Math.cos(ang) * guardR;
+        const by = p.y + Math.sin(ang) * guardR;
+        if (!cutDone && p.tempestGuardCd <= 0 && state.enemyBullets.length > 0) {
+          for (let ei = state.enemyBullets.length - 1; ei >= 0; ei--) {
+            const eb = state.enemyBullets[ei];
+            if (distSq(eb.x, eb.y, bx, by) <= 18 * 18) {
+              state.enemyBullets.splice(ei, 1);
+              state.items.push({ type: "star", x: eb.x, y: eb.y, vx: (Math.random() - 0.5) * 45, vy: -50, homingDelay: 0.08, bounces: 0, age: 0 });
+              p.tempestGuardCd = cfg.tempestGuardCd || 2.2;
+              if (AUDIO.playShieldBlock) AUDIO.playShieldBlock();
+              spawnHitEffect(state, bx, by, "tempest_blade", 0);
+              addFloatingText(state, bx, by - 14, "BLADE CUT!", "#34d399");
+              cutDone = true;
+              break;
+            }
+          }
+        }
+        if (!hitDone && p.tempestGuardHitCd <= 0) {
+          for (let ei = state.enemies.length - 1; ei >= 0; ei--) {
+            const e = state.enemies[ei];
+            if (!e || e.dead) continue;
+            const hr = 14 + e.radius;
+            if (distSq(e.x, e.y, bx, by) <= hr * hr) {
+              p.tempestGuardHitCd = 0.14;
+              spawnHitEffect(state, bx, by, "tempest_blade", 0);
+              damageEnemy(state, e, ei, p.power >= 5 ? 24 : 15, true);
+              hitDone = true;
+              break;
+            }
+          }
+        }
+      }
+    }
+
+    // 기본 무기 자동 연사 (하이퍼 오버드라이브 + 스핏 오버클럭 시 연사 가속)
     const hyperRateMult = p.hyperTimer > 0 ? cfg.hyperFireRateMult || 0.72 : 1.0;
+    const ocRateMult = p.shipDef.id === "spit" && p.overclockTimer > 0 ? 0.85 : 1.0;
+    const effRateMult = hyperRateMult * ocRateMult;
     p.fireTimer -= dt;
     if (p.fireTimer <= 0) {
-      p.fireTimer += lvl.fireRate * hyperRateMult;
+      p.fireTimer += lvl.fireRate * effRateMult;
       firePrimary(state, p, lvl);
     }
 
-    // 스핏-Z LV.4(MAX): 중앙 2줄 연속 플라즈마 레이저 (라이덴형)
+    // 스핏-Z LV.4(2줄) / LV.5(초극태 3줄 프리즘) 연속 플라즈마 레이저
     if (p.shipDef.id === "spit" && lvl.continuousLaserDmg) {
       let impactY = 0;
       let hitTarget = null;
       let hitTargetKind = null;
       let hitPartIdx = -1;
-      const beamHalfW = 11;
+      const beamHalfW = lvl.prismLaser ? 21 : 11;
 
       for (let i = 0; i < state.enemies.length; i++) {
         const e = state.enemies[i];
@@ -1047,29 +1201,86 @@ const COMBAT = (() => {
 
       p.spitLaserTimer -= dt;
       if (p.spitLaserTimer <= 0) {
-        p.spitLaserTimer += (lvl.continuousLaserTick || 0.1) * hyperRateMult;
+        p.spitLaserTimer += (lvl.continuousLaserTick || 0.1) * effRateMult;
         const laserDmg = p.hyperTimer > 0 ? Math.round(lvl.continuousLaserDmg * 1.32) : lvl.continuousLaserDmg;
         if (hitTargetKind === "enemy" && hitTarget) {
           spawnHitEffect(state, hitTarget.x, hitTarget.y, "spit_core_bolt", 0);
-          triggerChainLightning(state, hitTarget, laserDmg * 0.35);
+          triggerChainLightning(state, hitTarget, laserDmg * 0.42, lvl.chainCount || 4);
           damageEnemy(state, hitTarget, -1, laserDmg, true);
         } else if (hitTargetKind === "boss" && hitTarget) {
           spawnHitEffect(state, p.x, impactY, "spit_core_bolt", 0);
-          damageBoss(state, laserDmg, hitPartIdx, true, false);
+          p.spitBossShockCount = (p.spitBossShockCount || 0) + 1;
+          let totalTickDmg = laserDmg;
+          if (p.spitBossShockCount % 4 === 0) {
+            totalTickDmg += lvl.prismLaser ? 30 : 18;
+            state.lightningArcs.push({
+              x1: p.x + (Math.random() - 0.5) * 28,
+              y1: impactY + 18,
+              x2: hitTarget.x + (Math.random() - 0.5) * 44,
+              y2: hitTarget.y,
+              age: 0,
+              life: 0.16,
+              color: "#38bdf8",
+            });
+            if (AUDIO.playLightning) AUDIO.playLightning();
+          }
+          damageBoss(state, totalTickDmg, hitPartIdx, true, false);
         }
       }
     } else {
       p.spitLaserEndY = 0;
     }
 
-    // 윙맨 자동 연사 (LV.2=2기, LV.3 발키리=3기, LV.4=4기)
+    // 크림슨-R LV.4 / LV.5(헬파이어 3갈래) 연속 드래곤 화염 방사
+    if (p.shipDef.id === "crimson" && lvl.flameBreathDmg) {
+      const maxLen = lvl.hellfireBreath ? 285 : 215;
+      const topLimit = Math.max(0, p.y - 16 - maxLen);
+      const flameHalfW = (lvl.flameBreathWidth || 28) * 0.5;
+      p.crimsonFlameEndY = topLimit;
+      p.crimsonFlameTimer -= dt;
+      if (p.crimsonFlameTimer <= 0) {
+        p.crimsonFlameTimer += (lvl.flameBreathTick || 0.1) * effRateMult;
+        const baseFlameDmg = p.hyperTimer > 0 ? Math.round(lvl.flameBreathDmg * 1.32) : lvl.flameBreathDmg;
+        const pbDistSq = (cfg.crimsonPointBlankDist || 120) * (cfg.crimsonPointBlankDist || 120);
+        const pbMult = cfg.crimsonPointBlankMult || 1.35;
+        const snapshot = state.enemies.slice();
+        for (let i = snapshot.length - 1; i >= 0; i--) {
+          const e = snapshot[i];
+          if (!e || e.dead || e.y >= p.y - 10 || e.y < topLimit) continue;
+          const coneBonus = ((p.y - e.y) / maxLen) * (lvl.hellfireBreath ? 22 : 12);
+          if (Math.abs(e.x - p.x) <= flameHalfW + coneBonus + e.radius) {
+            const isClose = distSq(p.x, p.y, e.x, e.y) <= pbDistSq;
+            const dmg = isClose ? baseFlameDmg * pbMult : baseFlameDmg;
+            e.burnTimer = cfg.crimsonBurnDuration || 2.4;
+            e.burnDps = lvl.hellfireBreath ? 28 : 18;
+            spawnHitEffect(state, e.x, e.y, "crimson_hellfire", 0);
+            damageEnemy(state, e, -1, dmg, true);
+          }
+        }
+        if (state.boss && state.boss.state === "fight" && !state.boss.submerged && state.boss.y < p.y - 10 && state.boss.y + state.boss.def.height * 0.4 >= topLimit) {
+          const boss = state.boss;
+          if (Math.abs(boss.x - p.x) <= flameHalfW + boss.def.width * 0.45) {
+            const isClose = distSq(p.x, p.y, boss.x, boss.y) <= (pbDistSq * 1.4);
+            const dmg = isClose ? baseFlameDmg * pbMult : baseFlameDmg;
+            spawnHitEffect(state, p.x, Math.max(topLimit, boss.y + 12), "crimson_hellfire", 0);
+            damageBoss(state, dmg, -1, true, false);
+          }
+        }
+      }
+    } else {
+      p.crimsonFlameEndY = 0;
+    }
+
+    // 윙맨 자동 연사 (LV.2=2기, LV.3 발키리=3기, LV.4=4기, LV.5=오버드라이브 4기)
     if (activeWings >= 2) {
       p.wingTimer -= dt;
       if (p.wingTimer <= 0) {
-        p.wingTimer += wm.fireRate * (p.hyperTimer > 0 ? 0.68 : p.formationFocused ? 0.85 : 1.0);
+        const wingOd = !!lvl.wingOverdrive;
+        p.wingTimer += wm.fireRate * (p.hyperTimer > 0 ? 0.68 : p.formationFocused ? 0.85 : 1.0) * (wingOd ? 0.78 : 1.0) * ocRateMult;
         p.wingShotCount = (p.wingShotCount || 0) + 1;
         const shipId = p.shipDef.id;
-        const isFalconMiniRocket = shipId === "falcon" && p.wingShotCount % 3 === 0;
+        const rocketPeriod = wingOd ? 2 : 3;
+        const isFalconMiniRocket = shipId === "falcon" && p.wingShotCount % rocketPeriod === 0;
         const wingStyle = isFalconMiniRocket
           ? "falcon_mini_rocket"
           : shipId === "spit"
@@ -1092,6 +1303,7 @@ const COMBAT = (() => {
             }
           }
 
+          const baseWingDmg = wingOd ? wm.dmg * 1.38 : wm.dmg;
           state.playerBullets.push({
             kind: "wing",
             style: wingStyle,
@@ -1104,10 +1316,14 @@ const COMBAT = (() => {
             age: 0,
             vx,
             vy,
-            dmg: p.hyperTimer > 0 ? Math.round(wm.dmg * 1.35) : wm.dmg,
-            radius: isFalconMiniRocket ? 4.5 : p.hyperTimer > 0 ? 4 : 3,
+            dmg: p.hyperTimer > 0 ? Math.round(baseWingDmg * 1.35) : baseWingDmg,
+            radius: isFalconMiniRocket ? 4.8 : wingOd || p.hyperTimer > 0 ? 4.2 : 3,
             color: p.hyperTimer > 0 ? "#fde047" : p.shipDef.accent,
-            blastRadius: isFalconMiniRocket || shipId === "fortress" ? 14 : 0,
+            blastRadius: isFalconMiniRocket || shipId === "fortress" ? (wingOd ? 18 : 14) : shipId === "crimson" && wingOd ? 14 : 0,
+            chainLightning: shipId === "spit" && wingOd,
+            chainCount: shipId === "spit" && wingOd ? 2 : 0,
+            isCrimson: shipId === "crimson",
+            burnChance: shipId === "crimson" && wingOd ? 0.45 : 0,
           });
         }
       }
@@ -1117,11 +1333,10 @@ const COMBAT = (() => {
     if (input.triggerBomb) triggerBomb(state);
   }
 
-  function triggerChainLightning(state, sourceEnemy, chainDmg) {
+  function triggerChainLightning(state, sourceEnemy, chainDmg, maxJumps = 3) {
     if (!sourceEnemy) return;
     let jumps = 0;
-    const maxJumps = 2;
-    const rangeSq = 95 * 95;
+    const rangeSq = 105 * 105;
     for (let i = 0; i < state.enemies.length && jumps < maxJumps; i++) {
       const other = state.enemies[i];
       if (!other || other === sourceEnemy || other.dead || other.hp <= 0) continue;
@@ -1203,19 +1418,29 @@ const COMBAT = (() => {
       let bulletStyle = p.shipDef.bulletStyle || "falcon_tracer";
       let curvedCrescent = false;
       let pierceLeft = 0;
+      let resonanceBlast = 0;
+      let bouncesLeft = 0;
       if (shipId === "falcon" && p.power >= 3) {
         bulletStyle = "falcon_ap";
       } else if (shipId === "spit" && p.power >= 3) {
-        bulletStyle = "spit_electric";
+        bulletStyle = p.power >= 5 && Math.abs(pairs[i].ang) <= 4 ? "spit_core_bolt" : "spit_electric";
       } else if (shipId === "fortress" && lvl.thermobaric) {
         bulletStyle = "fortress_thermobaric";
       } else if (shipId === "valkyrie") {
         if (Math.abs(pairs[i].ang) <= 3.5) {
           bulletStyle = p.power >= 4 ? "valkyrie_dual_spear" : "valkyrie_spear";
           pierceLeft = lvl.pierceCount || 0;
+          resonanceBlast = lvl.resonanceBlast || 0;
         } else {
           bulletStyle = "valkyrie_crescent";
           curvedCrescent = !!lvl.curvedCrescent;
+        }
+      } else if (shipId === "tempest") {
+        bulletStyle = p.power >= 5 ? "tempest_giga_cutter" : "tempest_cutter";
+      } else if (shipId === "crimson") {
+        bulletStyle = p.power >= 5 ? "crimson_hellfire" : "crimson_flame";
+        if (lvl.ricochetOuter && Math.abs(pairs[i].ang) >= 12) {
+          bouncesLeft = lvl.ricochetOuter;
         }
       }
 
@@ -1228,14 +1453,20 @@ const COMBAT = (() => {
         vy: -Math.cos(rad) * lvl.speed,
         speed: lvl.speed,
         dmg: isHyper ? Math.round(lvl.dmg * 1.32) : lvl.dmg,
-        radius: isExplosive ? (lvl.thermobaric ? 7 : isHyper ? 6 : 5) : isHyper ? 4.5 : 3.5,
+        radius: isExplosive ? (lvl.thermobaric ? (p.power >= 5 ? 8.2 : 7) : isHyper ? 6 : 5) : isHyper || p.power >= 5 ? 4.8 : 3.5,
         color: isHyper ? "#fde047" : lvl.thermobaric ? "#ef4444" : isExplosive ? "#f97316" : p.shipDef.accent,
         blastRadius: lvl.blastRadius || 0,
+        burnBulletsRadius: lvl.burnBulletsRadius || 0,
         chainLightning: !!lvl.chainLightning,
+        chainCount: lvl.chainCount || 2,
         shrapnelCount: lvl.shrapnelCount || 0,
         shrapnelDmg: lvl.shrapnelDmg || 0,
         curvedCrescent,
         pierceLeft,
+        resonanceBlast,
+        bouncesLeft,
+        isCrimson: shipId === "crimson",
+        burnChance: lvl.burnChance || 0,
         hitIds: pierceLeft > 0 ? new Set() : null,
       });
 
@@ -1251,6 +1482,10 @@ const COMBAT = (() => {
               ? "#7dd3fc"
               : shipId === "valkyrie"
               ? "#e879f9"
+              : shipId === "tempest"
+              ? "#34d399"
+              : shipId === "crimson"
+              ? "#fb7185"
               : isExplosive
               ? "#fb923c"
               : "#fef08a",
@@ -1260,7 +1495,7 @@ const COMBAT = (() => {
       }
     }
 
-    // 팔콘-P LV.3 유도 미니 미사일 / LV.4 네이팜 로켓 추가 발사
+    // 팔콘-P LV.3 유도 미니 미사일 / LV.4 2연장 / LV.5 3연장 네이팜 로켓 + 잔불 장판
     if (shipId === "falcon" && lvl.bonusMissileDmg && p.primaryShotCount % (lvl.bonusMissileEvery || 2) === 0) {
       const side = p.primaryShotCount % 4 === 0 ? -1 : 1;
       state.playerBullets.push({
@@ -1280,22 +1515,47 @@ const COMBAT = (() => {
         fromPrimary: true,
       });
     } else if (shipId === "falcon" && lvl.napalmRocketDmg && p.primaryShotCount % (lvl.napalmRocketEvery || 3) === 0) {
-      [-16, 16].forEach((ox) => {
+      const launchOffsets = lvl.napalmTriShot ? [-22, 0, 22] : [-16, 16];
+      launchOffsets.forEach((ox) => {
         state.playerBullets.push({
           kind: "rocket",
           style: "falcon_napalm_rocket",
           x: p.x + ox,
           y: p.y - 8,
-          vx: ox * 4.5,
-          vy: -390,
-          speed: 470,
-          turnRate: 5.8,
+          vx: ox * 4.2,
+          vy: -405,
+          speed: lvl.napalmTriShot ? 510 : 470,
+          turnRate: 6.2,
           dmg: isHyper ? Math.round(lvl.napalmRocketDmg * 1.32) : lvl.napalmRocketDmg,
-          radius: 5.2,
+          radius: lvl.napalmTriShot ? 6.0 : 5.2,
           color: "#ef4444",
-          blastRadius: 24,
+          blastRadius: lvl.napalmTriShot ? 32 : 24,
+          napalmEmber: !!lvl.napalmEmber,
           age: 0,
           fromPrimary: true,
+        });
+      });
+    }
+
+    // 템페스트-V LV.3~5: 왕복 부메랑 디스크 (LV.5 기가 3발)
+    if (shipId === "tempest" && lvl.boomerangDmg && p.primaryShotCount % (lvl.boomerangEvery || 3) === 0) {
+      const bOffsets = lvl.gigaBoomerang ? [-22, 0, 22] : [-16, 16];
+      bOffsets.forEach((ox) => {
+        state.playerBullets.push({
+          kind: "boomerang",
+          style: "tempest_boomerang",
+          x: p.x + ox,
+          y: p.y - 14,
+          vx: ox * 5.2,
+          vy: lvl.gigaBoomerang ? -540 : -470,
+          dmg: isHyper ? Math.round(lvl.boomerangDmg * 1.32) : lvl.boomerangDmg,
+          radius: lvl.gigaBoomerang ? 13 : 9.5,
+          color: "#10b981",
+          age: 0,
+          maxLife: 1.45,
+          giga: !!lvl.gigaBoomerang,
+          hitCooldowns: new Map(),
+          bossHitCd: 0,
         });
       });
     }
@@ -1474,6 +1734,44 @@ const COMBAT = (() => {
       addFlash(state, "#c084fc", 0.26);
       addShake(state, 6, 0.32);
       addFloatingText(state, p.x, p.y - 26, "SINGULARITY!", "#e879f9");
+    } else if (cs.type === "saw_cyclone") {
+      // 템페스트-V: 초대형 회전 플라즈마 톱날 3발 왕복 사출 (적탄 절단 + 다단 관통)
+      const offsets = [-36, 0, 36];
+      offsets.forEach((ox, idx) => {
+        state.sawCyclones.push({
+          x: p.x + ox * 0.5,
+          y: p.y - 18,
+          vx: ox * 2.2,
+          vy: idx === 1 ? -460 : -410,
+          radius: cs.radius || 28,
+          totalDmg: cs.dmg || 260,
+          duration: cs.duration || 1.55,
+          age: 0,
+          tickTimer: 0,
+          tickInterval: 0.12,
+          isChargeShot: true,
+        });
+      });
+      addFlash(state, "#10b981", 0.24);
+      addShake(state, 6, 0.28);
+      addFloatingText(state, p.x, p.y - 26, "SAW CYCLONE!", "#34d399");
+    } else if (cs.type === "crimson_phoenix") {
+      // 크림슨-R: 초대형 불사조 에너지 파동 전방 관통 돌진 (경로 적탄 전량 소각 + 보스 연타)
+      state.phoenixWaves.push({
+        x: p.x,
+        y: p.y - 24,
+        vy: -(cs.speed || 460),
+        width: cs.width || 76,
+        totalDmg: cs.dmg || 740,
+        age: 0,
+        tickTimer: 0,
+        tickInterval: 0.08,
+        hitBossCount: 0,
+        isChargeShot: true,
+      });
+      addFlash(state, "#f43f5e", 0.30);
+      addShake(state, 7, 0.34);
+      addFloatingText(state, p.x, p.y - 26, "CRIMSON PHOENIX!", "#fb7185");
     }
 
     return true;
@@ -1503,6 +1801,10 @@ const COMBAT = (() => {
         ? "#38bdf8"
         : bombDef.type === "armored_rush"
         ? "#f97316"
+        : bombDef.type === "blade_tempest"
+        ? "#10b981"
+        : bombDef.type === "meteor_rain"
+        ? "#f43f5e"
         : "#fef08a";
     const bombTitle =
       bombDef.type === "orbital_grid" || bombDef.type === "orbital_beam"
@@ -1511,6 +1813,10 @@ const COMBAT = (() => {
         ? "EMP TIME SLOW!"
         : bombDef.type === "armored_rush"
         ? "ARMORED MECHA RUSH!"
+        : bombDef.type === "blade_tempest"
+        ? "BLADE TEMPEST!"
+        : bombDef.type === "meteor_rain"
+        ? "METEOR STRIKE!"
         : "NAPALM CARPET STRIKE!";
     addFlash(state, flashCol, 0.45);
     addFloatingText(state, p.x, p.y - 30, bombTitle, flashCol);
@@ -1564,6 +1870,37 @@ const COMBAT = (() => {
       // 포트리스-B: 2.5초 아머드 모드 메카 변신 돌격
       p.armoredModeTimer = bombDef.duration || 2.5;
       p.armoredShotTimer = 0;
+    } else if (bombDef.type === "blade_tempest") {
+      // 템페스트-V: 전 화면 초음속 크로스 슬래시 폭풍 (적탄 전부 황금 별 변환)
+      clearEnemyBullets(state, null, Infinity, true, 0.14);
+      for (let s = 0; s < 6; s++) {
+        state.bladeSlashes.push({
+          x: 40 + Math.random() * (GAME_DATA.CONFIG.width - 80),
+          y: 70 + Math.random() * (GAME_DATA.CONFIG.height - 160),
+          angle: (Math.random() - 0.5) * Math.PI,
+          len: 170 + Math.random() * 140,
+          age: 0,
+          life: 0.32,
+          color: s % 2 === 0 ? "#10b981" : "#a7f3d0",
+        });
+      }
+    } else if (bombDef.type === "meteor_rain") {
+      // 크림슨-R: 성층권 붉은 운석 12발 순차 낙하
+      const totalM = bombDef.count || 12;
+      for (let m = 0; m < totalM; m++) {
+        const tx = 44 + ((m * 97 + 35) % (GAME_DATA.CONFIG.width - 88));
+        const ty = 80 + ((m * 131 + 40) % (GAME_DATA.CONFIG.height - 200));
+        state.meteors.push({
+          x: tx + 110,
+          y: ty - 260,
+          tx,
+          ty,
+          delay: m * 0.16,
+          age: 0,
+          travel: 0.34,
+          impacted: false,
+        });
+      }
     } else if (bombDef.type === "orbital_grid" || bombDef.type === "orbital_beam") {
       // 발키리-X: 0.3초 X자·격자 조준선 후 궤도 광선 포격
     } else {
@@ -1597,9 +1934,9 @@ const COMBAT = (() => {
       const b = state.bombs[i];
       b.age += dt;
 
-      // 폭격 지속 중 적탄 계속 소거 (오비탈 그리드는 조준선 종료 후 소거)
+      // 폭격 지속 중 적탄 계속 소거 (오비탈 그리드는 조준선 종료 후 소거, 템페스트는 황금별 변환)
       if (state.enemyBullets.length > 0 && b.age >= (b.telegraph || 0)) {
-        clearEnemyBullets(state);
+        clearEnemyBullets(state, null, Infinity, b.type === "blade_tempest");
       }
 
       // 지원 편대 이동
@@ -1630,6 +1967,26 @@ const COMBAT = (() => {
             });
           }
           if (AUDIO.playLightning) AUDIO.playLightning();
+        } else if (b.type === "blade_tempest") {
+          for (let k = 0; k < 4; k++) {
+            state.bladeSlashes.push({
+              x: 36 + Math.random() * (cfg.width - 72),
+              y: 64 + Math.random() * (cfg.height - 150),
+              angle: (Math.random() - 0.5) * Math.PI,
+              len: 170 + Math.random() * 140,
+              age: 0,
+              life: 0.28,
+              color: k % 2 === 0 ? "#10b981" : "#6ee7b7",
+            });
+          }
+          if (AUDIO.playShieldBlock) AUDIO.playShieldBlock();
+        } else if (b.type === "meteor_rain") {
+          // 운석 폭발은 state.meteors에서 별도 연출 + 보스/광역 피해는 틱으로 안정 적용
+          for (let k = 0; k < 2; k++) {
+            const ex = 40 + Math.random() * (cfg.width - 80);
+            const ey = 70 + Math.random() * (cfg.height - 180);
+            spawnExplosion(state, ex, ey, 32 + Math.random() * 16, "#f43f5e");
+          }
         } else {
           const blasts = b.type === "armored_rush" ? 5 : 4;
           const col = b.type === "orbital_grid" ? "#c084fc" : "#f97316";
@@ -1650,14 +2007,125 @@ const COMBAT = (() => {
       }
     }
 
-    // 화염 장판(팔콘 네이팜) 수명 & 적탄 소거
+    // 화염 장판(팔콘 네이팜 폭탄) 수명 & 적탄 소거
     if (state.napalmZones) {
-      for (let i = state.napalmZones.length - 1; i >= 0; i--) {
+      let nw = 0;
+      for (let i = 0; i < state.napalmZones.length; i++) {
         const nz = state.napalmZones[i];
         nz.age += dt;
         clearEnemyBullets(state, { x: nz.x, y: nz.y }, nz.radius);
-        if (nz.age >= nz.life) state.napalmZones.splice(i, 1);
+        if (nz.age < nz.life) state.napalmZones[nw++] = nz;
       }
+      state.napalmZones.length = nw;
+    }
+
+    // v8.0 팔콘-P LV.4~5 네이팜 잔불 장판 (1.4초 지속 화염 피해 + 초근접 적탄 소각)
+    if (state.flameZones && state.flameZones.length > 0) {
+      let fw = 0;
+      for (let i = 0; i < state.flameZones.length; i++) {
+        const fz = state.flameZones[i];
+        fz.age += dt;
+        fz.tickTimer -= dt;
+        clearEnemyBullets(state, { x: fz.x, y: fz.y }, fz.radius * 0.55);
+        if (fz.tickTimer <= 0) {
+          fz.tickTimer += 0.22;
+          damageAllEnemiesInArea(state, fz.x, fz.y, fz.radius, fz.dmg, false, 0.75);
+        }
+        if (fz.age < fz.life) state.flameZones[fw++] = fz;
+      }
+      state.flameZones.length = fw;
+    }
+
+    // v8.0 템페스트-V 차지 샷: 소우 사이클론 (초대형 회전 톱날 왕복)
+    if (state.sawCyclones && state.sawCyclones.length > 0) {
+      const p = state.player;
+      let sw = 0;
+      for (let i = 0; i < state.sawCyclones.length; i++) {
+        const sc = state.sawCyclones[i];
+        sc.age += dt;
+        // 전반부는 감속 전진, 후반부는 플레이어 쪽으로 빠르게 복귀
+        if (sc.age < sc.duration * 0.52) {
+          sc.vy += 640 * dt;
+          sc.vx *= Math.pow(0.25, dt);
+        } else if (p && p.alive) {
+          const ang = Math.atan2(p.y - sc.y, p.x - sc.x);
+          sc.vx += (Math.cos(ang) * 440 - sc.vx) * Math.min(1, dt * 6);
+          sc.vy += (Math.sin(ang) * 440 - sc.vy) * Math.min(1, dt * 6);
+        }
+        sc.x = clamp(sc.x + sc.vx * dt, 16, cfg.width - 16);
+        sc.y += sc.vy * dt;
+        clearEnemyBullets(state, { x: sc.x, y: sc.y }, sc.radius + 10, true, 0.08);
+
+        sc.tickTimer -= dt;
+        if (sc.tickTimer <= 0) {
+          sc.tickTimer += sc.tickInterval;
+          const tickDmg = sc.totalDmg / Math.max(1, Math.floor(sc.duration / sc.tickInterval));
+          damageAllEnemiesInArea(state, sc.x, sc.y, sc.radius + 8, tickDmg, false, 1.0, true);
+        }
+        if (sc.age < sc.duration) state.sawCyclones[sw++] = sc;
+      }
+      state.sawCyclones.length = sw;
+    }
+
+    // v8.0 크림슨-R 차지 샷: 크림슨 피닉스 (거대 불사조 파동 전방 관통 돌진)
+    if (state.phoenixWaves && state.phoenixWaves.length > 0) {
+      let pw = 0;
+      for (let i = 0; i < state.phoenixWaves.length; i++) {
+        const ph = state.phoenixWaves[i];
+        ph.age += dt;
+        ph.y += ph.vy * dt;
+        clearEnemyBullets(state, { x: ph.x, y: ph.y }, ph.width * 0.72, false);
+
+        ph.tickTimer -= dt;
+        if (ph.tickTimer <= 0) {
+          ph.tickTimer += ph.tickInterval;
+          const tickDmg = ph.totalDmg * 0.24;
+          damageAllEnemiesInArea(state, ph.x, ph.y, ph.width * 0.65, tickDmg, false, 0.9, true);
+          if (Math.random() < 0.7) {
+            spawnExplosion(state, ph.x + (Math.random() - 0.5) * ph.width * 0.6, ph.y + 10, 18, "#f43f5e");
+          }
+        }
+        if (ph.y > -90 && ph.age < 1.8) state.phoenixWaves[pw++] = ph;
+      }
+      state.phoenixWaves.length = pw;
+    }
+
+    // v8.0 템페스트-V 폭탄 참격 이펙트
+    if (state.bladeSlashes && state.bladeSlashes.length > 0) {
+      let bw = 0;
+      for (let i = 0; i < state.bladeSlashes.length; i++) {
+        const bs = state.bladeSlashes[i];
+        bs.age += dt;
+        if (bs.age < bs.life) state.bladeSlashes[bw++] = bs;
+      }
+      state.bladeSlashes.length = bw;
+    }
+
+    // v8.0 크림슨-R 메테오 스트라이크 운석 낙하 업데이트
+    if (state.meteors && state.meteors.length > 0) {
+      let mw = 0;
+      for (let i = 0; i < state.meteors.length; i++) {
+        const mt = state.meteors[i];
+        if (mt.delay > 0) {
+          mt.delay -= dt;
+          state.meteors[mw++] = mt;
+          continue;
+        }
+        mt.age += dt;
+        const prog = clamp(mt.age / mt.travel, 0, 1);
+        mt.curX = mt.x + (mt.tx - mt.x) * prog;
+        mt.curY = mt.y + (mt.ty - mt.y) * prog;
+        if (prog >= 1 && !mt.impacted) {
+          mt.impacted = true;
+          spawnExplosion(state, mt.tx, mt.ty, 42, "#f43f5e", true);
+          state.novaRings.push({ x: mt.tx, y: mt.ty, maxRadius: 68, age: 0, life: 0.34, color: "#fb7185" });
+          AUDIO.playExplosion("medium");
+          addShake(state, 6, 0.2);
+          continue;
+        }
+        if (!mt.impacted) state.meteors[mw++] = mt;
+      }
+      state.meteors.length = mw;
     }
 
     // 발키리-X 싱귤래리티 블랙홀 업데이트 (적·적탄 중앙 흡인 + 지속 피해 + 최종 대폭발)
@@ -1881,6 +2349,29 @@ const COMBAT = (() => {
       const prevX = e.x;
       e.age += dt;
       if (e.hitFlash > 0) e.hitFlash = Math.max(0, e.hitFlash - dt);
+
+      // v8.0 크림슨-R 화상(Burn) 지속 피해 처리
+      if (e.burnTimer > 0) {
+        e.burnTimer = Math.max(0, e.burnTimer - dt);
+        e.burnTickCd = (e.burnTickCd || 0) - dt;
+        if (e.burnTickCd <= 0) {
+          e.burnTickCd = 0.25;
+          pushParticle(state, {
+            kind: "spark",
+            x: e.x + (Math.random() - 0.5) * e.radius,
+            y: e.y + (Math.random() - 0.5) * e.radius,
+            vx: (Math.random() - 0.5) * 40,
+            vy: -35 - Math.random() * 25,
+            size: 2.2,
+            color: Math.random() < 0.5 ? "#f43f5e" : "#fb923c",
+            age: 0,
+            life: 0.18,
+          });
+          if (damageEnemy(state, e, i, (e.burnDps || 18) * 0.25, false)) {
+            continue;
+          }
+        }
+      }
 
       // AI별 이동 로직
       if (def.ai === "sine_fly") {
@@ -2238,6 +2729,35 @@ const COMBAT = (() => {
     addScore(state, scorePts);
     state.kills += 1;
     if (giveCharge) addCharge(state, cfg.chargePerKill);
+
+    // v8.0 팔콘-P 고유 능력: 적 5기 격파마다 자동 추적 지원 미사일 발사 (LV.5는 4발!)
+    if (p && p.alive && p.respawnState === "active" && p.shipDef.id === "falcon" && !def.destructibleProp) {
+      p.falconKillCount = (p.falconKillCount || 0) + 1;
+      const every = cfg.falconKillMissileEvery || 5;
+      if (p.falconKillCount % every === 0 && (p.falconSupportCd || 0) <= 0) {
+        p.falconSupportCd = cfg.falconSupportCd || 1.6;
+        const mOffsets = p.power >= 5 ? [-28, -12, 12, 28] : [-18, 18];
+        const mDmg = p.power >= 5 ? 36 : 24;
+        mOffsets.forEach((ox) => {
+          state.playerBullets.push({
+            kind: "rocket",
+            style: "falcon_mini_rocket",
+            x: p.x + ox,
+            y: p.y - 6,
+            vx: ox * 4.5,
+            vy: -360,
+            speed: 480,
+            turnRate: 8.0,
+            dmg: mDmg,
+            radius: 4.8,
+            color: "#f59e0b",
+            blastRadius: 20,
+            age: 0,
+          });
+        });
+        addFloatingText(state, p.x, p.y - 28, "WING LOCK!", "#fde047");
+      }
+    }
 
     // v2.0 하이퍼 오버드라이브 중 격파 시 주변 적탄을 황금 캔슬 별로 변환!
     if (p && p.hyperTimer > 0) {
@@ -3498,6 +4018,15 @@ const COMBAT = (() => {
         }
       }
 
+      // 템페스트-V 왕복 부메랑 디스크 업데이트
+      if (b.kind === "boomerang") {
+        b.age = (b.age || 0) + dt;
+        b.vy += (b.giga ? 940 : 880) * dt;
+        b.vx *= Math.pow(0.28, dt);
+        if (b.bossHitCd > 0) b.bossHitCd = Math.max(0, b.bossHitCd - dt);
+        if (b.age >= (b.maxLife || 1.45)) continue;
+      }
+
       // 발키리 윙맨 트윈 에너지 링: 사인파 좌우 진동 궤적
       if (b.style === "valkyrie_ring" && b.waveAmp) {
         b.age = (b.age || 0) + dt;
@@ -3508,36 +4037,89 @@ const COMBAT = (() => {
         b.y += b.vy * dt;
       }
 
+      // 크림슨-R 외곽 도탄 플라즈마: 화면 좌우 벽면 반사
+      if (b.bouncesLeft > 0) {
+        if (b.x < 10 && b.vx < 0) {
+          b.x = 10;
+          b.vx = -b.vx;
+          b.bouncesLeft -= 1;
+          spawnHitSparks(state, b.x, b.y, "#fb7185");
+        } else if (b.x > cfg.width - 10 && b.vx > 0) {
+          b.x = cfg.width - 10;
+          b.vx = -b.vx;
+          b.bouncesLeft -= 1;
+          spawnHitSparks(state, b.x, b.y, "#fb7185");
+        }
+      }
+
       if (b.y < -30 || b.y > cfg.height + 30 || b.x < -30 || b.x > cfg.width + 30) {
         continue;
       }
 
       let hit = false;
+      const pRef = state.player;
+      const pbDistSq = (cfg.crimsonPointBlankDist || 120) * (cfg.crimsonPointBlankDist || 120);
+      const pbMult = cfg.crimsonPointBlankMult || 1.35;
 
       // 1) 일반 적 피격 체크
       for (let j = state.enemies.length - 1; j >= 0; j--) {
         const e = state.enemies[j];
         if (!e || e.dead) continue;
         if (b.hitIds && b.hitIds.has(e)) continue;
+        if (b.kind === "boomerang" && b.hitCooldowns) {
+          const nextOk = b.hitCooldowns.get(e) || 0;
+          if (b.age < nextOk) continue;
+        }
         const r = b.radius + e.radius;
         if (distSq(b.x, b.y, e.x, e.y) <= r * r) {
+          let effDmg = b.dmg;
+          if (b.isCrimson && pRef && distSq(pRef.x, pRef.y, e.x, e.y) <= pbDistSq) {
+            effDmg *= pbMult;
+          }
+          if (b.burnChance && Math.random() < b.burnChance) {
+            e.burnTimer = cfg.crimsonBurnDuration || 2.4;
+            e.burnDps = pRef && pRef.power >= 5 ? 28 : 18;
+          }
           if (b.kind === "flak") {
             hit = true;
             detonateFlak(state, b);
+          } else if (b.kind === "boomerang") {
+            if (b.hitCooldowns) b.hitCooldowns.set(e, b.age + 0.18);
+            spawnHitEffect(state, b.x, b.y, b.style, 0);
+            damageEnemy(state, e, j, effDmg, true);
+            hit = false;
           } else if (b.blastRadius > 0) {
             hit = true;
             spawnExplosion(state, b.x, b.y, b.blastRadius * 0.65, b.color);
             spawnHitEffect(state, b.x, b.y, b.style, b.blastRadius);
-            damageAllEnemiesInArea(state, b.x, b.y, b.blastRadius, b.dmg, !b.isChargeShot && !b.fromBomb, b.fromBomb ? 0.65 : 1.0, !!b.isChargeShot);
+            if (b.burnBulletsRadius > 0) {
+              clearEnemyBullets(state, { x: b.x, y: b.y }, b.burnBulletsRadius, false);
+            }
+            if (b.napalmEmber && state.flameZones && state.flameZones.length < 6) {
+              state.flameZones.push({
+                x: b.x,
+                y: b.y,
+                radius: pRef && pRef.power >= 5 ? 38 : 30,
+                age: 0,
+                life: 1.4,
+                tickTimer: 0.05,
+                dmg: pRef && pRef.power >= 5 ? 11 : 7,
+              });
+            }
+            damageAllEnemiesInArea(state, b.x, b.y, b.blastRadius, effDmg, !b.isChargeShot && !b.fromBomb, b.fromBomb ? 0.65 : 1.0, !!b.isChargeShot);
             if (b.shrapnelCount > 0) {
               spawnFortressShrapnel(state, b.x, b.y, b.shrapnelCount, b.shrapnelDmg || 4.5);
             }
           } else {
             spawnHitEffect(state, b.x, b.y, b.style, 0);
             if (b.chainLightning) {
-              triggerChainLightning(state, e, b.dmg * 0.45);
+              triggerChainLightning(state, e, effDmg * 0.45, b.chainCount || 3);
             }
-            damageEnemy(state, e, j, b.dmg, !b.isChargeShot && !b.fromBomb);
+            damageEnemy(state, e, j, effDmg, !b.isChargeShot && !b.fromBomb);
+            if (b.resonanceBlast > 0) {
+              state.novaRings.push({ x: e.x, y: e.y, maxRadius: b.resonanceBlast, age: 0, life: 0.22, color: "#c084fc" });
+              damageAllEnemiesInArea(state, e.x, e.y, b.resonanceBlast, effDmg * 0.52, false, 0.5);
+            }
             if (b.pierceLeft > 0) {
               b.pierceLeft -= 1;
               if (b.hitIds) b.hitIds.add(e);
@@ -3575,18 +4157,63 @@ const COMBAT = (() => {
             Math.abs(b.y - boss.y) <= boss.def.height * 0.36 + b.radius);
 
         if (hitHull) {
-          hit = true;
-          if (b.kind === "flak") {
-            detonateFlak(state, b);
-          } else {
-            if (b.blastRadius > 0) {
-              spawnExplosion(state, b.x, b.y, b.blastRadius * 0.58, b.color);
+          if (b.kind === "boomerang") {
+            if ((b.bossHitCd || 0) <= 0) {
+              b.bossHitCd = 0.26;
+              spawnHitEffect(state, b.x, b.y, b.style, 0);
+              damageBoss(state, b.dmg, hitPartIdx, true, false);
             }
-            spawnHitEffect(state, b.x, b.y, b.style, b.blastRadius);
-            const effDmg = b.fromBomb ? b.dmg * 0.65 : b.dmg;
-            damageBoss(state, effDmg, hitPartIdx, !b.isChargeShot && !b.fromBomb, !!b.isChargeShot);
-            if (b.shrapnelCount > 0) {
-              spawnFortressShrapnel(state, b.x, b.y, b.shrapnelCount, b.shrapnelDmg || 4.5);
+            hit = false;
+          } else {
+            hit = true;
+            let effDmg = b.fromBomb ? b.dmg * 0.65 : b.dmg;
+            if (b.isCrimson && pRef && distSq(pRef.x, pRef.y, boss.x, boss.y) <= pbDistSq * 1.45) {
+              effDmg *= pbMult;
+            }
+            if (b.kind === "flak") {
+              detonateFlak(state, b);
+            } else {
+              if (b.blastRadius > 0) {
+                spawnExplosion(state, b.x, b.y, b.blastRadius * 0.58, b.color);
+              }
+              if (b.burnBulletsRadius > 0) {
+                clearEnemyBullets(state, { x: b.x, y: b.y }, b.burnBulletsRadius, false);
+              }
+              if (b.napalmEmber && state.flameZones && state.flameZones.length < 6) {
+                state.flameZones.push({
+                  x: b.x,
+                  y: b.y,
+                  radius: pRef && pRef.power >= 5 ? 38 : 30,
+                  age: 0,
+                  life: 1.4,
+                  tickTimer: 0.05,
+                  dmg: pRef && pRef.power >= 5 ? 11 : 7,
+                });
+              }
+              spawnHitEffect(state, b.x, b.y, b.style, b.blastRadius);
+              if (b.chainLightning && pRef) {
+                pRef.spitBossShockCount = (pRef.spitBossShockCount || 0) + 1;
+                if (pRef.spitBossShockCount % 8 === 0) {
+                  effDmg += pRef.power >= 5 ? 26 : 16;
+                  state.lightningArcs.push({
+                    x1: b.x,
+                    y1: b.y,
+                    x2: boss.x + (Math.random() - 0.5) * 40,
+                    y2: boss.y,
+                    age: 0,
+                    life: 0.14,
+                    color: "#7dd3fc",
+                  });
+                }
+              }
+              if (b.resonanceBlast > 0) {
+                state.novaRings.push({ x: b.x, y: b.y, maxRadius: b.resonanceBlast, age: 0, life: 0.2, color: "#c084fc" });
+                effDmg *= 1.18;
+              }
+              damageBoss(state, effDmg, hitPartIdx, !b.isChargeShot && !b.fromBomb, !!b.isChargeShot);
+              if (b.shrapnelCount > 0) {
+                spawnFortressShrapnel(state, b.x, b.y, b.shrapnelCount, b.shrapnelDmg || 4.5);
+              }
             }
           }
         }
@@ -3692,6 +4319,14 @@ const COMBAT = (() => {
           addCharge(state, cfg.grazeCharge || 3.5);
           addScore(state, cfg.grazeScore || 150);
           if (AUDIO.playGraze) AUDIO.playGraze();
+          // v8.0 스핏-Z 고유 능력: 그레이즈 시 2.5초 OVERCLOCK 버프!
+          if (p.shipDef.id === "spit") {
+            const wasActive = p.overclockTimer > 0;
+            p.overclockTimer = cfg.spitOverclockDuration || 2.5;
+            if (!wasActive) {
+              addFloatingText(state, p.x, p.y - 30, "OVERCLOCK!", "#38bdf8");
+            }
+          }
           for (let g = 0; g < 3; g++) {
             const ang = Math.random() * Math.PI * 2;
             const spd = 70 + Math.random() * 90;
@@ -3728,6 +4363,23 @@ const COMBAT = (() => {
     if (!p.alive || p.respawnState !== "active" || p.invuln > 0) return;
     if (state.stageOutro && state.stageOutro.active) return;
 
+    // v8.0 포트리스-B 고유 능력: 리액티브 아머 쉴드 (피탄 1회 무효 + 130px 충격파 반격, 목숨·파워 보존)
+    if (p.shipDef.id === "fortress" && p.armShieldReady) {
+      p.armShieldReady = false;
+      p.armShieldTimer = cfg.fortressShieldCooldown || 18.0;
+      p.invuln = 1.25;
+      clearEnemyBullets(state, { x: p.x, y: p.y }, 130, true, 0.08);
+      damageAllEnemiesInArea(state, p.x, p.y, 130, 140, false, 0.5);
+      state.novaRings.push({ x: p.x, y: p.y, maxRadius: 130, age: 0, life: 0.42, color: "#a3e635" });
+      if (AUDIO.playShieldBlock) AUDIO.playShieldBlock();
+      else AUDIO.playExplosion("medium");
+      addHitstop(state, 0.045);
+      addShake(state, 7, 0.3);
+      addFlash(state, "#a3e635", 0.32);
+      addFloatingText(state, p.x, p.y - 30, "ARMOR BLOCK!", "#bef264");
+      return;
+    }
+
     // AUTO-BOMB DIP 스위치 ON: 폭탄이 남아있으면 잔기 대신 자동 폭격 발동
     if (state.autoBombEnabled && p.bombs > 0 && state.bombs.length === 0) {
       triggerBomb(state);
@@ -3762,8 +4414,10 @@ const COMBAT = (() => {
     spawnExplosion(state, p.x - 10, p.y - 6, 22, "#f97316");
     spawnExplosion(state, p.x + 10, p.y + 6, 20, "#fef08a");
 
-    // 아케이드 1945식 파워 산개 드롭: LV.2~3 -> 1개, LV.4 -> 2개
-    if (prevPower >= 4) {
+    // 아케이드 1945식 파워 산개 드롭: LV.2~3 -> 1개, LV.4 -> 2개, LV.5 -> 3개
+    if (prevPower >= 5) {
+      spawnRecoveryPowerItems(state, p.x, p.y, 3);
+    } else if (prevPower >= 4) {
       spawnRecoveryPowerItems(state, p.x, p.y, 2);
     } else if (prevPower >= 2) {
       spawnRecoveryPowerItems(state, p.x, p.y, 1);
@@ -3862,11 +4516,13 @@ const COMBAT = (() => {
         p.power += 1;
         if (p.power >= cfg.maxPowerLevel) {
           AUDIO.playPowerUp(true);
-          // LV.4(MAX) 달성: 황금빛 대형 충격파 + MAX POWER!
-          state.novaRings.push({ x: p.x, y: p.y, maxRadius: 138, age: 0, life: 0.48, color: "#fde047" });
-          addFlash(state, "#fde047", 0.28);
-          addShake(state, 5, 0.22);
-          addFloatingText(state, p.x, p.y - 24, "MAX POWER!", "#fde047");
+          // LV.5(MAX OVERDRIVE) 달성: 황금+기체색 이중 충격파 + 근거리 적탄 소거!
+          clearEnemyBullets(state, { x: p.x, y: p.y }, 110, true, 0.08);
+          state.novaRings.push({ x: p.x, y: p.y, maxRadius: 155, age: 0, life: 0.52, color: "#fde047" });
+          state.novaRings.push({ x: p.x, y: p.y, maxRadius: 112, age: 0, life: 0.38, color: p.shipDef.accent || "#38bdf8" });
+          addFlash(state, "#fde047", 0.34);
+          addShake(state, 6.5, 0.28);
+          addFloatingText(state, p.x, p.y - 26, "LV.5 MAX OVERDRIVE!", "#fde047");
         } else {
           AUDIO.playPowerUp(false);
           // 일반 파워업: 짧은 링 파동

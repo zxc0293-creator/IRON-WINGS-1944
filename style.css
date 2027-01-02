@@ -1886,16 +1886,16 @@ body {
   text-shadow: var(--arcade-shadow);
 }
 
-/* 4기체 아케이드 슬롯 */
+/* 6기체 아케이드 슬롯 (3×2 그리드) */
 .ship-list {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(3, 1fr);
   gap: 4px;
 }
 
 .ship-card {
   position: relative;
-  padding: 5px 2px 4px;
+  padding: 4px 2px 3px;
   border: 2px solid #334155;
   border-radius: 1px;
   background: linear-gradient(180deg, #162135 0%, #0a101d 100%);
@@ -1903,7 +1903,7 @@ body {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 2px;
+  gap: 1px;
   cursor: pointer;
   box-shadow: var(--bevel-out);
 }
@@ -1944,23 +1944,27 @@ body {
 }
 
 .ship-preview {
-  width: 34px;
-  height: 34px;
+  width: 28px;
+  height: 28px;
 }
 
 .ship-name {
-  font-size: 9.5px;
+  font-size: 9px;
   font-weight: 700;
   white-space: nowrap;
 }
 
 .ship-hi {
   font-family: var(--font-pixel);
-  font-size: 5.5px;
+  font-size: 5px;
   color: #94a3b8;
 }
 
 .ship-card.selected .ship-hi { color: #fde68a; }
+
+.detail-weapons-compact .ability-tag {
+  color: #34d399;
+}
 
 /* 아케이드 블록 스탯 바 패널 */
 .ship-detail {
