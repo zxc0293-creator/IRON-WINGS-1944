@@ -6,7 +6,7 @@
     name="viewport"
     content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
   />
-  <title>IRON WINGS 1944 v6.0 — ARCADE CINEMA EDITION</title>
+  <title>IRON WINGS 1944 v7.0 — PSIKYO ARCADE EDITION</title>
   <meta name="theme-color" content="#081221" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -21,7 +21,7 @@
     href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=Press+Start+2P&display=swap"
     rel="stylesheet"
   />
-  <link rel="stylesheet" href="style.css?v=6.0.0" />
+  <link rel="stylesheet" href="style.css?v=7.0.0" />
 </head>
 <body>
   <main id="game-shell">
@@ -32,7 +32,7 @@
         <div class="marquee-bolts"><span></span><span></span></div>
         <div class="marquee-content">
           <span class="marquee-tag">VERTICAL ARCADE SHOOTER</span>
-          <span class="marquee-title">IRON WINGS <em>1944</em><span class="marquee-ver">VER 6.0</span></span>
+          <span class="marquee-title">IRON WINGS <em>1944</em><span class="marquee-ver">VER 7.0</span></span>
           <span class="marquee-tag">1P · 60FPS · HI-RES</span>
         </div>
         <div class="marquee-bolts"><span></span><span></span></div>
@@ -78,62 +78,67 @@
             <!-- 아케이드 셔터 와이프 전환막 -->
             <div id="arcade-shutter" class="arcade-shutter" aria-hidden="true"></div>
 
-            <!-- ==================== v3.1 상단 통합 2줄 아케이드 HUD ==================== -->
-            <header id="hud" class="hud hidden">
-              <!-- 1행: 1P 점수 | HI-SCORE | ST.X + 일시정지 -->
+            <!-- ==================== v7.0 스트라이커즈 1945식 100% 풀스크린 투명 오락실 HUD ==================== -->
+            <header id="hud" class="hud psikyo-hud hidden">
+              <!-- 상단 투명 오버레이: 좌 1P 점수+잔기 | 중 1-1 | 우 HI+일시정지 -->
               <div class="hud-row hud-row-1">
                 <div class="hud-r1-left">
-                  <span class="hud-1up">1P</span>
-                  <span id="hud-score" class="hud-value">00000000</span>
+                  <div class="hud-score-line">
+                    <span class="hud-1up">1P:</span>
+                    <span id="hud-score" class="hud-value">00000000</span>
+                  </div>
+                  <div class="hud-lives-line">
+                    <div id="hud-lives" class="icon-strip" aria-label="잔기"></div>
+                    <span id="hud-extend-pieces" class="extend-chip hidden" title="1UP 조각">1UP 0/3</span>
+                  </div>
                 </div>
                 <div class="hud-r1-center">
-                  <span class="hud-hi-label">HI</span>
-                  <span id="hud-best" class="hud-hi-val">00050000</span>
+                  <span id="hud-stage" class="stage-badge">1-1</span>
                 </div>
                 <div class="hud-r1-right">
-                  <span id="hud-stage" class="stage-badge">ST.1</span>
+                  <div class="hud-hi-block">
+                    <span class="hud-hi-label">HI</span>
+                    <span id="hud-best" class="hud-hi-val">00050000</span>
+                  </div>
                   <button id="btn-pause" class="hw-mini-btn" type="button" aria-label="일시정지" title="일시정지">⏸</button>
                 </div>
               </div>
 
-              <!-- 2행: 목숨 + 폭탄 + 1UP 조각 | PWR 배지 | 차지/하이퍼 게이지 바 -->
-              <div class="hud-row hud-row-2">
-                <div class="hud-r2-left">
-                  <div id="hud-lives" class="icon-strip" aria-label="잔기"></div>
-                  <span class="hud-sep" aria-hidden="true"></span>
-                  <div id="hud-bombs" class="icon-strip" aria-label="폭탄"></div>
-                  <span id="hud-extend-pieces" class="extend-chip hidden" title="1UP 조각">1UP 0/3</span>
-                </div>
-                <div class="hud-r2-center">
-                  <span id="hud-power" class="pwr-badge">PWR LV.1</span>
-                </div>
-                <div class="hud-r2-right">
-                  <div id="charge-bar-wrap" class="hud-charge-wrap">
-                    <div class="hud-charge-track">
-                      <div id="charge-bar-fill" class="hud-charge-fill"></div>
-                      <div id="charge-bar-over" class="hud-charge-over"></div>
-                    </div>
-                    <span id="charge-text" class="hud-charge-label">0%</span>
-                  </div>
-                </div>
-              </div>
-
-              <!-- 상태 보조 배지 스트립 (그레이즈 / 체인 / MAX 금괴) -->
+              <!-- 상태 보조 배지 스트립 (우측 전용 슬롯 — 보스 이름과 절대 겹치지 않음) -->
               <div class="hud-sub-badges">
                 <span id="hud-graze" class="graze-badge hidden">GRZ 0</span>
                 <span id="hud-chain" class="chain-badge hidden">CHAIN x2</span>
                 <span id="hud-medal" class="medal-badge hidden">MAX +2000</span>
               </div>
+
+              <!-- 좌하단 스트라이커즈 시그니처 HUD: LV + 24칸 세로 세그먼트 차지 게이지 + 폭탄 아이콘 -->
+              <div id="psikyo-bottom-hud" class="psikyo-bottom-hud">
+                <span id="hud-power" class="pwr-badge">LV.1</span>
+                <div id="charge-bar-wrap" class="hud-charge-wrap psikyo-gauge-wrap">
+                  <div class="hud-charge-track psikyo-gauge-track">
+                    <div id="charge-bar-fill" class="hud-charge-fill"></div>
+                    <div id="charge-bar-over" class="hud-charge-over"></div>
+                    <div class="psikyo-gauge-grid" aria-hidden="true"></div>
+                  </div>
+                  <span id="charge-text" class="hud-charge-label">0%</span>
+                </div>
+                <div class="psikyo-bomb-box" aria-label="폭탄">
+                  <div id="hud-bombs" class="icon-strip"></div>
+                  <span id="psikyo-bomb-num" class="psikyo-bomb-num">3</span>
+                </div>
+              </div>
             </header>
 
-            <!-- 보스 체력바 (상단 2줄 HUD 바로 아래 정렬) -->
+            <!-- 보스 체력바 (상단 중앙 초슬림 아케이드 세그먼트 바 + 노란 잔상 데미지) -->
             <div id="boss-bar-wrap" class="boss-bar-wrap hidden">
               <div class="boss-bar-head">
                 <span id="boss-name">IRON DREADNOUGHT</span>
                 <span id="boss-phase">PHASE 1</span>
               </div>
               <div class="boss-bar-track">
+                <div id="boss-hp-trail" class="boss-bar-trail"></div>
                 <div id="boss-hp-fill" class="boss-bar-fill"></div>
+                <div class="boss-bar-segments" aria-hidden="true"></div>
               </div>
             </div>
 
@@ -219,7 +224,7 @@
               <div class="splash-vignette" aria-hidden="true"></div>
               <div class="splash-footer">
                 <div class="splash-bar"><div id="splash-bar-fill" class="splash-bar-fill"></div></div>
-                <div id="splash-hint" class="splash-hint">ARCADE CINEMA EDITION v6.0 · LOADING ROM...</div>
+                <div id="splash-hint" class="splash-hint">PSIKYO ARCADE EDITION v7.0 · LOADING ROM...</div>
               </div>
             </section>
 
@@ -249,9 +254,9 @@
                       <path d="M25 2H6l4 3.5H2l5 3.5h8l10 3z" fill="currentColor"/>
                     </svg>
                     <div class="update-badge-core">
-                      <span class="update-ver">VER 6.0</span>
+                      <span class="update-ver">VER 7.0</span>
                       <span class="update-divider"></span>
-                      <span class="update-label">ARCADE CINEMA</span>
+                      <span class="update-label">PSIKYO ARCADE</span>
                     </div>
                     <svg class="update-wing right" viewBox="0 0 26 14" aria-hidden="true">
                       <path d="M1 2h19l-4 3.5h8l-5 3.5h-8l-10 3z" fill="currentColor"/>
@@ -306,7 +311,7 @@
                   <button id="btn-attract-fullscreen" class="mini-arcade-btn" type="button" aria-label="전체화면 전환">FULL</button>
                   <button id="btn-install-app" class="mini-arcade-btn install-btn hidden" type="button">INSTALL</button>
                 </div>
-                <div class="attract-copy">© 1994 IRON WINGS v6.0 · [5] COIN · [1] START</div>
+                <div class="attract-copy">© 1994 IRON WINGS v7.0 · [5] COIN · [1] START</div>
               </div>
             </section>
 
@@ -605,12 +610,12 @@
     </div>
   </main>
 
-  <!-- 의존성 순서대로 로드 (v6.0 아케이드 시네마 & 얼라이브 에디션) -->
-  <script src="data.js?v=6.0.0"></script>
-  <script src="bgm_tracks.js?v=6.0.0"></script>
-  <script src="audio.js?v=6.0.0"></script>
-  <script src="combat.js?v=6.0.0"></script>
-  <script src="renderer.js?v=6.0.0"></script>
-  <script src="engine.js?v=6.0.0"></script>
+  <!-- 의존성 순서대로 로드 (v7.0 정통 사이쿄 아케이드 에디션) -->
+  <script src="data.js?v=7.0.0"></script>
+  <script src="bgm_tracks.js?v=7.0.0"></script>
+  <script src="audio.js?v=7.0.0"></script>
+  <script src="combat.js?v=7.0.0"></script>
+  <script src="renderer.js?v=7.0.0"></script>
+  <script src="engine.js?v=7.0.0"></script>
 </body>
 </html>

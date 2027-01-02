@@ -53,6 +53,7 @@
     hudLives: document.getElementById("hud-lives"),
     hudPower: document.getElementById("hud-power"),
     hudBombs: document.getElementById("hud-bombs"),
+    psikyoBombNum: document.getElementById("psikyo-bomb-num"),
     hudExtendPieces: document.getElementById("hud-extend-pieces"),
     chargeBarWrap: document.getElementById("charge-bar-wrap"),
     chargeBarFill: document.getElementById("charge-bar-fill"),
@@ -81,6 +82,7 @@
     bossName: document.getElementById("boss-name"),
     bossPhase: document.getElementById("boss-phase"),
     bossHpFill: document.getElementById("boss-hp-fill"),
+    bossHpTrail: document.getElementById("boss-hp-trail"),
     bossWarning: document.getElementById("boss-warning"),
     bossWarningSub: document.getElementById("boss-warning-sub"),
 
@@ -523,9 +525,10 @@
 
   function loadTouchLayoutSetting() {
     try {
-      return localStorage.getItem(TOUCH_LAYOUT_KEY) === "full" ? "full" : "deck";
+      const saved = localStorage.getItem("ironWings_touchLayout_v7");
+      return saved === "deck" ? "deck" : "full";
     } catch (_) {
-      return "deck";
+      return "full";
     }
   }
 
@@ -562,7 +565,7 @@
     AUDIO.unlock();
     AUDIO.playUi();
     touchLayout = touchLayout === "deck" ? "full" : "deck";
-    try { localStorage.setItem(TOUCH_LAYOUT_KEY, touchLayout); } catch (_) {}
+    try { localStorage.setItem("ironWings_touchLayout_v7", touchLayout); } catch (_) {}
     applyTouchLayoutUi();
   }
 
@@ -1893,8 +1896,7 @@
     const diffShort = state.difficultyDef && state.difficultyDef.id === "ace" ? " ACE" : "";
     const rushPrefix =
       state.gameMode === "boss_rush" ? "RUSH " : state.gameMode === "practice" ? "PRAC " : "";
-    const stageNumStr =
-      state.loop > 0 ? `ST.${state.stageDef.number}-${state.loop + 1}` : `ST.${state.stageDef.number}`;
+    const stageNumStr = `${state.loop + 1}-${state.stageDef.number}`;
     el.hudStage.textContent = `${rushPrefix}${stageNumStr}${diffShort}`;
 
     // 그레이즈 카운터 배지
@@ -1931,10 +1933,11 @@
       el.hudLives.innerHTML = p.lives > 0 ? LIFE_SVG.repeat(Math.min(p.lives, 5)) : "—";
     }
 
-    // 폭탄 SVG 아이콘 + 모바일 덱 폭탄 수 배지
+    // 폭탄 SVG 아이콘 (좌하단 스트라이커즈 스타일 1아이콘 + 개수 표기) + 모바일 덱 폭탄 수 배지
     if (p.bombs !== cachedBombs) {
       cachedBombs = p.bombs;
-      el.hudBombs.innerHTML = p.bombs > 0 ? BOMB_SVG.repeat(Math.min(p.bombs, 5)) : "—";
+      el.hudBombs.innerHTML = p.bombs > 0 ? BOMB_SVG : "—";
+      if (el.psikyoBombNum) el.psikyoBombNum.textContent = String(Math.max(0, p.bombs));
       if (el.deckBombCount) el.deckBombCount.textContent = String(Math.max(0, p.bombs));
       if (el.fullBombCount) el.fullBombCount.textContent = String(Math.max(0, p.bombs));
     }
@@ -1949,9 +1952,9 @@
       }
     }
 
-    // 주무기 파워
+    // 주무기 파워 (스트라이커즈 스타일 LV.1 / LV.2 / LV.3 / MAX)
     const isMax = p.power >= CFG.maxPowerLevel;
-    el.hudPower.textContent = isMax ? "PWR MAX" : `PWR LV.${p.power}`;
+    el.hudPower.textContent = isMax ? "MAX" : `LV.${p.power}`;
     el.hudPower.classList.toggle("max", isMax);
 
     // 상단 통합 차지 / 하이퍼 게이지 바 (0~100% 시안/골드 -> 100~200% 무지개/마젠타 점멸)
@@ -2008,7 +2011,7 @@
       el.bossWarning.classList.add("hidden");
     }
 
-    // 보스 체력바 (3페이즈 지원)
+    // 보스 체력바 (3페이즈 지원 + 노란 잔상 데미지 바)
     if (state.boss && state.boss.state !== "dying") {
       el.bossBarWrap.classList.remove("hidden");
       el.bossName.textContent = state.boss.def.name;
@@ -2020,8 +2023,10 @@
           : state.boss.def.phase1Label || "PHASE 1";
       const ratio = Math.max(0, (state.boss.hp / state.boss.maxHp) * 100);
       el.bossHpFill.style.width = `${ratio}%`;
+      if (el.bossHpTrail) el.bossHpTrail.style.width = `${ratio}%`;
     } else {
       el.bossBarWrap.classList.add("hidden");
+      if (el.bossHpTrail) el.bossHpTrail.style.width = "100%";
     }
   }
 

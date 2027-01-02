@@ -177,6 +177,7 @@ const COMBAT = (() => {
       fallingWrecks: [],
       splashes: [],
       detachedParts: [],
+      hitSparkSprites: [],
       explosions: [],
       muzzleFlashes: [],
       particles: [],
@@ -320,32 +321,36 @@ const COMBAT = (() => {
     state.particles.push(particle);
   }
 
-  function spawnExplosion(state, x, y, radius, color = "#f97316") {
+  function spawnExplosion(state, x, y, radius, color = "#f97316", mega = false) {
     const expCap = GAME_DATA.CONFIG.maxExplosions || 30;
     if (state.explosions.length >= expCap) {
       state.explosions.shift();
     }
-    const isLarge = radius >= 26;
-    const subCount = isLarge ? 5 : radius >= 16 ? 4 : 3;
-    const subBlasts = [{ ox: 0, oy: 0, scale: 1.0 }];
+    const isLarge = mega || radius >= 24;
+    const subCount = mega ? 6 : isLarge ? 5 : radius >= 16 ? 4 : 3;
+    const subBlasts = [{ ox: 0, oy: 0, scale: mega ? 1.25 : 1.0, delay: 0 }];
     for (let i = 1; i < subCount; i++) {
       const a = (i / (subCount - 1)) * Math.PI * 2 + Math.random() * 0.8;
-      const d = radius * (0.28 + Math.random() * 0.35);
+      const d = radius * (0.28 + Math.random() * (mega ? 0.52 : 0.35));
       subBlasts.push({
         ox: Math.cos(a) * d,
         oy: Math.sin(a) * d,
-        scale: 0.55 + Math.random() * 0.38,
+        scale: (mega ? 0.72 : 0.55) + Math.random() * 0.42,
+        delay: mega ? i * 0.035 : 0,
       });
     }
 
     state.explosions.push({
       x,
       y,
-      radius,
+      radius: mega ? radius * 1.18 : radius,
       color,
+      mega: isLarge,
+      driftY: isLarge ? 26 : 12,
+      rot: Math.random() * Math.PI * 2,
       subBlasts,
       age: 0,
-      life: isLarge ? 0.56 : 0.42,
+      life: mega ? 0.82 : isLarge ? 0.64 : 0.42,
     });
 
     // ④ 튀어 나가는 금속 파편(debris) & 잔불 스파크(spark) & 연기(smoke) (LITE 모드 시 절반 축소)
@@ -387,8 +392,49 @@ const COMBAT = (() => {
     }
   }
 
+  function spawnDetachedBossPart(state, boss, pt) {
+    if (!state.detachedParts) state.detachedParts = [];
+    const px = boss.x + pt.def.offsetX;
+    const py = boss.y + pt.def.offsetY;
+    const side = pt.def.offsetX < 0 ? -1 : 1;
+    const rig = boss.def.rig || {};
+    const isWingPod = rig.wingPartKind === "wing_pod";
+    state.detachedParts.push({
+      x: px,
+      y: py,
+      vx: side * (58 + Math.random() * 44),
+      vy: 36 + Math.random() * 32,
+      rot: 0,
+      vrot: side * (3.2 + Math.random() * 2.6),
+      scale: 1.0,
+      size: rig.wingPodSize || 58,
+      side,
+      cellCol: isWingPod ? (side < 0 ? 0 : 1) : 0,
+      cellRow: isWingPod ? 0 : 1,
+      age: 0,
+      life: 1.35,
+      smokeCd: 0,
+      partId: pt.def.id,
+    });
+  }
+
+  function spawnHitSparkSprite(state, x, y, scale = 1.0) {
+    if (!state.hitSparkSprites) state.hitSparkSprites = [];
+    if (state.hitSparkSprites.length >= 28) state.hitSparkSprites.shift();
+    state.hitSparkSprites.push({
+      x: x + (Math.random() - 0.5) * 8,
+      y: y + (Math.random() - 0.5) * 8,
+      rot: Math.random() * Math.PI * 2,
+      scale: scale * (0.82 + Math.random() * 0.48),
+      variant: Math.random() < 0.5 ? 2 : 3,
+      age: 0,
+      life: 0.13,
+    });
+  }
+
   function spawnHitSparks(state, x, y, color = "#fef08a") {
-    for (let i = 0; i < 5; i++) {
+    spawnHitSparkSprite(state, x, y, 1.0);
+    for (let i = 0; i < 4; i++) {
       const ang = Math.PI * 0.5 + (Math.random() - 0.5) * 2.4;
       const spd = 85 + Math.random() * 135;
       pushParticle(state, {
@@ -407,6 +453,7 @@ const COMBAT = (() => {
 
   // 기체별 고유 피격 이펙트 (파티클 상한선 maxParticles=150 준수)
   function spawnHitEffect(state, x, y, style, blastRadius = 0) {
+    spawnHitSparkSprite(state, x, y, blastRadius > 0 ? 1.25 : 0.92);
     if (style === "spit_bolt" || style === "spit_core_bolt" || style === "spit_wing") {
       pushParticle(state, {
         kind: "cross_flash",
@@ -2365,12 +2412,19 @@ const COMBAT = (() => {
       submergeCooldown: def.canSubmerge ? 11.5 : 999,
       submergeTimer: 0,
       submerged: false,
+      // v7.0 사이쿄식 다관절 파츠 애니메이션 상태
+      wingOpen: 0,
+      coreExtend: 0,
+      armSwingL: 0,
+      armSwingR: 0,
+      cannonRecoil: 0,
       parts: def.parts.map((pt) => ({
         def: pt,
         hp: Math.round(pt.hp * state.loopScale.hp),
         maxHp: Math.round(pt.hp * state.loopScale.hp),
         alive: true,
         hitFlash: 0,
+        recoil: 0,
         fireTimer: 1.1 + Math.random() * 0.4,
       })),
     };
@@ -2408,12 +2462,15 @@ const COMBAT = (() => {
     boss.targetX = GAME_DATA.CONFIG.width * 0.5;
     boss.targetY = boss.def.entryY;
 
-    // 남아 있는 부위 주포 일괄 파쇄 연출
+    // 남아 있는 부위 주포 일괄 파쇄 + 물리 분리 추락 연출
     boss.parts.forEach((pt) => {
       if (pt.alive) {
         pt.alive = false;
         pt.hp = 0;
-        spawnExplosion(state, boss.x + pt.def.offsetX, boss.y + pt.def.offsetY, 26, "#ef4444");
+        const px = boss.x + pt.def.offsetX;
+        const py = boss.y + pt.def.offsetY;
+        spawnExplosion(state, px, py, 38, "#f97316", true);
+        spawnDetachedBossPart(state, boss, pt);
       }
     });
 
@@ -2471,10 +2528,10 @@ const COMBAT = (() => {
     if (partIndex >= 0 && boss.parts[partIndex] && boss.parts[partIndex].alive) {
       const pt = boss.parts[partIndex];
       pt.hp -= dmg;
-      pt.hitFlash = 0.08;
+      pt.hitFlash = 0.048;
       // 주포 피격 시 본체 체력도 65% 연동 감소
       boss.hp = Math.max(1, boss.hp - dmg * 0.65);
-      boss.hitFlash = 0.06;
+      boss.hitFlash = 0.036;
 
       if (pt.hp <= 0) {
         pt.alive = false;
@@ -2484,12 +2541,13 @@ const COMBAT = (() => {
         addScore(state, pt.def.score);
         if (AUDIO.playPartBreak) AUDIO.playPartBreak();
         else AUDIO.playExplosion("large");
-        spawnExplosion(state, px, py, 36, "#f97316");
-        if (state.detachedParts) state.detachedParts.push({ x: px, y: py, partId: pt.def.id });
-        addHitstop(state, 0.065);
-        addShake(state, 11, 0.4);
+        spawnExplosion(state, px, py, 44, "#f97316", true);
+        spawnExplosion(state, px + (pt.def.offsetX < 0 ? -16 : 16), py + 10, 32, "#ef4444", true);
+        spawnDetachedBossPart(state, boss, pt);
+        addHitstop(state, 0.075);
+        addShake(state, 12, 0.45);
         addFlash(state, "#fde047", 0.24);
-        addFloatingText(state, px, py - 10, `${pt.def.name} 파괴!`, "#facc15");
+        addFloatingText(state, px, py - 10, `${pt.def.name} BREAK!`, "#facc15");
         if (pt.def.drop) spawnItem(state, pt.def.drop, px, py);
 
         // 양쪽 주포 모두 파괴 시 즉시 2페이즈 개방
@@ -2504,7 +2562,7 @@ const COMBAT = (() => {
 
     // 본체(또는 2/3페이즈 코어) 피격 처리
     boss.hp -= dmg;
-    boss.hitFlash = 0.08;
+    boss.hitFlash = 0.042;
     // 피격 시 effects_sheet.png 4행 스파크 보장 출력
     if (Math.random() < 0.72) {
       const sx = boss.x + (Math.random() - 0.5) * boss.def.width * 0.55;
@@ -2611,13 +2669,17 @@ const COMBAT = (() => {
   }
 
   function pickBossManeuverTarget(boss, cfg) {
-    const minX = 76;
-    const maxX = cfg.width - 76;
+    const bounds = boss.def.moveBoundsX || [68, cfg.width - 68];
+    const minX = Math.max(58, bounds[0]);
+    const maxX = Math.min(cfg.width - 58, bounds[1]);
     const goRight = boss.x < cfg.width * 0.5;
-    const span = (maxX - minX) * 0.42;
-    const baseX = goRight ? cfg.width * 0.5 + 24 + Math.random() * span : cfg.width * 0.5 - 24 - Math.random() * span;
+    const span = (maxX - minX) * 0.48;
+    const baseX = goRight
+      ? cfg.width * 0.5 + 34 + Math.random() * span
+      : cfg.width * 0.5 - 34 - Math.random() * span;
     boss.targetX = clamp(baseX, minX, maxX);
-    boss.targetY = boss.def.entryY + (Math.random() - 0.35) * 34;
+    const yRange = boss.phase >= 2 ? 64 : 38;
+    boss.targetY = clamp(boss.def.entryY - 14 + Math.random() * yRange, 88, 195);
   }
 
   function updateBoss(state, dt) {
@@ -2637,6 +2699,34 @@ const COMBAT = (() => {
       boss.recoilY *= Math.pow(0.0012, dt);
       if (Math.abs(boss.recoilY) < 0.05) boss.recoilY = 0;
     }
+    if (boss.cannonRecoil) {
+      boss.cannonRecoil *= Math.pow(0.0008, dt);
+      if (Math.abs(boss.cannonRecoil) < 0.05) boss.cannonRecoil = 0;
+    }
+
+    // v7.0 다관절 보스 가동 파츠 실시간 보간 (외장 개방, 코어 주포 돌출, 좌우 기계 암 스윙)
+    const targetWingOpen = boss.phase >= 2 ? (boss.transformSwapped || boss.transformTimer <= 0 ? 1 : boss.phase2Anim || 0) : 0;
+    const targetCoreExtend = boss.phase >= 2 ? (boss.aiState === "charge_prep" || boss.aiState === "charge_fire" ? 1.35 : 1.0) : 0;
+    boss.wingOpen = (boss.wingOpen || 0) + (targetWingOpen - (boss.wingOpen || 0)) * Math.min(1, dt * 4.5);
+    boss.coreExtend = (boss.coreExtend || 0) + (targetCoreExtend - (boss.coreExtend || 0)) * Math.min(1, dt * 5.2);
+
+    const tNow = boss.hoverPhase || 0;
+    let targetArmL = 0;
+    let targetArmR = 0;
+    if (boss.phase >= 2) {
+      if (boss.aiState === "rush_in" || boss.aiState === "rush_burst") {
+        targetArmL = 0.52;
+        targetArmR = -0.52;
+      } else if (boss.aiState === "charge_prep" || boss.aiState === "charge_fire") {
+        targetArmL = -0.36;
+        targetArmR = 0.36;
+      } else {
+        targetArmL = 0.18 + Math.sin(tNow * 2.4) * 0.28;
+        targetArmR = -0.18 + Math.cos(tNow * 2.1) * 0.28;
+      }
+    }
+    boss.armSwingL = (boss.armSwingL || 0) + (targetArmL - (boss.armSwingL || 0)) * Math.min(1, dt * 4.2);
+    boss.armSwingR = (boss.armSwingR || 0) + (targetArmR - (boss.armSwingR || 0)) * Math.min(1, dt * 4.2);
 
     // 0) 1페이즈 -> 2페이즈 1.8초 변신 시퀀스
     if (boss.transformTimer > 0) {
@@ -2744,29 +2834,30 @@ const COMBAT = (() => {
       }
     }
 
-    // 1) 보스 격파 1.5초 연쇄 폭발 + 파편 비산 + 화면 흔들림 후 마지막 대폭발
+    // 1) 보스 격파 1.5초 초대형 다층 연쇄 폭발 + 파편 비산 + 화면 흔들림 후 마지막 대폭발
     if (boss.state === "dying") {
       state.bossDyingTimer -= dt;
       boss.dyingExplodeCd = (boss.dyingExplodeCd || 0) - dt;
       if (boss.dyingExplodeCd <= 0) {
-        boss.dyingExplodeCd = 0.1 + Math.random() * 0.06;
-        const ex = boss.x + (Math.random() - 0.5) * def.width * 0.85;
-        const ey = boss.y + (Math.random() - 0.5) * def.height * 0.85;
-        spawnExplosion(state, ex, ey, 24 + Math.random() * 20, "#f97316");
-        emitBossMetalDebris(state, ex, ey, 5, 220);
+        boss.dyingExplodeCd = 0.09 + Math.random() * 0.05;
+        const ex = boss.x + (Math.random() - 0.5) * def.width * 0.92;
+        const ey = boss.y + (Math.random() - 0.5) * def.height * 0.95;
+        spawnExplosion(state, ex, ey, 34 + Math.random() * 24, "#f97316", true);
+        emitBossMetalDebris(state, ex, ey, 5, 230);
         AUDIO.playExplosion("small");
-        addShake(state, 9, 0.22);
+        addShake(state, 10, 0.22);
       }
       if (state.bossDyingTimer <= 0) {
-        // 마지막 대폭발 + 원형 충격파 + 화이트 플래시 + 클리어 처리
-        spawnExplosion(state, boss.x, boss.y, 64, "#fef08a");
+        // 마지막 스트라이커즈식 초대형 다층 화염·연기 대폭발 + 원형 충격파 + 화이트 플래시
+        spawnExplosion(state, boss.x, boss.y, 76, "#fef08a", true);
         [
-          [-38, -22],
-          [38, -22],
-          [-32, 24],
-          [32, 24],
+          [-48, -24],
+          [48, -24],
+          [-42, 28],
+          [42, 28],
+          [0, 36],
         ].forEach(([ox, oy]) => {
-          spawnExplosion(state, boss.x + ox, boss.y + oy, 36, "#f97316");
+          spawnExplosion(state, boss.x + ox, boss.y + oy, 46, "#f97316", true);
         });
         emitBossMetalDebris(state, boss.x, boss.y, 18, 280);
         state.novaRings.push({
@@ -2864,10 +2955,12 @@ const COMBAT = (() => {
           emitDamageSmoke(state, ox, oy, dt, 16);
         }
         if (pt.hitFlash > 0) pt.hitFlash = Math.max(0, pt.hitFlash - dt);
+        if (pt.recoil > 0) pt.recoil = Math.max(0, pt.recoil - dt * 28);
         pt.fireTimer -= dt;
         if (pt.fireTimer <= 0) {
           const atk = pt.def.attack;
           pt.fireTimer += atk.cooldown * cdMult;
+          pt.recoil = 6.5;
           const aim = Math.atan2(p.y - (oy + 10), p.x - ox);
           const spd = atk.speed * bSpdMult;
           pt.attackToggle = (pt.attackToggle || 0) + 1;
@@ -2905,6 +2998,7 @@ const COMBAT = (() => {
         if (!boss.cannon.didRecoil) {
           boss.cannon.didRecoil = true;
           kickBossRecoil(boss, 12);
+          boss.cannonRecoil = 14;
           addShake(state, 7, 0.35);
           AUDIO.playExplosion("medium");
         }
@@ -3858,6 +3952,7 @@ const COMBAT = (() => {
     for (let i = 0; i < state.explosions.length; i++) {
       const ex = state.explosions[i];
       ex.age += dt;
+      if (ex.driftY) ex.y += ex.driftY * dt;
       if (ex.age < ex.life) state.explosions[w++] = ex;
     }
     state.explosions.length = w;
@@ -3956,6 +4051,57 @@ const COMBAT = (() => {
         }
       }
       state.fallingWrecks.length = w;
+    }
+
+    // v7.0 파괴 분리된 보스 파츠(날개/포탑) 물리 추락 + 화염·연기 꼬리
+    if (state.detachedParts && state.detachedParts.length > 0) {
+      const themeKind = (state.stageDef && state.stageDef.theme && state.stageDef.theme.kind) || "sea";
+      const isWater = themeKind === "sea" || themeKind === "arctic";
+      w = 0;
+      for (let i = 0; i < state.detachedParts.length; i++) {
+        const dp = state.detachedParts[i];
+        dp.age += dt;
+        const prog = Math.min(1, dp.age / dp.life);
+        dp.x += dp.vx * dt;
+        dp.vy += 88 * dt;
+        dp.y += (dp.vy + GAME_DATA.CONFIG.scrollSpeed * 0.45) * dt;
+        dp.rot += dp.vrot * dt;
+        dp.scale = Math.max(0.42, 1.0 - prog * 0.56);
+        dp.smokeCd -= dt;
+        if (dp.smokeCd <= 0) {
+          dp.smokeCd = 0.045;
+          pushParticle(state, {
+            kind: "smoke",
+            x: dp.x + (Math.random() - 0.5) * 10,
+            y: dp.y + (Math.random() - 0.5) * 10,
+            vx: (Math.random() - 0.5) * 24,
+            vy: -12 + Math.random() * 18,
+            size: 5.5 + (1 - prog) * 5.5,
+            color: Math.random() < 0.42 ? "#ea580c" : "#1e293b",
+            age: 0,
+            life: 0.34,
+          });
+        }
+        if (dp.age < dp.life) {
+          state.detachedParts[w++] = dp;
+        } else if (isWater && state.splashes && state.splashes.length < 16) {
+          state.splashes.push({ x: dp.x, y: dp.y, maxRadius: 34, age: 0, life: 0.6 });
+        } else {
+          spawnExplosion(state, dp.x, dp.y, 26, "#f97316", true);
+        }
+      }
+      state.detachedParts.length = w;
+    }
+
+    // v7.0 탄환 피탄 도트 스파크 스프라이트 업데이트
+    if (state.hitSparkSprites && state.hitSparkSprites.length > 0) {
+      w = 0;
+      for (let i = 0; i < state.hitSparkSprites.length; i++) {
+        const hs = state.hitSparkSprites[i];
+        hs.age += dt;
+        if (hs.age < hs.life) state.hitSparkSprites[w++] = hs;
+      }
+      state.hitSparkSprites.length = w;
     }
 
     // v6.0 수면 추락 물보라 링 업데이트

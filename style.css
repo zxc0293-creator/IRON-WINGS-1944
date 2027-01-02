@@ -457,140 +457,160 @@ body {
   100% { opacity: 0; transform: scaleY(0); }
 }
 
-/* ==================== v3.1 상단 통합 2줄 아케이드 HUD ==================== */
+/* ==================== v7.0 스트라이커즈 1945식 100% 풀스크린 투명 오락실 HUD ==================== */
 .hud {
   position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
+  inset: 0;
   z-index: 14;
   display: flex;
   flex-direction: column;
-  gap: 3px;
-  padding: max(env(safe-area-inset-top, 0px), 4px) 6px 5px;
-  background: rgba(5, 10, 20, 0.9);
-  border-bottom: 2px solid #334155;
-  box-shadow: 0 2px 0 #020617;
+  justify-content: space-between;
+  padding: max(env(safe-area-inset-top, 0px), 5px) 8px 0;
+  background: linear-gradient(180deg, rgba(2, 6, 16, 0.38) 0%, rgba(2, 6, 16, 0) 11%, rgba(2, 6, 16, 0) 89%, rgba(2, 6, 16, 0.34) 100%);
+  border-bottom: none;
+  box-shadow: none;
   pointer-events: none;
 }
 
 .hud-row {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
-  gap: 4px;
+  gap: 6px;
 }
 
 .hud-row-1 {
-  min-height: 20px;
+  min-height: 28px;
 }
 
-.hud-row-2 {
-  min-height: 20px;
+.hud-r1-left {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
 }
 
-.hud-r1-left,
-.hud-r1-center,
-.hud-r1-right {
+.hud-score-line {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+}
+
+.hud-lives-line {
   display: flex;
   align-items: center;
   gap: 4px;
+  padding-left: 2px;
+}
+
+.hud-r1-center {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding-top: 1px;
+}
+
+.hud-r1-right {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  pointer-events: auto;
+}
+
+.hud-hi-block {
+  display: flex;
+  align-items: baseline;
+  gap: 3px;
 }
 
 .hud-1up {
   font-family: var(--font-pixel);
-  font-size: 7.5px;
-  color: #f87171;
-  text-shadow: var(--arcade-shadow);
-  animation: arcadeBlink 1.1s steps(2, start) infinite;
+  font-size: 9px;
+  color: #fde047;
+  text-shadow:
+    -1.5px -1.5px 0 #000,
+     1.5px -1.5px 0 #000,
+    -1.5px  1.5px 0 #000,
+     1.5px  1.5px 0 #000,
+     0px    2px   0 #000;
 }
 
 .hud-value {
   font-family: var(--font-pixel);
-  font-size: 10.5px;
-  letter-spacing: 0.01em;
-  color: #ffffff;
-  text-shadow: var(--arcade-shadow);
+  font-size: 11px;
+  letter-spacing: 0.03em;
+  color: #f8fafc;
+  text-shadow:
+    -1.5px -1.5px 0 #000,
+     1.5px -1.5px 0 #000,
+    -1.5px  1.5px 0 #000,
+     1.5px  1.5px 0 #000,
+     0px    2px   0 #020617;
 }
 
 .hud-hi-label {
   font-family: var(--font-pixel);
   font-size: 7px;
-  color: var(--accent-gold);
-  text-shadow: var(--arcade-shadow);
+  color: #f87171;
+  text-shadow: -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000, 1px 1px 0 #000;
 }
 
 .hud-hi-val {
   font-family: var(--font-pixel);
-  font-size: 9px;
+  font-size: 8.5px;
   color: #fde68a;
-  text-shadow: var(--arcade-shadow);
-}
-
-.hud-r1-right {
-  pointer-events: auto;
+  text-shadow: -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000, 1px 1px 0 #000;
 }
 
 .stage-badge {
-  padding: 2px 5px;
-  border: 1.5px solid #e0ad42;
-  background: #0f172a;
+  padding: 0;
+  border: none;
+  background: transparent;
+  box-shadow: none;
   font-family: var(--font-pixel);
-  font-size: 6.5px;
-  color: #fef08a;
-  box-shadow: var(--bevel-out);
+  font-size: 9px;
+  color: #e2e8f0;
+  text-shadow:
+    -1.5px -1.5px 0 #000,
+     1.5px -1.5px 0 #000,
+    -1.5px  1.5px 0 #000,
+     1.5px  1.5px 0 #000;
   white-space: nowrap;
 }
 
 .hw-mini-btn {
-  min-width: 24px;
+  min-width: 22px;
   height: 20px;
-  padding: 0 5px;
-  border: 1.5px solid #64748b;
-  border-radius: 1px;
-  background: linear-gradient(180deg, #273549 0%, #0f172a 100%);
+  padding: 0 4px;
+  border: 1px solid rgba(148, 163, 184, 0.55);
+  border-radius: 2px;
+  background: rgba(2, 6, 18, 0.48);
   color: #f8fafc;
   font-family: var(--font-pixel);
   font-size: 8px;
   line-height: 1;
   cursor: pointer;
-  box-shadow: var(--bevel-out);
 }
 
 .hw-mini-btn:active {
   transform: translateY(1px);
 }
 
-/* 2행: 목숨 + 폭탄 + 1UP 조각 | PWR | 차지/하이퍼 게이지 */
-.hud-r2-left {
-  display: flex;
-  align-items: center;
-  gap: 3px;
-  min-width: 0;
-  flex-shrink: 1;
-}
-
 .icon-strip {
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: 3px;
 }
 
 .hud-svg-icon {
-  width: 12px;
-  height: 12px;
-}
-
-.hud-sep {
-  width: 1px;
-  height: 11px;
-  background: #475569;
-  margin: 0 1px;
+  width: 14px;
+  height: 14px;
+  filter: drop-shadow(1px 1px 0 #000) drop-shadow(-1px -1px 0 #000);
 }
 
 .extend-chip {
   padding: 1px 4px;
-  background: #14532d;
+  background: rgba(20, 83, 45, 0.85);
   border: 1px solid #4ade80;
   font-family: var(--font-pixel);
   font-size: 6px;
@@ -598,32 +618,35 @@ body {
   white-space: nowrap;
 }
 
-.hud-r2-center {
-  flex-shrink: 0;
+/* 좌하단 스트라이커즈 1945 시그니처 HUD (LV + 24칸 세로 세그먼트 게이지 + 폭탄) */
+.psikyo-bottom-hud {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  padding: 0 0 calc(8px + env(safe-area-inset-bottom, 0px)) 2px;
+  pointer-events: none;
 }
 
 .pwr-badge {
   display: inline-block;
-  padding: 2px 5px;
-  background: #172554;
-  border: 1.5px solid #facc15;
+  padding: 0;
+  background: transparent;
+  border: none;
   font-family: var(--font-pixel);
-  font-size: 6.5px;
-  color: #fef08a;
-  text-shadow: 0 1px 0 #000;
+  font-size: 9px;
+  color: #ffffff;
+  text-shadow:
+    -1.5px -1.5px 0 #000,
+     1.5px -1.5px 0 #000,
+    -1.5px  1.5px 0 #000,
+     1.5px  1.5px 0 #000,
+     0px    2px   0 #000;
   white-space: nowrap;
+  line-height: 1.1;
 }
 
 .pwr-badge.max {
-  background: #dc2626;
-  border-color: #fef08a;
-  color: #ffffff;
-}
-
-.hud-r2-right {
-  flex: 1;
-  max-width: 132px;
-  min-width: 84px;
+  color: #fde047;
 }
 
 .hud-charge-wrap {
@@ -632,13 +655,18 @@ body {
   gap: 4px;
 }
 
-.hud-charge-track {
+.psikyo-gauge-wrap {
+  position: relative;
+  width: 112px;
+}
+
+.hud-charge-track.psikyo-gauge-track {
   position: relative;
   flex: 1;
-  height: 11px;
-  background: #030712;
-  border: 1.5px solid #475569;
-  box-shadow: var(--bevel-in);
+  height: 13px;
+  background: rgba(2, 6, 16, 0.78);
+  border: 1.5px solid #020617;
+  box-shadow: 0 0 0 1px rgba(148, 163, 184, 0.45);
   overflow: hidden;
 }
 
@@ -648,7 +676,7 @@ body {
   left: 0;
   bottom: 0;
   width: 0%;
-  background: linear-gradient(90deg, #0284c7 0%, #38bdf8 70%, #fef08a 100%);
+  background: linear-gradient(90deg, #22c55e 0%, #84cc16 28%, #facc15 58%, #f97316 80%, #ef4444 100%);
 }
 
 .hud-charge-over {
@@ -657,19 +685,28 @@ body {
   left: 0;
   bottom: 0;
   width: 0%;
-  background: linear-gradient(90deg, #facc15 0%, #f97316 50%, #e879f9 100%);
+  background: linear-gradient(90deg, #38bdf8 0%, #fef08a 50%, #f43f5e 100%);
+}
+
+.psikyo-gauge-grid {
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(
+    90deg,
+    transparent 0px,
+    transparent 3px,
+    rgba(2, 6, 16, 0.92) 3px,
+    rgba(2, 6, 16, 0.92) 4.5px
+  );
+  pointer-events: none;
 }
 
 .hud-charge-wrap.ready .hud-charge-track {
-  border-color: #38bdf8;
-}
-
-.hud-charge-wrap.ready .hud-charge-fill {
-  background: linear-gradient(90deg, #38bdf8 0%, #fef08a 100%);
+  box-shadow: 0 0 0 1.5px #fef08a;
 }
 
 .hud-charge-wrap.hyper .hud-charge-track {
-  border-color: #fef08a;
+  box-shadow: 0 0 0 1.5px #38bdf8;
   animation: hyperBarFlash 0.35s steps(2, start) infinite;
 }
 
@@ -678,75 +715,105 @@ body {
 }
 
 @keyframes hyperBarFlash {
-  0% { border-color: #fef08a; }
-  50% { border-color: #e879f9; }
+  0% { box-shadow: 0 0 0 1.5px #fef08a; }
+  50% { box-shadow: 0 0 0 1.5px #38bdf8; }
 }
 
 .hud-charge-label {
+  display: none;
+}
+
+.hud-charge-wrap.ready .hud-charge-label,
+.hud-charge-wrap.hyper .hud-charge-label {
+  display: inline-block;
+  position: absolute;
+  top: -12px;
+  left: 2px;
   font-family: var(--font-pixel);
   font-size: 6.5px;
-  color: #bae6fd;
-  text-shadow: var(--arcade-shadow);
-  min-width: 34px;
-  text-align: right;
+  color: #fef08a;
+  text-shadow: -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000, 1px 1px 0 #000;
   white-space: nowrap;
 }
 
-.hud-charge-wrap.ready .hud-charge-label {
-  color: #fef08a;
-}
-
 .hud-charge-wrap.hyper .hud-charge-label {
-  color: #f0abfc;
-  animation: arcadeBlink 0.45s steps(2, start) infinite;
+  color: #38bdf8;
+  animation: arcadeBlink 0.4s steps(2, start) infinite;
 }
 
-/* HUD 아래 보조 배지 (그레이즈 / 체인 / MAX 금괴) */
-.hud-sub-badges {
-  position: absolute;
-  left: 6px;
-  top: calc(100% + 4px);
+.psikyo-bomb-box {
+  position: relative;
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 2px;
+  padding-left: 2px;
+}
+
+.psikyo-bomb-box .hud-svg-icon {
+  width: 17px;
+  height: 17px;
+}
+
+.psikyo-bomb-num {
+  font-family: var(--font-pixel);
+  font-size: 9px;
+  color: #ffffff;
+  text-shadow:
+    -1.5px -1.5px 0 #000,
+     1.5px -1.5px 0 #000,
+    -1.5px  1.5px 0 #000,
+     1.5px  1.5px 0 #000;
+  margin-left: -2px;
+  margin-top: -6px;
+}
+
+/* HUD 보조 배지 (우측 상단 HI 아래 전용 슬롯 — 보스 이름과 절대 겹침 없음!) */
+.hud-sub-badges {
+  position: absolute;
+  right: 8px;
+  top: calc(28px + env(safe-area-inset-top, 0px));
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 3px;
   pointer-events: none;
 }
 
 .graze-badge {
-  padding: 2px 5px;
-  background: #0c4a6e;
-  color: #7dd3fc;
+  padding: 1px 5px;
+  background: rgba(12, 74, 110, 0.78);
+  color: #bae6fd;
   font-family: var(--font-pixel);
-  font-size: 6.5px;
+  font-size: 6px;
   border: 1px solid #38bdf8;
 }
 
 .chain-badge {
-  padding: 2px 6px;
+  padding: 1px 5px;
   background: linear-gradient(90deg, #ea580c 0%, #facc15 100%);
   color: #181003;
   font-family: var(--font-pixel);
-  font-size: 6.5px;
+  font-size: 6px;
   border: 1px solid #fef9c3;
   animation: medalPop 0.2s ease-out;
 }
 
 .medal-badge {
-  padding: 2px 6px;
+  padding: 1px 5px;
   background: #facc15;
   color: #1c1304;
   font-family: var(--font-pixel);
-  font-size: 6.5px;
+  font-size: 6px;
   border: 1px solid #ffffff;
   animation: medalPop 0.22s ease-out;
 }
 
-/* ==================== 보스 체력바 · 무전 배너 · 경고 · 훈장 토스트 ==================== */
+/* ==================== 초슬림 아케이드 보스 체력바 (노란 잔상 데미지 포함) ==================== */
 .boss-bar-wrap {
   position: absolute;
-  top: calc(56px + env(safe-area-inset-top, 0px));
-  left: 8px;
-  right: 8px;
+  top: calc(44px + env(safe-area-inset-top, 0px));
+  left: 14px;
+  right: 14px;
   z-index: 13;
   pointer-events: none;
 }
@@ -755,42 +822,73 @@ body {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 3px;
+  margin-bottom: 2px;
   font-family: var(--font-pixel);
-  font-size: 7px;
-  text-shadow: var(--arcade-shadow);
+  font-size: 6.5px;
+  text-shadow:
+    -1px -1px 0 #000,
+     1px -1px 0 #000,
+    -1px  1px 0 #000,
+     1px  1px 0 #000;
 }
 
-#boss-name { color: #fca5a5; }
-#boss-phase { color: var(--accent-gold); }
+#boss-name { color: #fecaca; letter-spacing: 0.04em; }
+#boss-phase { color: #fde047; }
 
 .boss-bar-track {
+  position: relative;
   width: 100%;
-  height: 9px;
-  background: #060a12;
-  border: 2px solid #ef4444;
-  padding: 1px;
+  height: 6px;
+  background: rgba(6, 10, 18, 0.84);
+  border: 1.5px solid #020617;
+  box-shadow: 0 0 0 1px rgba(239, 68, 68, 0.72);
+  overflow: hidden;
+}
+
+.boss-bar-trail {
+  position: absolute;
+  top: 0;
+  left: 0;
+  bottom: 0;
+  width: 100%;
+  background: #fef08a;
+  transition: width 0.42s ease-out;
 }
 
 .boss-bar-fill {
+  position: relative;
   width: 100%;
   height: 100%;
-  background: repeating-linear-gradient(90deg, #dc2626 0px, #f97316 8px, #facc15 16px);
-  transition: width 0.08s linear;
+  background: linear-gradient(90deg, #b91c1c 0%, #ef4444 45%, #f97316 82%, #facc15 100%);
+  transition: width 0.06s linear;
+}
+
+.boss-bar-segments {
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(
+    90deg,
+    transparent 0px,
+    transparent 11px,
+    rgba(2, 6, 16, 0.55) 11px,
+    rgba(2, 6, 16, 0.55) 12.5px
+  );
+  pointer-events: none;
 }
 
 .radio-banner {
   position: absolute;
-  top: calc(88px + env(safe-area-inset-top, 0px));
+  top: auto;
+  bottom: calc(66px + env(safe-area-inset-bottom, 0px));
   left: 8px;
   right: 8px;
   z-index: 26;
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 5px 7px;
+  padding: 4px 7px;
   border-radius: 1px;
-  background: rgba(7, 16, 32, 0.94);
+  background: rgba(7, 16, 32, 0.86);
   border: 2px solid #38bdf8;
   box-shadow: var(--bevel-out);
   pointer-events: none;
@@ -948,7 +1046,14 @@ body {
 }
 
 .arcade-cutin.cutin-boss .cutin-portrait-frame {
+  width: 138px;
+  height: 78px;
   border-color: #f87171;
+  box-shadow: 0 0 0 1px #facc15, 4px 4px 0 rgba(0, 0, 0, 0.82);
+}
+
+.arcade-cutin.cutin-boss .cutin-portrait {
+  object-position: center center;
 }
 
 .arcade-cutin.cutin-hyper .cutin-portrait-frame {
@@ -1217,7 +1322,9 @@ body {
 }
 
 .select-overlay {
-  background: linear-gradient(180deg, #070e1b 0%, #0a1526 100%);
+  background:
+    linear-gradient(180deg, rgba(4, 9, 20, 0.82) 0%, rgba(7, 15, 32, 0.66) 50%, rgba(4, 8, 18, 0.9) 100%),
+    url("assets/portraits/hangar_bg.jpg") center / cover no-repeat;
 }
 
 .modal-overlay {
@@ -2247,7 +2354,16 @@ body {
 .ghost-btn:active { transform: translateY(2px); }
 
 /* CONTINUE / NAME ENTRY / MEDALS */
-.continue-card { border-color: #ef4444; }
+#screen-continue.modal-overlay {
+  background:
+    linear-gradient(180deg, rgba(8, 4, 10, 0.54) 0%, rgba(12, 6, 14, 0.7) 60%, rgba(6, 4, 8, 0.9) 100%),
+    url("assets/portraits/continue_bg.jpg") center / cover no-repeat;
+}
+
+.continue-card {
+  border-color: #ef4444;
+  background: rgba(8, 12, 22, 0.82);
+}
 .continue-heading { color: #fef08a; }
 .continue-number {
   font-family: var(--font-pixel);
@@ -2673,17 +2789,34 @@ body {
     pointer-events: none;
   }
 
-  /* FULL 모드 + 인게임 플레이 시: 하단 플로팅 액션 버튼 표시 */
+  /* FULL 모드(기본 100% 풀스크린) + 인게임 플레이 시: 우하단 반투명 컴팩트 아케이드 액션 버튼 */
   body.layout-full.mode-playing .full-action-bar {
     position: absolute;
-    left: 10px;
-    right: 10px;
-    bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+    right: 8px;
+    bottom: calc(6px + env(safe-area-inset-bottom, 0px));
+    left: auto;
     z-index: 15;
     display: flex;
     align-items: flex-end;
-    justify-content: space-between;
+    justify-content: flex-end;
+    gap: 6px;
     pointer-events: none;
+  }
+
+  .full-action-bar .mini-push {
+    width: 48px;
+    height: 48px;
+    opacity: 0.76;
+  }
+
+  .full-action-bar .mini-push:not(:disabled):active {
+    opacity: 1;
+  }
+
+  .full-action-bar .deck-aux-btn {
+    padding: 3px 6px;
+    font-size: 6px;
+    opacity: 0.72;
   }
 
   .full-action-bar button {

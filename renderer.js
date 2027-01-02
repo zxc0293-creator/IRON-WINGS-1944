@@ -145,6 +145,12 @@ const RENDERER = (() => {
     enemies_ground: { src: "assets/sprites_opt/enemies_ground.png", fallback: "assets/sprites/enemies_ground.png", cols: 2, rows: 2, opt: true },
     items_sheet: { src: "assets/sprites_opt/items_sheet.png", fallback: "assets/sprites/items_sheet.png", cols: 3, rows: 4, opt: true },
     effects_sheet: { src: "assets/sprites_opt/effects_sheet.png", fallback: "assets/sprites/effects_sheet.png", cols: 6, rows: 4, opt: true },
+    // v7.0 사이쿄식 다관절 보스 파츠, 발광 탄막, 유기적 구름, 대형 폭발 시트
+    boss_parts_sheet: { src: "assets/sprites_opt/boss_parts_sheet.png", cols: 4, rows: 2, opt: true },
+    bullets_enemy: { src: "assets/sprites_opt/bullets_enemy.png", cols: 4, rows: 3, opt: true },
+    bullets_player: { src: "assets/sprites_opt/bullets_player.png", cols: 4, rows: 3, opt: true },
+    clouds_organic: { src: "assets/sprites_opt/clouds_organic.png", cols: 2, rows: 2, noTrim: true, opt: true },
+    explosions_mega: { src: "assets/sprites_opt/explosions_mega.png", cols: 4, rows: 2, opt: true },
   };
 
   const CORE_PRELOAD_KEYS = [
@@ -157,6 +163,11 @@ const RENDERER = (() => {
     "enemies_ground",
     "items_sheet",
     "effects_sheet",
+    "boss_parts_sheet",
+    "bullets_enemy",
+    "bullets_player",
+    "clouds_organic",
+    "explosions_mega",
   ];
   const preloadListeners = [];
 
@@ -502,17 +513,20 @@ const RENDERER = (() => {
     c.drawImage(cell.img, cell.sx, cell.sy, cell.sw, cell.sh, dx, dy, dw, dh);
 
     if (opts.flash) {
-      const whiteCanvas = getBakedCellVariant(cell, "white");
-      if (whiteCanvas) {
-        const baseAlpha = c.globalAlpha;
-        c.globalAlpha = baseAlpha * (opts.flashAlpha || 0.86);
-        c.drawImage(whiteCanvas, 0, 0, whiteCanvas.width, whiteCanvas.height, dx, dy, dw, dh);
+      const baseAlpha = c.globalAlpha;
+      if (opts.solidWhite) {
+        const whiteCanvas = getBakedCellVariant(cell, "white");
+        if (whiteCanvas) {
+          c.globalAlpha = baseAlpha * (opts.flashAlpha || 0.72);
+          c.drawImage(whiteCanvas, 0, 0, whiteCanvas.width, whiteCanvas.height, dx, dy, dw, dh);
+        }
       } else {
-        const passes = opts.flashPasses || 1;
-        const baseAlpha = c.globalAlpha;
+        // v7.0 정통 아케이드 가산 하이라이트 플래시 (도트 디테일을 100% 보존하면서 번쩍임)
         c.globalCompositeOperation = "lighter";
-        c.globalAlpha = baseAlpha * (opts.flashAlpha || 0.78);
-        for (let p = 0; p < passes; p++) {
+        c.globalAlpha = baseAlpha * (opts.flashAlpha || 0.36);
+        c.drawImage(cell.img, cell.sx, cell.sy, cell.sw, cell.sh, dx, dy, dw, dh);
+        if (opts.flashBoost) {
+          c.globalAlpha = baseAlpha * 0.24;
           c.drawImage(cell.img, cell.sx, cell.sy, cell.sw, cell.sh, dx, dy, dw, dh);
         }
       }
@@ -1213,47 +1227,42 @@ const RENDERER = (() => {
   function drawHorizontalSteelBridge(bridgeY) {
     if (bridgeY < -70) return;
     ctx.save();
-    const h = 44;
+    const h = 50;
     const top = bridgeY - h * 0.5;
 
     // 다리 하부 그림자
-    ctx.fillStyle = "rgba(15, 8, 4, 0.52)";
-    ctx.fillRect(0, top + 8, CFG.width, h + 6);
+    ctx.fillStyle = "rgba(10, 6, 4, 0.55)";
+    ctx.fillRect(0, top + 10, CFG.width, h + 4);
 
-    // 철교 교각 거더
+    // v7.0 도트 강철 트러스 철교 타일 (boss_parts_sheet col 3, row 1)
+    const bridgeCell = getSpriteCell("boss_parts_sheet", 3, 1);
+    if (bridgeCell) {
+      const tileW = Math.max(72, Math.round(h * bridgeCell.aspect));
+      ctx.imageSmoothingEnabled = true;
+      for (let x = 0; x < CFG.width + tileW; x += tileW - 2) {
+        ctx.drawImage(
+          bridgeCell.img,
+          bridgeCell.sx,
+          bridgeCell.sy,
+          bridgeCell.sw,
+          bridgeCell.sh,
+          x,
+          top,
+          tileW,
+          h
+        );
+      }
+      ctx.restore();
+      return;
+    }
+
+    // 폴백 철교 거더
     const girderGrad = ctx.createLinearGradient(0, top, 0, top + h);
     girderGrad.addColorStop(0, "#475569");
     girderGrad.addColorStop(0.5, "#1e293b");
     girderGrad.addColorStop(1, "#334155");
     ctx.fillStyle = girderGrad;
     ctx.fillRect(0, top, CFG.width, h);
-
-    // 상/하 강철 트러스 테두리
-    ctx.fillStyle = "#64748b";
-    ctx.fillRect(0, top, CFG.width, 5);
-    ctx.fillRect(0, top + h - 5, CFG.width, 5);
-
-    // 가로 침목
-    ctx.fillStyle = "#3b1d0c";
-    for (let x = 4; x < CFG.width; x += 14) {
-      ctx.fillRect(x, top + 8, 5, h - 16);
-    }
-
-    // 가로 강철 선로 2줄
-    ctx.fillStyle = "#cbd5e1";
-    ctx.fillRect(0, bridgeY - 9, CFG.width, 2.5);
-    ctx.fillRect(0, bridgeY + 6.5, CFG.width, 2.5);
-
-    // 트러스 볼트 디테일
-    ctx.strokeStyle = "rgba(148, 163, 184, 0.35)";
-    ctx.lineWidth = 1.2;
-    ctx.beginPath();
-    for (let x = 0; x < CFG.width; x += 24) {
-      ctx.moveTo(x, top + 2);
-      ctx.lineTo(x + 12, top + h - 2);
-      ctx.lineTo(x + 24, top + 2);
-    }
-    ctx.stroke();
     ctx.restore();
   }
 
@@ -1550,31 +1559,17 @@ const RENDERER = (() => {
     ctx.restore();
   }
 
-  function drawCloudCluster(c, x, y, r, alpha, isShadow) {
-    c.save();
-    const g = c.createRadialGradient(x - r * 0.2, y - r * 0.2, r * 0.1, x, y, r * 1.4);
-    if (isShadow) {
-      g.addColorStop(0, `rgba(4, 15, 28, ${alpha})`);
-      g.addColorStop(1, "rgba(4, 15, 28, 0)");
-    } else {
-      g.addColorStop(0, `rgba(248, 250, 252, ${alpha})`);
-      g.addColorStop(0.55, `rgba(226, 232, 240, ${alpha * 0.65})`);
-      g.addColorStop(1, "rgba(203, 213, 225, 0)");
-    }
-    c.fillStyle = g;
-    const puffs = [
-      [0, 0, 1.0],
-      [-r * 0.65, r * 0.18, 0.72],
-      [r * 0.68, r * 0.14, 0.76],
-      [-r * 0.25, -r * 0.36, 0.65],
-      [r * 0.3, -r * 0.3, 0.6],
-    ];
-    for (let i = 0; i < puffs.length; i++) {
-      c.beginPath();
-      c.arc(x + puffs[i][0], y + puffs[i][1], r * puffs[i][2], 0, TWO_PI);
-      c.fill();
-    }
-    c.restore();
+  function drawOrganicCloudSprite(c, x, y, size, alpha, idx, isShadow) {
+    const col = idx % 2;
+    const row = Math.floor(idx / 2) % 2;
+    const cell = getSpriteCell("clouds_organic", col, row);
+    if (!cell) return false;
+    drawTrimmedCell(c, cell, x, y, size, size, {
+      alpha,
+      shadowOnly: isShadow,
+      shadowAlpha: isShadow ? alpha : undefined,
+    });
+    return true;
   }
 
   function updateAndDrawLowerClouds(dt) {
@@ -1582,12 +1577,13 @@ const RENDERER = (() => {
     for (let i = 0; i < lowerClouds.length; i++) {
       const c = lowerClouds[i];
       c.y += c.speed * dt;
-      if (c.y > CFG.height + 90) {
-        c.y = -90;
+      if (c.y > CFG.height + 130) {
+        c.y = -130;
         c.x = (c.x + 127) % CFG.width;
       }
-      drawCloudCluster(ctx, c.x + 12, c.y + 16, c.r, 0.16, true);
-      drawCloudCluster(ctx, c.x, c.y, c.r * 0.9, 0.09, false);
+      const sz = c.r * 3.8;
+      drawOrganicCloudSprite(ctx, c.x + 18, c.y + 22, sz, 0.14, i, true);
+      drawOrganicCloudSprite(ctx, c.x, c.y, sz * 0.96, 0.24, i, false);
     }
   }
 
@@ -1596,11 +1592,12 @@ const RENDERER = (() => {
     for (let i = 0; i < upperClouds.length; i += step) {
       const c = upperClouds[i];
       c.y += c.speed * dt;
-      if (c.y > CFG.height + 100) {
-        c.y = -100;
+      if (c.y > CFG.height + 150) {
+        c.y = -150;
         c.x = (c.x + 113) % CFG.width;
       }
-      drawCloudCluster(ctx, c.x, c.y, c.r, 0.18, false);
+      const sz = c.r * 4.2;
+      drawOrganicCloudSprite(ctx, c.x, c.y, sz, 0.34, i + 1, false);
     }
   }
 
@@ -1679,13 +1676,13 @@ const RENDERER = (() => {
       const flipX = isBanking && bank > 0;
       const rot = isBanking ? bank * 0.05 : bank * 0.08;
 
-      // 실제 기체 실루엣 그림자 투영 (고도감)
+      // 실제 기체 실루엣 그림자 투영 (스트라이커즈식 선명한 고도 그림자)
       if (shadow) {
-        drawTrimmedCell(c, playerCell, x, y, drawSize * 0.94, drawSize * 0.94, {
+        drawTrimmedCell(c, playerCell, x, y, drawSize * 0.9, drawSize * 0.9, {
           flipX,
           rotate: rot,
           shadowOnly: true,
-          shadowAlpha: 0.34,
+          shadowAlpha: 0.62,
         });
         return;
       }
@@ -3669,13 +3666,83 @@ const RENDERER = (() => {
       // 추진기 불꽃은 본체 뒤 레이어에 먼저 그림
       drawBossCoreAndThrusters(ctx, boss, timeSec, visPhase);
 
+      const rig = boss.def.rig || {
+        wingPartKind: "turret",
+        wingPodSize: 56,
+        armOffsetX: 68,
+        armOffsetY: 12,
+        armSize: 78,
+        shieldOffsetX: 54,
+        shieldOffsetY: -10,
+        coreOffsetY: 22,
+        coreSize: 66,
+      };
+      const wingOpen = boss.wingOpen || 0;
+      const coreExtend = boss.coreExtend || 0;
+      const armSwingL = boss.armSwingL || 0;
+      const armSwingR = boss.armSwingR || 0;
+      const cannonRecoil = boss.cannonRecoil || 0;
+      const muzzleCell = getSpriteCell("bullets_player", Math.floor(timeSec * 28) % 2, 2);
+
+      // v7.0 레이어 1: 2페이즈 전개형 좌/우 다관절 기계 암 (boss_parts_sheet col 2, row 0)
+      if (!boss.submerged && wingOpen > 0.04) {
+        const armCell = getSpriteCell("boss_parts_sheet", 2, 0);
+        if (armCell) {
+          const armW = (rig.armSize || 78) * (0.72 + wingOpen * 0.32);
+          const ax = (rig.armOffsetX || 68) + wingOpen * 22;
+          const ay = (rig.armOffsetY || 12) + wingOpen * 16;
+          // 좌측 암 (미러링 + 스윙 회전)
+          ctx.save();
+          ctx.translate(-ax, ay);
+          ctx.rotate(armSwingL);
+          drawTrimmedCell(ctx, armCell, 0, armW * 0.24, armW, armW, {
+            flipX: true,
+            flash,
+            flashAlpha: 0.34,
+          });
+          ctx.restore();
+          // 우측 암
+          ctx.save();
+          ctx.translate(ax, ay);
+          ctx.rotate(armSwingR);
+          drawTrimmedCell(ctx, armCell, 0, armW * 0.24, armW, armW, {
+            flash,
+            flashAlpha: 0.34,
+          });
+          ctx.restore();
+        }
+      }
+
+      // v7.0 레이어 2: 본체 스프라이트 (순백 뭉개짐 폐기 → 가산 하이라이트 플래시로 디테일 100% 유지)
       const transformFlash = isTransforming && !boss.transformSwapped && Math.floor(timeSec * 24) % 2 === 0;
       const dyingFlash = isDying && Math.floor(timeSec * 22) % 2 === 0;
       drawTrimmedCell(ctx, bossCell, 0, 0, targetW, targetH, {
         alpha: boss.submerged ? 0.34 : 1,
         flash: flash || transformFlash || dyingFlash,
-        flashAlpha: flash ? 0.88 : 0.78,
+        flashAlpha: dyingFlash ? 0.58 : transformFlash ? 0.52 : 0.34,
+        flashBoost: transformFlash || dyingFlash,
       });
+
+      // v7.0 레이어 3: 2페이즈 슬라이드 개방형 어깨 장갑판 (boss_parts_sheet col 2, row 1)
+      if (!boss.submerged && !isDying && wingOpen > 0.05) {
+        const shieldCell = getSpriteCell("boss_parts_sheet", 2, 1);
+        if (shieldCell) {
+          const sx = (rig.shieldOffsetX || 54) + wingOpen * 28;
+          const sy = (rig.shieldOffsetY || -10) - wingOpen * 10;
+          const sSize = 48;
+          drawTrimmedCell(ctx, shieldCell, -sx, sy, sSize, sSize, {
+            rotate: -wingOpen * 0.28,
+            flipX: true,
+            flash,
+            flashAlpha: 0.3,
+          });
+          drawTrimmedCell(ctx, shieldCell, sx, sy, sSize, sSize, {
+            rotate: wingOpen * 0.28,
+            flash,
+            flashAlpha: 0.3,
+          });
+        }
+      }
 
       // v5.0 2페이즈 변신 순간 화이트 쇼크웨이브 링
       if (isTransforming && boss.transformSwapped && boss.transformTimer > 0) {
@@ -3696,63 +3763,120 @@ const RENDERER = (() => {
         ctx.restore();
       }
 
-      // v6.0 보스 스프라이트 위 실시간 조준 회전 포탑 + 파괴 부위 화재·그을음·전기 스파크
+      // v7.0 레이어 4: 1페이즈 도트 회전 포탑/엔진 포드 & 파괴 시 파손 크레이터 (벡터 포탑 완전 폐기!)
       if (!boss.submerged && !isDying && boss.parts && boss.parts.length > 0) {
-        const isFiring = (boss.recoilY || 0) > 0.55;
+        const craterCell = getSpriteCell("boss_parts_sheet", 1, 1);
+        const turretCell = getSpriteCell("boss_parts_sheet", 0, 1);
+        const leftWingCell = getSpriteCell("boss_parts_sheet", 0, 0);
+        const rightWingCell = getSpriteCell("boss_parts_sheet", 1, 0);
+        const isWingPod = rig.wingPartKind === "wing_pod";
+        const partSz = rig.wingPodSize || 56;
+
         for (let pi = 0; pi < boss.parts.length; pi++) {
           const part = boss.parts[pi];
           const px = (part.def && part.def.offsetX) || part.offsetX || 0;
           const py = (part.def && part.def.offsetY) || part.offsetY || 0;
-          if (!part.destroyed) {
+          const isLeft = px < 0;
+
+          if (part.alive) {
             const aim = player
               ? Math.atan2(player.y - (drawY + py), player.x - (drawX + px))
               : Math.PI * 0.5;
-            drawBossTurret(ctx, px, py, aim, (part.hitFlash || 0) > 0);
-            if (isFiring) {
-              const mx = px + Math.cos(aim) * 14;
-              const my = py + Math.sin(aim) * 14;
-              ctx.fillStyle = "#fef08a";
-              ctx.beginPath();
-              ctx.arc(mx, my, 5.5, 0, TWO_PI);
-              ctx.fill();
-              ctx.fillStyle = "#ffffff";
-              ctx.beginPath();
-              ctx.arc(mx, my, 2.5, 0, TWO_PI);
-              ctx.fill();
+            const recoilShift = part.recoil || 0;
+            const partCell = isWingPod ? (isLeft ? leftWingCell : rightWingCell) : turretCell;
+            if (partCell) {
+              // 도트 포탑은 아래쪽(+Y, Math.PI/2)을 향하므로 (aim - PI/2)로 정밀 조준 회전
+              const rot = isWingPod ? Math.max(-0.24, Math.min(0.24, (aim - Math.PI * 0.5) * 0.35)) : aim - Math.PI * 0.5;
+              const rx = px - Math.cos(aim) * recoilShift;
+              const ry = py - Math.sin(aim) * recoilShift;
+              drawTrimmedCell(ctx, partCell, rx, ry, partSz, partSz, {
+                rotate: rot,
+                flash: (part.hitFlash || 0) > 0,
+                flashAlpha: 0.42,
+              });
+              if (recoilShift > 2.2 && muzzleCell) {
+                const mx = rx + Math.cos(aim) * (partSz * 0.46);
+                const my = ry + Math.sin(aim) * (partSz * 0.46);
+                ctx.save();
+                ctx.globalCompositeOperation = "lighter";
+                drawTrimmedCell(ctx, muzzleCell, mx, my, 24, 24, { rotate: aim });
+                ctx.restore();
+              }
             }
           } else {
-            // 검은 그을음 크레이터
-            ctx.fillStyle = "rgba(10, 12, 18, 0.86)";
-            ctx.beginPath();
-            ctx.arc(px, py, 12, 0, TWO_PI);
-            ctx.fill();
-            // 2단 깜빡이는 화재 불꽃
+            // 파괴된 부위: 도트 파손 기계 크레이터 + 화염 + 스파크 + 상승 흑연 연기
+            if (craterCell) {
+              drawTrimmedCell(ctx, craterCell, px, py, 44, 44, { flipX: !isLeft });
+            }
             const fPulse = 0.78 + Math.sin(timeSec * 24 + pi * 2.3) * 0.25;
-            ctx.fillStyle = "rgba(234, 88, 12, 0.82)";
+            ctx.save();
+            ctx.globalCompositeOperation = "lighter";
+            ctx.fillStyle = "rgba(234, 88, 12, 0.72)";
             ctx.beginPath();
-            ctx.arc(px, py, 7.5 * fPulse, 0, TWO_PI);
+            ctx.arc(px, py, 8.5 * fPulse, 0, TWO_PI);
             ctx.fill();
-            ctx.fillStyle = "rgba(254, 240, 138, 0.92)";
+            ctx.fillStyle = "rgba(254, 240, 138, 0.88)";
             ctx.beginPath();
-            ctx.arc(px, py - 1, 3.8 * fPulse, 0, TWO_PI);
+            ctx.arc(px, py - 1, 4.2 * fPulse, 0, TWO_PI);
             ctx.fill();
+            ctx.restore();
             // 상승 흑연 연기
             const smokeCycle = (timeSec * 2.2 + pi * 0.37) % 1;
-            ctx.fillStyle = `rgba(15, 23, 42, ${(0.58 * (1 - smokeCycle)).toFixed(2)})`;
+            ctx.fillStyle = `rgba(20, 24, 34, ${(0.56 * (1 - smokeCycle)).toFixed(2)})`;
             ctx.beginPath();
-            ctx.arc(px + Math.sin(timeSec * 5 + pi) * 4, py - smokeCycle * 24, 6 + smokeCycle * 11, 0, TWO_PI);
+            ctx.arc(px + Math.sin(timeSec * 5 + pi) * 4, py - smokeCycle * 26, 6 + smokeCycle * 12, 0, TWO_PI);
             ctx.fill();
             // 주기적 전기 스파크
-            if (Math.sin(timeSec * 28 + pi * 4.1) > 0.58) {
+            if (Math.sin(timeSec * 28 + pi * 4.1) > 0.56) {
               ctx.strokeStyle = "#fef08a";
               ctx.lineWidth = 1.6;
               ctx.beginPath();
-              ctx.moveTo(px - 7, py - 2);
+              ctx.moveTo(px - 8, py - 2);
               ctx.lineTo(px, py + 4);
-              ctx.lineTo(px + 8, py - 5);
+              ctx.lineTo(px + 9, py - 5);
               ctx.stroke();
             }
           }
+        }
+      }
+
+      // v7.0 레이어 5: 2페이즈 돌출형 중앙 대구경 코어 주포 (boss_parts_sheet col 3, row 0)
+      if (!boss.submerged && !isDying && coreExtend > 0.08) {
+        const coreCannonCell = getSpriteCell("boss_parts_sheet", 3, 0);
+        if (coreCannonCell) {
+          const cy = (rig.coreOffsetY || 22) - 14 + coreExtend * 18 - cannonRecoil;
+          const cSz = (rig.coreSize || 66) * (0.8 + coreExtend * 0.22);
+          drawTrimmedCell(ctx, coreCannonCell, 0, cy, cSz, cSz, {
+            flash,
+            flashAlpha: 0.38,
+          });
+          if (cannonRecoil > 2.5 && muzzleCell) {
+            ctx.save();
+            ctx.globalCompositeOperation = "lighter";
+            drawTrimmedCell(ctx, muzzleCell, 0, cy + cSz * 0.45, 36, 36);
+            ctx.restore();
+          }
+        }
+      }
+
+      // 체력 45% 이하 보스 갑판 위 추가 파손 화재 연출
+      if (!boss.submerged && !isDying && boss.hp < boss.maxHp * 0.45) {
+        const fireCount = boss.hp < boss.maxHp * 0.22 ? 3 : 1;
+        for (let fi = 0; fi < fireCount; fi++) {
+          const fx = (fi === 0 ? -24 : fi === 1 ? 26 : 0) + Math.sin(timeSec * 4 + fi) * 2;
+          const fy = fi === 2 ? -14 : 6;
+          const fp = 0.75 + Math.sin(timeSec * 22 + fi * 1.9) * 0.25;
+          ctx.save();
+          ctx.globalCompositeOperation = "lighter";
+          ctx.fillStyle = "rgba(249, 115, 22, 0.68)";
+          ctx.beginPath();
+          ctx.arc(fx, fy, 7.5 * fp, 0, TWO_PI);
+          ctx.fill();
+          ctx.fillStyle = "rgba(254, 249, 195, 0.85)";
+          ctx.beginPath();
+          ctx.arc(fx, fy, 3.6 * fp, 0, TWO_PI);
+          ctx.fill();
+          ctx.restore();
         }
       }
 
@@ -4936,8 +5060,47 @@ const RENDERER = (() => {
   // ==================== 7. 아군 예광탄, 총구 화염, 적 탄막(4종 형태) ====================
 
   function drawPlayerBullets(bullets, timeSec) {
+    const hasPlayerSheet = !!getSpriteImage("bullets_player");
     for (let i = 0; i < bullets.length; i++) {
       const b = bullets[i];
+      if (hasPlayerSheet && b.kind !== "flak" && b.style !== "valkyrie_crescent" && b.style !== "valkyrie_ring") {
+        let col = 0;
+        let row = 0;
+        let szW = 14;
+        let szH = 26;
+        let additive = true;
+        if (b.style === "falcon_napalm_rocket" || b.style === "fortress_thermobaric") {
+          col = 1; row = 1; szW = 18; szH = 28; additive = false;
+        } else if (b.kind === "rocket" || b.style === "falcon_mini_rocket") {
+          col = 0; row = 1; szW = 15; szH = 24; additive = false;
+        } else if (b.style === "spit_bolt" || b.style === "spit_core_bolt" || b.style === "spit_wing" || b.style === "spit_electric") {
+          col = b.style === "spit_core_bolt" ? 2 : 1;
+          row = b.style === "spit_core_bolt" ? 1 : 0;
+          szW = b.style === "spit_core_bolt" ? 16 : 14;
+          szH = b.style === "spit_core_bolt" ? 30 : 26;
+        } else if (b.style === "valkyrie_spear") {
+          col = 3; row = 0; szW = 15; szH = 28;
+        } else if (b.style === "falcon_ap" || b.style === "fortress_shell" || b.style === "fortress_rocket" || b.style === "fortress_incendiary") {
+          col = 2; row = 0; szW = 15; szH = 26; additive = false;
+        } else {
+          // 스트라이커즈 스타일 청백색 고속 수직 연사탄 (Row 0, Col 0)
+          col = b.kind === "wing" ? 1 : 0;
+          row = 0;
+          szW = b.kind === "wing" ? 11 : 13;
+          szH = b.kind === "wing" ? 22 : 28;
+        }
+        const cell = getSpriteCell("bullets_player", col, row);
+        if (cell) {
+          const ang = Math.atan2(b.vy, b.vx) + Math.PI * 0.5;
+          ctx.save();
+          if (additive) ctx.globalCompositeOperation = "lighter";
+          drawTrimmedCell(ctx, cell, b.x, b.y, szW, szH, {
+            rotate: Math.abs(ang) > 0.01 ? ang : 0,
+          });
+          ctx.restore();
+          continue;
+        }
+      }
       if (b.kind === "flak") {
         ctx.save();
         ctx.translate(b.x, b.y);
@@ -5257,11 +5420,25 @@ const RENDERER = (() => {
   }
 
   function drawMuzzleFlashes(flashes) {
+    const hasPlayerSheet = !!getSpriteImage("bullets_player");
     const hasEffectSheet = !!getSpriteImage("effects_sheet");
     for (let i = 0; i < flashes.length; i++) {
       const mf = flashes[i];
       const frac = Math.min(0.999, Math.max(0, mf.age / Math.max(0.001, mf.life)));
       const alpha = Math.max(0, 1 - frac);
+
+      if (hasPlayerSheet) {
+        const col = frac < 0.45 ? 0 : 1;
+        const cell = getSpriteCell("bullets_player", col, 2);
+        if (cell) {
+          const sz = Math.max(15, mf.size * 2.6);
+          ctx.save();
+          ctx.globalCompositeOperation = "lighter";
+          drawTrimmedCell(ctx, cell, mf.x, mf.y - 4, sz, sz, { alpha });
+          ctx.restore();
+          continue;
+        }
+      }
 
       if (hasEffectSheet) {
         const frame = Math.min(2, Math.floor(frac * 3));
@@ -5512,10 +5689,82 @@ const RENDERER = (() => {
     return sp;
   }
 
+  function drawHitSparkSprites(sparks) {
+    if (!sparks || sparks.length === 0) return;
+    if (!getSpriteImage("bullets_player")) return;
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    for (let i = 0; i < sparks.length; i++) {
+      const hs = sparks[i];
+      const prog = Math.min(1, hs.age / Math.max(0.001, hs.life));
+      const cell = getSpriteCell("bullets_player", hs.variant || 2, 2);
+      if (!cell) continue;
+      const sz = (14 + prog * 10) * (hs.scale || 1);
+      drawTrimmedCell(ctx, cell, hs.x, hs.y, sz, sz, {
+        rotate: hs.rot,
+        alpha: Math.max(0, 1 - prog * prog),
+      });
+    }
+    ctx.restore();
+  }
+
   function drawEnemyBullets(bullets, timeSec) {
+    const hasEnemySheet = !!getSpriteImage("bullets_enemy");
+    const pulseFrame = Math.floor(timeSec * 14) % 2;
     for (let i = 0; i < bullets.length; i++) {
       const b = bullets[i];
       const shape = b.shape || "orb";
+      if (hasEnemySheet) {
+        let col = 0;
+        let row = 0;
+        let rot = 0;
+        let sz = Math.max(11, b.radius * 3.15);
+        const c = (b.color || "").toLowerCase();
+
+        if (shape === "needle") {
+          if (c.includes("ef4444") || c.includes("f97316") || c.includes("facc15")) {
+            col = 1; row = 2; sz = Math.max(13, b.radius * 3.4);
+          } else {
+            col = 0; row = 1; sz = Math.max(14, b.radius * 3.8);
+          }
+          rot = Math.atan2(b.vy, b.vx) - Math.PI * 0.5;
+        } else if (shape === "plasma") {
+          if (c.includes("c084") || c.includes("818c")) {
+            col = 2; row = 2; sz = Math.max(13, b.radius * 3.3);
+          } else if (c.includes("f97316") || c.includes("f59e0b") || c.includes("ef4444")) {
+            col = 1; row = 0; sz = Math.max(12, b.radius * 3.25);
+          } else {
+            col = 1; row = 1; sz = Math.max(13, b.radius * 3.6);
+            rot = Math.atan2(b.vy, b.vx) - Math.PI * 0.5;
+          }
+        } else if (shape === "diamond") {
+          if (c.includes("facc15") || c.includes("fde047")) {
+            col = 3; row = 1;
+          } else {
+            col = 2; row = 1;
+          }
+          sz = Math.max(13, b.radius * 3.5);
+          rot = timeSec * 7.5 + i * 0.7;
+        } else {
+          // 스트라이커즈 정통 발광 오렌지/시안/보라 에너지 오브 (검은 테두리 ZERO!)
+          if (c.includes("38bd") || c.includes("22d3")) {
+            col = 3; row = 2; sz = Math.max(12, b.radius * 3.2);
+          } else if (c.includes("c084") || c.includes("a855")) {
+            col = 2; row = 2; sz = Math.max(12, b.radius * 3.2);
+          } else if (b.radius >= 5.2) {
+            col = pulseFrame ? 3 : 2; row = 0; sz = Math.max(17, b.radius * 3.6);
+          } else {
+            col = pulseFrame ? 1 : 0; row = 0; sz = Math.max(11.5, b.radius * 3.2);
+          }
+        }
+
+        const cell = getSpriteCell("bullets_enemy", col, row);
+        if (cell) {
+          drawTrimmedCell(ctx, cell, b.x, b.y, sz, sz, { rotate: rot });
+          continue;
+        }
+      }
+
       const sp = getBakedEnemyBullet(shape, b.color || "#fb7185", b.radius);
       if (sp) {
         if (shape === "orb") {
@@ -5559,11 +5808,37 @@ const RENDERER = (() => {
   }
 
   function drawExplosions(explosions) {
+    const hasMegaSheet = !!getSpriteImage("explosions_mega");
     const hasEffectSheet = !!getSpriteImage("effects_sheet");
     for (let i = 0; i < explosions.length; i++) {
       const ex = explosions[i];
       const p = Math.min(0.999, Math.max(0, ex.age / Math.max(0.001, ex.life)));
       const baseR = ex.radius;
+
+      // v7.0 스트라이커즈식 초대형 뭉게 화염·연기 다층 폭발 (explosions_mega.png 8프레임)
+      if (hasMegaSheet && (ex.mega || baseR >= 22)) {
+        const subs = ex.subBlasts || [{ ox: 0, oy: 0, scale: 1.0, delay: 0 }];
+        const count = qualityMode === "lite" ? Math.min(2, subs.length) : subs.length;
+        for (let k = 0; k < count; k++) {
+          const sb = subs[k];
+          const subAge = ex.age - (sb.delay || 0);
+          if (subAge < 0) continue;
+          const subLife = Math.max(0.18, ex.life - (sb.delay || 0));
+          const sp = Math.min(0.999, subAge / subLife);
+          const fIdx = Math.min(7, Math.floor(sp * 8));
+          const col = fIdx % 4;
+          const row = Math.floor(fIdx / 4);
+          const cell = getSpriteCell("explosions_mega", col, row);
+          if (cell) {
+            const sz = baseR * (sb.scale || 1.0) * (2.6 + sp * 0.95);
+            drawTrimmedCell(ctx, cell, ex.x + sb.ox * (0.65 + sp * 0.5), ex.y + sb.oy * (0.65 + sp * 0.5), sz, sz, {
+              rotate: (ex.rot || 0) + k * 1.15,
+              alpha: sp > 0.78 ? Math.max(0, 1 - (sp - 0.78) / 0.22) : 1,
+            });
+          }
+        }
+        continue;
+      }
 
       if (hasEffectSheet) {
         const row = baseR >= 28 ? 2 : baseR >= 18 ? 1 : 0;
@@ -5773,7 +6048,7 @@ const RENDERER = (() => {
 
   function drawStageIntroBanner(state) {
     const intro = state.intro;
-    if (!intro || !intro.active) return;
+    if (!intro || !intro.active || state.bossWarningTimer > 0) return;
 
     const elapsed = intro.duration - intro.timer;
     if (elapsed < 0.15 || elapsed > intro.duration - 0.05) return;
@@ -6209,7 +6484,24 @@ const RENDERER = (() => {
       drawBoss(state.boss, timeSec, state.player);
     }
 
-    // 4-2) v6.0 격파 후 회전·축소 추락 중인 공중 적 (구름 아래 레이어로 낙하감 표현)
+    // 4-2) v7.0 물리 분리 추락 중인 보스 파츠 (날개/포탑) + 공중 적 추락 잔해
+    if (state.detachedParts && state.detachedParts.length > 0) {
+      for (let i = 0; i < state.detachedParts.length; i++) {
+        const dp = state.detachedParts[i];
+        const cell = getSpriteCell("boss_parts_sheet", dp.cellCol || 0, dp.cellRow || 0);
+        if (cell) {
+          const sz = (dp.size || 58) * (dp.scale || 1);
+          drawTrimmedCell(ctx, cell, dp.x, dp.y, sz, sz, {
+            rotate: dp.rot,
+            alpha: Math.max(0.28, 1 - (dp.age / dp.life) * 0.55),
+            flash: Math.floor(timeSec * 16 + i) % 2 === 0,
+            flashAlpha: 0.32,
+          });
+        }
+      }
+    }
+
+    // 4-2b) v6.0 격파 후 회전·축소 추락 중인 공중 적 (구름 아래 레이어로 낙하감 표현)
     if (state.fallingWrecks && state.fallingWrecks.length > 0) {
       for (let i = 0; i < state.fallingWrecks.length; i++) {
         const fw = state.fallingWrecks[i];
@@ -6367,40 +6659,52 @@ const RENDERER = (() => {
     for (let i = 0; i < state.playerBeams.length; i++) {
       const bm = state.playerBeams[i];
       const delay = bm.chargeDelay || 0;
+      const ringCell = getSpriteCell("bullets_player", 3, 1);
+      // 스트라이커즈 레퍼런스 3번 사진: 양 날개 쌍열 수직 슈퍼 레이저 빔
+      const beamOffsets = [-18, 18];
       if (bm.age < delay) {
-        // 0.2초 레일건 차징 연출
         const cProg = bm.age / Math.max(0.01, delay);
-        const r = 6 + cProg * 16;
         ctx.save();
-        ctx.fillStyle = "rgba(56, 189, 248, 0.45)";
-        ctx.beginPath();
-        ctx.arc(bm.x, bm.y - 6, r * 1.4, 0, TWO_PI);
-        ctx.fill();
-        ctx.fillStyle = "#ffffff";
-        ctx.beginPath();
-        ctx.arc(bm.x, bm.y - 6, r * 0.6, 0, TWO_PI);
-        ctx.fill();
+        ctx.globalCompositeOperation = "lighter";
+        beamOffsets.forEach((ox) => {
+          if (ringCell) {
+            const rSz = 16 + cProg * 28;
+            drawTrimmedCell(ctx, ringCell, bm.x + ox, bm.y - 4, rSz, rSz, {
+              rotate: timeSec * 12 * (ox < 0 ? 1 : -1),
+              alpha: 0.7 + cProg * 0.3,
+            });
+          }
+        });
         ctx.restore();
       } else {
         const activeAge = bm.age - delay;
         const fade = Math.max(0, 1 - activeAge / bm.duration);
-        const w = bm.width * (0.85 + Math.sin(timeSec * 60) * 0.15) * Math.min(1, fade * 3);
-        ctx.fillStyle = "rgba(56, 189, 248, 0.34)";
-        ctx.fillRect(bm.x - w * 0.85, 0, w * 1.7, bm.y);
-        ctx.fillStyle = "#38bdf8";
-        ctx.fillRect(bm.x - w * 0.48, 0, w * 0.96, bm.y);
-        ctx.fillStyle = "#ffffff";
-        ctx.fillRect(bm.x - w * 0.22, 0, w * 0.44, bm.y);
-        // 전기 아크 라인
-        ctx.strokeStyle = "#e0f2fe";
-        ctx.lineWidth = 1.6;
-        ctx.beginPath();
-        for (let ay = bm.y; ay >= 0; ay -= 28) {
-          const jx = bm.x + (Math.sin(ay * 0.12 + timeSec * 45) * w * 0.55);
-          if (ay === bm.y) ctx.moveTo(jx, ay);
-          else ctx.lineTo(jx, ay);
-        }
-        ctx.stroke();
+        const pulse = 0.88 + Math.sin(timeSec * 65) * 0.14;
+        const bw = Math.max(12, bm.width * 0.44) * pulse * Math.min(1, fade * 3.2);
+        ctx.save();
+        ctx.globalCompositeOperation = "lighter";
+        beamOffsets.forEach((ox) => {
+          const bx = bm.x + ox;
+          // 외곽 청색 플라즈마 글로우
+          const g = ctx.createLinearGradient(bx - bw * 1.15, 0, bx + bw * 1.15, 0);
+          g.addColorStop(0, "rgba(37, 99, 235, 0)");
+          g.addColorStop(0.22, "rgba(56, 189, 248, 0.78)");
+          g.addColorStop(0.5, "rgba(255, 255, 255, 1)");
+          g.addColorStop(0.78, "rgba(56, 189, 248, 0.78)");
+          g.addColorStop(1, "rgba(37, 99, 235, 0)");
+          ctx.fillStyle = g;
+          ctx.fillRect(bx - bw * 1.15, 0, bw * 2.3, bm.y);
+          // 눈부신 순백 중심 코어
+          ctx.fillStyle = "#ffffff";
+          ctx.fillRect(bx - bw * 0.28, 0, bw * 0.56, bm.y);
+          // 기체 날개 발사구 플라즈마 링
+          if (ringCell) {
+            drawTrimmedCell(ctx, ringCell, bx, bm.y - 2, 34 * pulse, 34 * pulse, {
+              rotate: timeSec * 14 * (ox < 0 ? 1 : -1),
+            });
+          }
+        });
+        ctx.restore();
       }
     }
 
@@ -6584,26 +6888,25 @@ const RENDERER = (() => {
         ? 1.75
         : 1;
 
-      // v6.0 Stage 1 항모 이륙 시 고도 상승 스케일 & 그림자 거리 보간 (0.64 -> 1.0)
+      // v7.0 스트라이커즈식 선명한 고도 그림자 (우하단 넉넉한 고도 오프셋)
       let takeoffScale = 1;
-      let shadowDx = 14;
-      let shadowDy = 18;
+      let shadowDx = 24;
+      let shadowDy = 28;
       if (state.intro && state.intro.active && state.stageDef && state.stageDef.number === 1 && state.gameMode !== "boss_rush") {
         const tProg = Math.max(0, Math.min(1, 1 - state.intro.timer / Math.max(0.1, state.intro.duration)));
         const lift = Math.min(1, tProg / 0.72);
         const easeLift = 1 - Math.pow(1 - lift, 2);
         takeoffScale = 0.64 + 0.36 * easeLift;
-        shadowDx = 3 + 11 * easeLift;
-        shadowDy = 5 + 13 * easeLift;
+        shadowDx = 3 + 21 * easeLift;
+        shadowDy = 5 + 23 * easeLift;
       }
 
-      drawPlayerAircraft(ctx, p.shipDef.id, p.x + shadowDx, p.y + shadowDy, {
-        bank: p.bank,
-        shadow: true,
-        scale: (p.armoredModeTimer > 0 ? 1.25 : 0.88) * takeoffScale,
-      });
-
       if (!blinkHide) {
+        drawPlayerAircraft(ctx, p.shipDef.id, p.x + shadowDx, p.y + shadowDy, {
+          bank: p.bank,
+          shadow: true,
+          scale: (p.armoredModeTimer > 0 ? 1.15 : 0.74) * takeoffScale,
+        });
         drawPlayerAircraft(ctx, p.shipDef.id, p.x, p.y, {
           bank: p.bank,
           propPhase: p.propPhase,
@@ -6666,8 +6969,9 @@ const RENDERER = (() => {
       }
     }
 
-    // 12) 4단계 다층 폭발 & 파티클
+    // 12) 4단계 다층 폭발, 피탄 도트 스파크 & 파티클
     drawExplosions(state.explosions);
+    if (state.hitSparkSprites) drawHitSparkSprites(state.hitSparkSprites);
     drawParticles(state.particles);
 
     // 13) 상층 반투명 구름 & 스테이지별 기상 효과 (눈보라/모래바람/갓레이/유성)

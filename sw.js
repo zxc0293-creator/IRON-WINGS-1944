@@ -1,5 +1,5 @@
 // sw.js - IRON WINGS 1944 오프라인 지원 및 PWA 캐시 관리
-const CACHE_NAME = "iron-wings-1944-v6.0.0";
+const CACHE_NAME = "iron-wings-1944-v7.0.0";
 const CORE_ASSETS = [
   "./",
   "./index.html",
@@ -28,6 +28,11 @@ const CORE_ASSETS = [
   "./assets/sprites_opt/enemies_ground.png",
   "./assets/sprites_opt/items_sheet.png",
   "./assets/sprites_opt/effects_sheet.png",
+  "./assets/sprites_opt/boss_parts_sheet.png",
+  "./assets/sprites_opt/bullets_enemy.png",
+  "./assets/sprites_opt/bullets_player.png",
+  "./assets/sprites_opt/clouds_organic.png",
+  "./assets/sprites_opt/explosions_mega.png",
   "./assets/portraits/pilot_falcon.jpg",
   "./assets/portraits/pilot_spit.jpg",
   "./assets/portraits/pilot_fortress.jpg",
@@ -36,6 +41,13 @@ const CORE_ASSETS = [
   "./assets/portraits/boss_baron.jpg",
   "./assets/portraits/boss_ai.jpg",
   "./assets/portraits/ending_clear.jpg",
+  "./assets/portraits/boss1_cutin.jpg",
+  "./assets/portraits/boss2_cutin.jpg",
+  "./assets/portraits/boss3_cutin.jpg",
+  "./assets/portraits/boss4_cutin.jpg",
+  "./assets/portraits/boss5_cutin.jpg",
+  "./assets/portraits/hangar_bg.jpg",
+  "./assets/portraits/continue_bg.jpg",
 ];
 
 self.addEventListener("install", (event) => {
